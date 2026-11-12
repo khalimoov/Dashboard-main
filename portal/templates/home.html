@@ -1,0 +1,42 @@
+{% extends 'base.html' %}{% from '_icons.html' import launcher %}{% block title %}Главная{% endblock %}
+{% block body %}
+{% if ad_alert %}
+<div class="alert warn"><a href="{{ url_for('admin.ad_page') }}">{{ ad_alert }} →</a>
+  {%- if ad_alert_hide %}<form method="post" action="{{ url_for('admin.ad_alert_ack') }}"><button type="submit" class="alert-x" title="Скрыть — я знаю (снова появится при новом сбое)" aria-label="Скрыть">×</button></form>{% endif %}</div>
+{% endif %}
+{% if backup_alert %}
+<a class="alert warn" href="{{ url_for('admin.health') }}">{{ backup_alert }} →</a>
+{% endif %}
+{# проекты и администрирование — по центру, как были; новости (views/news.py) — колонкой у правого края экрана
+   (portal.css, .news-side). Новостей нет и писать их некому — без колонки #}
+{% if news or news_edit %}
+<div class="home">
+  <aside class="news-side" aria-labelledby="newsH">
+    <div class="news-side-h">
+      <h2 class="launch-h" id="newsH">Новости</h2>
+      {% if news_edit %}<a class="btn sm" href="{{ url_for('news.edit') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Добавить</a>{% endif %}
+    </div>
+    {% if news %}
+    <div class="news-box">
+      {% for n in news %}
+      <a class="news-it" href="{{ url_for('news.show', nid=n.id) }}">
+        <span class="news-it-b">
+          <small class="news-meta">{% if n.pinned %}<span class="news-pin" title="Закреплена"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/></svg>Закреплена</span>{% endif %}<time datetime="{{ n.created_at.isoformat() }}">{{ n.when }}</time>{% if n.docs %}<span class="news-clip" title="Файлов: {{ n.docs|length }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7L10 17.7a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg>{{ n.docs|length }}</span>{% endif %}{% if n.fresh %}<span class="news-new">новое</span>{% endif %}</small>
+          <b>{{ n.title }}</b>
+          {% if n.snippet %}<span class="news-snip">{{ n.snippet }}</span>{% endif %}
+        </span>
+        {% if n.cover %}<img class="news-thumb" src="{{ n.cover.thumb }}" alt="" loading="lazy">{% endif %}
+      </a>
+      {% endfor %}
+      <a class="news-all" href="{{ url_for('news.index') }}">Все новости<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
+    </div>
+    {% else %}
+    <div class="news-box news-empty">Новостей пока нет.<br><a href="{{ url_for('news.edit') }}">Опубликовать первую</a></div>
+    {% endif %}
+  </aside>
+  {{ launcher(projects, admin_items, layout) }}
+</div>
+{% else %}
+{{ launcher(projects, admin_items, layout) }}
+{% endif %}
+{% endblock %}

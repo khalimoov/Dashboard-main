@@ -1,0 +1,12 @@
+{% extends 'base.html' %}{% from '_icons.html' import launcher %}{% block title %}Вид главного экрана{% endblock %}
+{% block body %}
+<div class="head"><div class="page-h"><a class="back-btn" href="/" title="Назад" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a><div><h1>Вид главного экрана</h1><div class="sub">Выберите вариант</div></div></div>
+  <nav class="btns">{% for v, name, _ in variants %}<a class="btn sm {{ 'primary' if v == current }}" href="#v-{{ v }}">{{ name }}</a>{% endfor %}</nav></div>
+{% for v, name, descr in variants %}
+<section class="panel variant" id="v-{{ v }}">
+  <div class="panel-h"><h2>{{ loop.index }}. {{ name }} <span class="muted small">· {{ descr }}</span></h2>
+    {% if v == current %}<span class="tag st-done">выбран</span>{% else %}<form method="post"><input type="hidden" name="style" value="{{ v }}"><button class="btn primary sm">Применить</button></form>{% endif %}</div>
+  <div class="variant-b">{{ launcher(projects, admin_items, v) }}</div>
+</section>
+{% endfor %}
+{% endblock %}

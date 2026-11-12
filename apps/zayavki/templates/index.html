@@ -1,0 +1,50 @@
+{% extends 'base.html' %}{% block title %}{{ cat.name }}{% endblock %}
+{% block body %}
+<div class="head">
+  <div><h1>{{ cat.name }}</h1><div class="sub">{{ rows|length }} найдено</div></div>
+  {% if can(cat_page(cat.id), true) %}<div class="btns">
+    <a class="btn primary" href="{{ B }}/requests/new?cat={{ cat.id }}&kind=access">+ Доступ к ресурсам</a>
+    <a class="btn dark" href="{{ B }}/requests/new?cat={{ cat.id }}&kind=exat">+ E-Xat (ЭЦП)</a>
+  </div>{% endif %}
+</div>
+<div class="panel">
+  <form class="filters" method="get" id="ff">
+    <input type="search" name="q" value="{{ q }}" placeholder="Поиск: ФИО, ресурс, №…" autofocus>
+    <select name="kind" onchange="ff.submit()">
+      <option value="">Все типы</option>
+      {% for k, v in kinds.items() %}<option value="{{ k }}" {{ 'selected' if kind == k }}>{{ v }}</option>{% endfor %}
+    </select>
+    <select name="year" onchange="ff.submit()">
+      <option value="">Все годы</option>
+      {% for y in years %}<option {{ 'selected' if year == y }}>{{ y }}</option>{% endfor %}
+    </select>
+    <input type="hidden" name="status" value="{{ status }}">
+    <div class="chips" style="margin-left:auto">
+      {% set base = '?q=' ~ (q|urlencode) ~ '&kind=' ~ kind ~ '&year=' ~ year %}
+      <a class="chip {{ 'on' if not status }}" href="{{ base }}">Все</a>
+      {% for k, v in STATUSES.items() %}<a class="chip {{ 'on' if status == k }}" href="{{ base }}&status={{ k }}">{{ v }} <i>{{ counts[k] }}</i></a>{% endfor %}
+    </div>
+  </form>
+  {% if rows %}
+  <table class="t hover">
+    <thead><tr><th>Дата</th><th>№</th><th>Тип</th><th>Сотрудник(и)</th><th>Ресурсы</th><th>Статус</th><th>Файлы</th><th>Автор</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr onclick="location='{{ B }}/requests/{{ r.id }}'">
+      <td class="nowrap">{{ fmt_date(r.doc_date) }}</td>
+      <td class="mono">{{ r.number or '—' }}</td>
+      <td>{% if r.action == 'revoke' %}<span class="tag revoke">Удаление</span>{% else %}<span class="tag {{ r.kind }}">{{ 'E-Xat' if r.kind == 'exat' else 'Доступ' }}</span>{% endif %}</td>
+      <td>{% for e in r.employees %}<div><b>{% if e.person_id and can('persons') %}<a href="{{ B }}/persons/{{ e.person_id }}" onclick="event.stopPropagation()">{{ e.short_fio or e.fio }}</a>{% else %}{{ e.short_fio or e.fio }}{% endif %}</b> <span class="muted small">{{ e.position }}{% if e.subdivision %}, {{ e.subdivision }}{% endif %}</span></div>{% endfor %}</td>
+      <td class="small">{{ r.display_label or '—' }}</td>
+            <td><span class="tag st-{{ r.status }}">{{ STATUSES[r.status] }}</span></td>
+      <td class="mono">{{ r.files or '' }}</td>
+      <td class="small muted">{{ r.author or '' }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty">Заявок пока нет. Создайте первую — кнопки справа вверху.</div>
+  {% endif %}
+</div>
+{% endblock %}

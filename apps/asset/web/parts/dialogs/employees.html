@@ -1,0 +1,64 @@
+<!-- Окна: dlgUserInfo, dlgUser, dlgUserBlock -->
+<dialog id="dlgUserInfo" class="xwide">
+  <div class="dlg-head" id="uiTitle">Сотрудник</div>
+  <div class="dlg-body ui-grid">
+   <div class="ui-main">
+    <div class="kv">
+      <div><span>Должность</span><b id="ui_pos">—</b></div>
+      <div><span>Подразделение</span><b id="ui_div">—</b></div>
+      <div><span>Отдел</span><b id="ui_dep">—</b></div>
+      <div><span>Кабинет</span><b id="ui_place">—</b></div>
+      <div><span>Телефон</span><b id="ui_phone" class="mono">—</b></div>
+      <div><span>Почта</span><b id="ui_mail">—</b></div>
+    </div>
+    <div class="sec"><b>Закреплённое оборудование</b><div id="ui_items"></div></div>
+    <div class="sec"><b>Расходные материалы</b><div id="ui_sup"></div></div>
+    <div class="sec"><b>Заявки ИТ</b><div id="ui_req"></div></div>
+   </div>
+   <aside class="ui-side">
+    <div class="ui-side-head"><b>Полномочия</b>
+      <a id="ui_reqLink" class="btn btn-accent" target="_blank" rel="noopener" hidden
+         title="Карточка сотрудника в программе «Заявки ИТ» — откроется в новой вкладке">Открыть в «Заявках» ↗</a></div>
+    <div id="ui_rights"></div>
+   </aside>
+  </div>
+  <div class="dlg-foot">
+    <button id="btnUiEdit">Изменить данные</button>
+    <button id="btnUiClose" class="btn-primary" autofocus>Закрыть</button>
+  </div>
+</dialog>
+
+<dialog id="dlgUser">
+  <div class="dlg-head" id="dlgUserTitle">Сотрудник</div>
+  <div class="dlg-body">
+    <div class="grid2">
+      <div class="field"><label for="u_name">ФИО</label><input id="u_name" placeholder="Иванов Иван Иванович"></div>
+      <div class="field"><label for="u_pos">Должность</label><input id="u_pos" placeholder="Бухгалтер"></div>
+      <div class="field"><label for="u_div">Подразделение</label><select id="u_div"></select></div>
+      <div class="field"><label for="u_dep">Отдел</label><select id="u_dep"></select></div>
+      <div class="field"><label for="u_phone">Номер телефона</label><input id="u_phone" placeholder="1234"></div>
+      <div class="field"><label for="u_mail">Эл. почта</label><input id="u_mail" placeholder="i.ivanov@company.local"></div>
+      <div class="field"><label for="u_place">Кабинет</label><select id="u_place"></select></div>
+    </div>
+  </div>
+  <div class="dlg-foot">
+    <button id="btnUserDel" class="btn-danger" hidden>Удалить</button>
+    <button id="btnUserCancel">Отмена</button>
+    <button id="btnUserSave" class="btn-primary">Сохранить</button>
+  </div>
+</dialog>
+
+<!-- удалить сотрудника нельзя, пока в «Заявках ИТ» у него есть полномочия -->
+<dialog id="dlgUserBlock">
+  <div class="dlg-head">Сотрудника нельзя удалить</div>
+  <div class="dlg-body">
+    <p id="ub_msg" class="ub-msg"></p>
+    <div class="ui-side"><div class="ui-side-head"><b>Полномочия, которые надо снять</b></div>
+      <div id="ub_rights"></div></div>
+  </div>
+  <div class="dlg-foot">
+    <a id="ub_link" class="btn btn-accent" target="_blank" rel="noopener" hidden
+       title="Карточка сотрудника в программе «Заявки ИТ» — откроется в новой вкладке">Открыть в «Заявках» ↗</a>
+    <button id="btnUbClose" class="btn-primary" autofocus>Понятно</button>
+  </div>
+</dialog>

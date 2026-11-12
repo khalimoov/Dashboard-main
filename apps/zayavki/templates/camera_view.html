@@ -1,0 +1,63 @@
+{% extends 'base.html' %}{% from '_files.html' import files_panel with context %}{% block title %}{{ cat.name }}: заявка от {{ fmt_date(r.doc_date) }}{% endblock %}
+{% block body %}
+<div class="head">
+  <div>
+    <div class="btns" style="margin-bottom:6px">
+      {% if r.action == 'revoke' %}<span class="tag revoke">{{ STORE_ACTIONS.revoke }}</span>{% else %}<span class="tag store">{{ cat.name }}</span>{% endif %}
+      {% if r.status == 'done' %}<span class="tag st-done">Скан приложен</span>{% else %}<span class="tag st-created">Без скана</span>{% endif %}
+    </div>
+    <h1>{{ cat.name }}: {{ r.employees|map(attribute='short_fio')|join(', ') }}</h1>
+    <div class="sub">от {{ fmt_date(r.doc_date) }}{% if r.number %} · № {{ r.number }}{% endif %}{% if r.author %} · добавил {{ r.author }}{% endif %}</div>
+  </div>
+  {% if cat.type == 'form' or can(cat_page(cat.id), true) %}<div class="btns">
+    {% if cat.type == 'form' %}<a class="btn primary" href="{{ B }}/store/{{ r.id }}/blank">Бланк заявки</a>{% endif %}
+    {% if can(cat_page(cat.id), true) %}<a class="btn" href="{{ B }}/store/{{ r.id }}/edit">Редактировать</a>
+    <form method="post" action="{{ B }}/requests/{{ r.id }}/delete" onsubmit="return confirm('Удалить заявку и все её файлы?')"><button class="btn danger">Удалить</button></form>{% endif %}
+  </div>{% endif %}
+</div>
+
+<div class="grid-side">
+  <div>
+    <div class="panel">
+      <div class="panel-h"><h2>Сотрудники</h2></div>
+      <table class="t">
+        <thead><tr><th class="num">№</th><th>Ф.И.О.</th><th>Должность</th><th>Подразделение</th><th>Телефон</th></tr></thead>
+        <tbody>{% for e in r.employees %}<tr><td class="num">{{ loop.index }}.</td>
+          <td><b>{% if e.person_id and can('persons') %}<a href="{{ B }}/persons/{{ e.person_id }}" title="Карточка сотрудника">{{ e.fio }}</a>{% else %}{{ e.fio }}{% endif %}</b></td>
+          <td>{{ e.position }}</td><td>{{ e.subdivision }}{% if e.department %}<div class="small muted">{{ e.department }}</div>{% endif %}</td>
+          <td class="mono">{{ e.phone }}</td></tr>{% endfor %}</tbody>
+      </table>
+    </div>
+
+    <div class="panel">
+      <div class="panel-h"><h2>{{ (cat.objects_label or 'Объекты') }}</h2><span class="muted small">{{ STORE_ACTIONS[r.action]|lower }}</span></div>
+      <table class="t">
+        <thead><tr><th class="num">№</th><th>Название</th></tr></thead>
+        <tbody>{% for z in r.zones %}<tr><td class="num">{{ loop.index }}.</td>
+          <td>{% if z.zone_id %}<a href="{{ B }}/c/{{ cat.id }}?zone={{ z.zone_id }}" title="Все заявки по нему">{{ z.name }}</a>{% else %}{{ z.name }}{% endif %}</td></tr>
+        {% else %}<tr><td colspan="2" class="muted">Не указаны</td></tr>{% endfor %}</tbody>
+      </table>
+    </div>
+    {% if values or (cat.type == 'form' and (r.head_name or r.approvers)) %}
+    <div class="panel">
+      <div class="panel-h"><h2>Поля бланка</h2></div>
+      <div class="panel-b"><dl class="kv">
+        {% for f, v in values %}<dt>{{ f.name }}</dt><dd class="pre">{{ v }}</dd>{% endfor %}
+        {% if r.head_name or r.head_position %}<dt>Руководитель</dt><dd>{{ r.head_position }}{% if r.head_name %} — {{ r.head_name }}{% endif %}</dd>{% endif %}
+        {% if r.approvers %}<dt>Согласующие</dt><dd>{% for a in r.approvers %}<div>{{ a.name }} <span class="muted small">— {{ a.position }}</span></div>{% endfor %}</dd>{% endif %}
+      </dl></div>
+    </div>
+    {% endif %}
+    {% if r.note %}<div class="panel panel-b"><h3>Примечание</h3>{{ r.note }}</div>{% endif %}
+  </div>
+
+  <div>
+    {{ files_panel(r, files, 'Скан приложен.' if r.status == 'done' else ('Распечатайте бланк, подпишите и приложите скан.' if cat.type == 'form' else 'Приложите скан заявки, которую прислал сотрудник.')) }}
+
+    <div class="panel">
+      <div class="panel-h"><h2>История</h2></div>
+      <div class="panel-b"><ul class="hist">{% for h in hist %}<li>{{ h.action }}<div class="small muted">{{ h.at|dt }} · {{ h.who or '' }}</div></li>{% endfor %}</ul></div>
+    </div>
+  </div>
+</div>
+{% endblock %}

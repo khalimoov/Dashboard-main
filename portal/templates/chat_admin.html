@@ -1,0 +1,63 @@
+{% extends 'base.html' %}{% block title %}Переписка{% endblock %}
+{# «Администрирование → Переписка» — views/chat_admin.py: все переписки чата и архив удалённого и исправленного #}
+{% block body %}
+<div class="head"><div class="page-h"><a class="back-btn" href="/" title="Назад" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a>
+  <div><h1>Переписка</h1><div class="sub">Контроль чата: все группы и личные переписки. Всё удалённое и прежние тексты исправленных сообщений сохраняются в архиве</div></div></div></div>
+
+<nav class="seg mod-tabs">
+  <a href="{{ url_for('admin.chat_list') }}" class="{{ 'on' if tab == 'convs' }}">Переписки</a>
+  <a href="{{ url_for('admin.chat_list', tab='archive') }}" class="{{ 'on' if tab == 'archive' }}">Архив{% if n_arch %} <span class="mod-n">{{ n_arch }}</span>{% endif %}</a>
+</nav>
+
+{% if tab == 'convs' %}
+<form class="panel panel-b log-filter" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="Название группы или ФИО участника">
+  <select name="kind"><option value="">Все переписки</option><option value="channel" {{ 'selected' if kind == 'channel' }}>Группы</option><option value="dm" {{ 'selected' if kind == 'dm' }}>Личные</option></select>
+  <button class="btn primary">Показать</button></form>
+<div class="panel" style="margin:0"><table class="t">
+  <thead><tr><th>Переписка</th><th>Вид</th><th class="num">Участников</th><th class="num">Сообщений</th><th>Последнее</th><th></th></tr></thead>
+  <tbody>{% for c in items %}<tr>
+    <td><a href="{{ url_for('admin.chat_conv', cid=c.id) }}"><b>{{ c.name }}</b></a>{% if c.everyone %} <span class="tag">для всех</span>{% endif %}</td>
+    <td class="small">{{ 'группа' if c.kind == 'channel' else 'личная' }}</td>
+    <td class="num">{{ c.n_people }}</td>
+    <td class="num">{{ c.n_msgs }}{% if c.n_del %} <span class="small muted" title="Удалённых — их тексты в архиве">+{{ c.n_del }} удал.</span>{% endif %}</td>
+    <td class="nowrap small">{{ c.last_at|dt if c.last_at else '—' }}</td>
+    <td class="nowrap"><a class="btn sm" href="{{ url_for('admin.chat_conv', cid=c.id) }}">Открыть</a></td>
+  </tr>{% else %}<tr><td colspan="6" class="empty">{{ 'Ничего не нашлось' if q or kind else 'Переписок пока нет' }}</td></tr>{% endfor %}</tbody>
+</table></div>
+
+{% else %}
+<form class="panel panel-b log-filter" method="get"><input type="hidden" name="tab" value="archive">{% if cid %}<input type="hidden" name="conv" value="{{ cid }}">{% endif %}
+  <input type="search" name="q" value="{{ q }}" placeholder="Текст, ФИО или название группы">
+  <select name="how"><option value="">Удалённые и исправленные</option><option value="deleted" {{ 'selected' if how == 'deleted' }}>Только удалённые</option><option value="edited" {{ 'selected' if how == 'edited' }}>Только исправленные</option></select>
+  <select name="days">{% for d, n in [(1, 'Сутки'), (7, 'Неделя'), (30, 'Месяц'), (365, 'Год'), (0, 'Всё время')] %}<option value="{{ d }}" {{ 'selected' if days == d }}>{{ n }}</option>{% endfor %}</select>
+  <button class="btn primary">Показать</button></form>
+{% if cid %}<div class="mod-filter">Только переписка <b>{{ conv_name }}</b> · <a href="{{ url_for('admin.chat_list', tab='archive', q=q or None, how=how or None, days=days) }}">показать все</a></div>{% endif %}
+<div class="mod-arch">
+  {% for a in items %}
+  <article class="panel mod-a{{ ' ed' if a.how == 'edited' }}">
+    <div class="mod-a-h">
+      <span class="mod-how">{{ a.how_text }}</span>
+      <span>{{ a.done_at|dt }}{% if a.how not in ('author', 'edited') or a.by != a.author %} · {{ a.by }}{% endif %}</span>
+      <span class="top-fill"></span>
+      {% if a.conv_live %}<a href="{{ url_for('admin.chat_conv', cid=a.conv_id) }}">{{ a.conv }}</a>{% else %}<span class="muted" title="Переписки больше нет">{{ a.conv }}</span>{% endif %}
+    </div>
+    <div class="mod-a-b">
+      <div class="mod-who"><b>{{ a.author }}</b> <span class="muted small">написал{{ '' }} {{ a.sent_at|dt }}{% if a.edited_at %}, исправлял {{ a.edited_at|dt }}{% endif %}</span></div>
+      {% if a.body %}<div class="mod-text">{{ a.body }}</div>{% elif not a.files %}<div class="muted small">без текста</div>{% endif %}
+      {% if a.files %}<div class="mod-files">{% for f in a.files %}{% if f.removed_at %}<span class="mod-file gone" title="Стёрт с диска по сроку хранения файлов чата">{{ f.name }}</span>{% else %}<a class="mod-file" href="{{ url_for('admin.chat_afile', afid=f.id, view='1' if f.image else None) }}" target="_blank" rel="noopener">{{ f.name }}</a>{% endif %}{% endfor %}</div>{% endif %}
+    </div>
+  </article>
+  {% else %}
+  <div class="panel empty mod-none">{{ 'Ничего не нашлось' if q or how or cid else 'В архиве пока ничего нет' }}</div>
+  {% endfor %}
+</div>
+{% if pages > 1 %}
+<nav class="news-pages" aria-label="Страницы">
+  {% if page > 1 %}<a class="btn sm" href="{{ url_for('admin.chat_list', tab='archive', q=q or None, how=how or None, days=days, conv=cid, page=page - 1) }}">← Новее</a>{% endif %}
+  <span class="muted">Страница {{ page }} из {{ pages }} · записей: {{ total }}</span>
+  {% if page < pages %}<a class="btn sm" href="{{ url_for('admin.chat_list', tab='archive', q=q or None, how=how or None, days=days, conv=cid, page=page + 1) }}">Старее →</a>{% endif %}
+</nav>
+{% endif %}
+{% endif %}
+{% endblock %}

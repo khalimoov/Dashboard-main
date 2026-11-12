@@ -1,0 +1,105 @@
+{% extends 'base.html' %}{% block title %}{{ 'Изменить новость' if n and n.id else 'Новая новость' }}{% endblock %}
+{# Публикация и правка новости — views/news.py (edit). Администраторы портала и «Публикует новости».
+   Вложения: уже прикреплённые — плитки с ×, отмеченные уходят полем drop (работает и без скриптов);
+   новые — поле files, скрипт ниже сразу показывает выбранное (картинка — картинкой, файл — значком) и даёт убрать #}
+{% block body %}
+{% set drop = n.drop if n and n.drop else [] %}
+<div class="news-page">
+  <div class="page-h news-page-h">
+    <a class="back-btn" href="{{ cancel }}" title="Назад" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></a>
+    <h1>{{ 'Изменить новость' if n and n.id else 'Новая новость' }}</h1>
+  </div>
+  <form class="panel news-form" id="newsForm" method="post" enctype="multipart/form-data" autocomplete="off">
+    <div class="panel-b form-stack">
+      {% set cur = n.category if n and n.category else cat_default %}
+      <div class="f"><span>Раздел</span>
+        <div class="ncat-pick" role="radiogroup" aria-label="Раздел">{% for k, name, one in cats %}
+          <label class="ncat-opt ncat-{{ k }}"><input type="radio" name="category" value="{{ k }}"{% if cur == k %} checked{% endif %}><span>{{ one }}</span></label>{% endfor %}
+        </div></div>
+      <label class="f"><span>Заголовок</span>
+        <input type="text" name="title" maxlength="{{ max_title }}" minlength="3" required value="{{ n.title if n else '' }}" placeholder="Например, «Плановое отключение сети в субботу»" autofocus></label>
+      <label class="f"><span>Текст</span>
+        <textarea name="body" rows="10" maxlength="{{ max_body }}" placeholder="Подробности. Переносы строк сохранятся, адреса http://… станут ссылками">{{ n.body if n else '' }}</textarea></label>
+
+      <div class="f"><span>Картинки и файлы</span>
+        <div class="nf-drop" id="nfDrop">
+          <div class="nf-list" id="nfList">
+            {% for f in (n.files if n and n.files else []) %}
+            <label class="nf{{ ' img' if f.img }}" title="{{ f.name }}">
+              {% if f.img %}<img src="{{ f.thumb }}" alt="">{% else %}<span class="nf-ext x-{{ f.kind }}">{{ f.ext }}</span>{% endif %}
+              <span class="nf-name">{{ f.name }}<small>{{ f.size }}</small></span>
+              <input type="checkbox" name="drop" value="{{ f.id }}"{% if f.id in drop %} checked{% endif %} aria-label="Удалить «{{ f.name }}»">
+              <span class="nf-x" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></span>
+              <span class="nf-gone">Будет удалён<br><u>вернуть</u></span>
+            </label>
+            {% endfor %}
+          </div>
+          <label class="nf-add">
+            <input type="file" name="files" id="nfIn" multiple>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>
+            <span><b>Выберите файлы</b> или перетащите их сюда</span>
+            <small>Картинки (JPG, PNG, WebP, GIF) покажутся в новости — первая станет обложкой; PDF, Word, Excel, архивы и любые другие файлы — списком «скачать». До {{ max_mb }} МБ каждый, всего до {{ max_files }}.</small>
+          </label>
+        </div>
+      </div>
+
+      <label class="check"><input type="checkbox" name="pinned" value="1"{% if n and n.pinned %} checked{% endif %}> Закрепить — новость всегда будет сверху</label>
+    </div>
+    <div class="panel-b news-form-f">
+      <a class="btn" href="{{ cancel }}">Отмена</a>
+      <button type="submit" class="btn primary" id="nfSave">{{ 'Сохранить' if n and n.id else 'Опубликовать' }}</button>
+    </div>
+  </form>
+</div>
+{% endblock %}
+{% block scripts %}<script>
+(() => {
+  const input = document.getElementById('nfIn'), list = document.getElementById('nfList'), drop = document.getElementById('nfDrop');
+  const MAX = {{ max_mb }} * 1024 * 1024, MAXN = {{ max_files }};
+  if (!window.DataTransfer) return;  // совсем старый браузер — обычное поле выбора файлов
+  let picked = [];  // новые файлы, ещё не сохранённые
+  const urls = new Map();
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const size = n => n < 1024 ? n + ' Б' : n < 1048576 ? Math.round(n / 1024) + ' КБ' : (n / 1048576).toFixed(1).replace('.', ',') + ' МБ';
+  const KIND = { pdf: 'pdf', doc: 'doc', docx: 'doc', rtf: 'doc', odt: 'doc', txt: 'txt', xls: 'xls', xlsx: 'xls', csv: 'xls', ods: 'xls', ppt: 'ppt', pptx: 'ppt',
+    zip: 'zip', rar: 'zip', '7z': 'zip', gz: 'zip', tar: 'zip', exe: 'exe', msi: 'exe', dwg: 'dwg', mp4: 'vid', avi: 'vid', mkv: 'vid', mov: 'vid', mp3: 'vid' };
+  const isImg = f => /^image\/(jpeg|png|webp|gif|bmp)$/.test(f.type);
+  function sync() { const dt = new DataTransfer(); picked.forEach(f => dt.items.add(f)); input.files = dt.files; }
+  function render() {
+    list.querySelectorAll('.nf.new').forEach(e => e.remove());
+    picked.forEach((f, i) => {
+      const ext = f.name.includes('.') ? f.name.split('.').pop().toLowerCase() : '';
+      if (isImg(f) && !urls.has(f)) urls.set(f, URL.createObjectURL(f));
+      const el = document.createElement('div');
+      el.className = 'nf new' + (isImg(f) ? ' img' : ''); el.title = f.name;
+      el.innerHTML = (isImg(f) ? `<img src="${urls.get(f)}" alt="">` : `<span class="nf-ext x-${KIND[ext] || 'other'}">${esc(ext.slice(0, 4).toUpperCase() || 'ФАЙЛ')}</span>`) +
+        `<span class="nf-name">${esc(f.name)}<small>${size(f.size)} · новый</small></span>` +
+        `<button type="button" class="nf-x" data-i="${i}" aria-label="Убрать «${esc(f.name)}»"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
+      list.appendChild(el);
+    });
+  }
+  function add(files) {
+    const kept = list.querySelectorAll('.nf:not(.new) input:not(:checked)').length;
+    const bad = [];
+    for (const f of files) {
+      if (f.size > MAX) { bad.push(`«${f.name}» больше ${MAX / 1048576} МБ`); continue; }
+      if (kept + picked.length >= MAXN) { bad.push(`не больше ${MAXN} вложений`); break; }
+      if (!picked.some(p => p.name === f.name && p.size === f.size && p.lastModified === f.lastModified)) picked.push(f);
+    }
+    sync(); render();
+    if (bad.length) alert('Не прикреплено: ' + bad.join('; '));
+  }
+  input.addEventListener('change', () => { const fs = [...input.files]; sync(); add(fs); });
+  list.addEventListener('click', e => {
+    const x = e.target.closest('.nf.new .nf-x'); if (!x) return;
+    const f = picked.splice(+x.dataset.i, 1)[0];
+    if (urls.has(f)) { URL.revokeObjectURL(urls.get(f)); urls.delete(f); }
+    sync(); render();
+  });
+  ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); drop.classList.add('over'); } }));
+  ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { if (t === 'dragleave' && drop.contains(e.relatedTarget)) return; drop.classList.remove('over'); }));
+  drop.addEventListener('drop', e => { e.preventDefault(); add([...e.dataTransfer.files]); });
+  // большие файлы грузятся не мгновенно — кнопку не нажать второй раз
+  document.getElementById('newsForm').addEventListener('submit', () => { const b = document.getElementById('nfSave'); setTimeout(() => { b.disabled = true; b.textContent = 'Сохраняю…'; }, 0); });
+})();
+</script>{% endblock %}

@@ -1,0 +1,15 @@
+# IT-NGMK: портал + «Заявки ИТ» + «Учёт ИТ-отдела»
+Flask>=3.0,<4
+waitress>=3.0,<4
+ldap3>=2.9,<3
+# «Заявки ИТ»: база (чистый Python), бланки Word
+pg8000>=1.31,<2
+python-docx>=1.1,<2
+# «Учёт ИТ»: база, накладные (распознавание сканов), фото моделей
+psycopg[binary]>=3.1,<4
+pypdfium2>=4.30
+pytesseract>=0.3.10
+pillow>=10.0
+# Windows: PDF через Microsoft Word, часовые пояса
+comtypes>=1.4,<2; sys_platform == "win32"
+tzdata; sys_platform == "win32"

@@ -1,0 +1,59 @@
+<!-- Боковое меню -->
+  <aside class="side">
+    <div class="brand">
+      <div class="brand-txt">
+        <svg class="brand-logo" viewBox="0 0 64 64" aria-hidden="true">
+          <path d="M32 4 L55 12 V31 Q55 50 32 60 Q9 50 9 31 V12 Z" fill="#4338ca"/>
+          <path d="M21.5 47 L32 18 L42.5 47" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M26 37 H38" fill="none" stroke="#a5b4fc" stroke-width="5" stroke-linecap="round"/>
+        </svg>
+        <div><span class="brand-name">Athena</span>
+          <!-- ITDI при наведении раскрывается в полное название: дописываются недостающие буквы -->
+          <small class="brand-sub" title="IT Department Inventory"><span>IT</span><span class="x"> </span><span>D</span><span class="x">epartment </span><span>I</span><span class="x">nventory</span></small></div>
+      </div>
+    </div>
+
+    <div class="side-scroll">
+    <div class="side-nav" id="sideNav">
+    <div class="grp">Обзор</div>
+    <button data-nav="dash"><span class="ico">▦</span><span class="nm">Общий дашборд</span></button>
+    <button data-nav="plan"><span class="ico">◫</span><span class="nm">План зданий</span></button>
+    <button data-nav="all" id="navAll"><span class="ico">⌂</span><span class="nm">Все учреждения</span><span class="cnt" id="cntAll"></span></button>
+    <button data-nav="notices"><span class="ico">◔</span><span class="nm">Уведомления</span><span class="cnt" id="cntNotices"></span></button>
+    <button data-nav="repairs"><span class="ico">⚒</span><span class="nm">Ремонты</span><span class="cnt" id="cntRepairs"></span></button>
+    <button data-nav="dels" id="navDels"><span class="ico">✕</span><span class="nm">История удалений</span><span class="cnt" id="cntDels"></span></button>
+    <button data-nav="xhist" id="navXhist"><span class="ico">⇢</span><span class="nm">История передач</span><span class="cnt" id="cntXhist"></span></button>
+
+    <div class="grp">Разделы учёта</div>
+    <div id="regNav"></div>
+    <button data-nav="ips"><span class="ico">⌗</span><span class="nm">IP-адреса</span><span class="cnt" id="cntIps"></span></button>
+    <button data-nav="docs" id="navDocs"><span class="ico">⎙</span><span class="nm">Приходные накладные</span><span class="cnt" id="cntDocs"></span></button>
+    <button data-nav="transfers" id="navXfer"><span class="ico">⇢</span><span class="nm">Накладные по передаче</span><span class="cnt" id="cntXfer"></span></button>
+
+    <div class="grp">Справочники</div>
+    <button data-nav="users"><span class="ico">☺</span><span class="nm">Сотрудники</span><span class="cnt" id="cntUsers"></span></button>
+    <button data-nav="orgs" id="navOrgs"><span class="ico">⚑</span><span class="nm">Учреждения</span><span class="cnt" id="cntOrgs"></span></button>
+    <button data-nav="warehouses" id="navWh"><span class="ico">▤</span><span class="nm">Склады</span><span class="cnt" id="cntWh"></span></button>
+    <button data-nav="staff" id="navStaff"><span class="ico">⚒</span><span class="nm">Пользователи ИТ</span><span class="cnt" id="cntStaff"></span></button>
+    <button data-nav="roles" id="navRoles"><span class="ico">⚿</span><span class="nm">Роли и доступ</span><span class="cnt" id="cntRoles"></span></button>
+    <button data-nav="divisions"><span class="ico">▤</span><span class="nm">Подразделения</span><span class="cnt" id="cntDivs"></span></button>
+    <button data-nav="departments"><span class="ico">▥</span><span class="nm">Отделы</span><span class="cnt" id="cntDeps"></span></button>
+    <button data-nav="places"><span class="ico">⌖</span><span class="nm">Место</span><span class="cnt" id="cntPlaces"></span></button>
+    <button data-nav="models"><span class="ico">▣</span><span class="nm">Модели</span><span class="cnt" id="cntModels"></span></button>
+    <button data-nav="acttpl"><span class="ico">▧</span><span class="nm">Шаблоны актов</span><span class="cnt" id="cntActTpl"></span></button>
+    <button data-nav="ad" id="navAd"><span class="ico">⇄</span><span class="nm">LDAP</span><span class="cnt" id="cntAd"></span></button>
+
+    </div><!-- /side-nav -->
+    <!-- подсказка «ниже есть ещё»: видна, пока список не докручен до конца -->
+    <button type="button" class="nav-more" id="navMore" tabindex="-1" aria-hidden="true" title="Ниже есть ещё разделы">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l5 5 5-5"/><path d="M7 13l5 5 5-5" opacity=".55"/></svg>
+    </button>
+    </div><!-- /side-scroll -->
+
+    <div class="side-foot">
+      <div class="whoami">
+        <div class="who"><b id="meName">—</b><span id="meRole">—</span></div>
+        <button id="btnLogout" title="Выйти из системы (во всех приложениях)">Выйти</button>
+      </div>
+    </div>
+  </aside>

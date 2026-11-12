@@ -1,0 +1,67 @@
+{% extends 'base.html' %}{% block title %}Мой профиль{% endblock %}
+{# «Мой профиль»: фото, ФИО, должность, статус. Рисует и сохраняет static/profile.js (views/profile.py) #}
+{% block layout %}
+<link rel="stylesheet" href="{{ url_for('static', filename='people.css') }}?v=4">
+<link rel="stylesheet" href="{{ url_for('static', filename='profile.css') }}?v=3">
+<div class="ps-body">
+  <aside class="ps-side" aria-label="Мой профиль">
+    <a class="ps-brand" href="/profile"><span class="pf-brand-av" id="sideAv"></span><span>Мой профиль<small>{{ login }}</small></span></a>
+    <div class="ps-grp">Профиль</div>
+    <a class="ps-ni on" href="/profile"><span class="ps-nm">Фото, ФИО, статус</span></a>
+    {% if source != 'ad' %}<a class="ps-ni" href="/password"><span class="ps-nm">Сменить пароль</span></a>{% endif %}
+    <a class="ps-ni" href="/chat/"><span class="ps-nm">Чат</span></a>
+  </aside>
+  <main class="ps-main"><div class="wrap pf-wrap">
+    <div class="pf-head"><h1>Мой профиль</h1><div class="sub">Фото, ФИО, должность и статус видят коллеги — в чате и в шапке портала</div></div>
+    <div class="pf-grid">
+      <section class="panel">
+        <div class="panel-h"><h2>Фото и ФИО</h2></div>
+        <div class="panel-b">
+          <div class="pf-photo">
+            <span class="pf-av" id="bigAv"></span>
+            <div class="pf-photo-b">
+              <div class="btns"><label class="btn primary pf-file">Загрузить фото<input type="file" id="photoFile" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp"></label>
+                <button type="button" class="btn" id="photoDel" hidden>Убрать фото</button></div>
+              <small class="muted">JPG, PNG или WebP до 10 МБ. После выбора можно передвинуть и приблизить — видно будет то, что в круге.</small>
+            </div>
+          </div>
+          <form id="infoForm" autocomplete="off" novalidate>
+            <label class="f"><span>ФИО</span><input type="text" id="fName" maxlength="120" required></label>
+            <label class="f"><span>Должность</span><input type="text" id="fPos" maxlength="120" placeholder="Например, инженер-программист"></label>
+            <div class="pf-ro">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+              <span>Логин <b>{{ login }}</b> · вход {{ 'через AD (доменный пароль)' if source == 'ad' else 'по паролю портала' }}{% if org %} · {{ org }}{% endif %}. Это меняет администратор портала.</span>
+            </div>
+            <div class="btns"><button type="submit" class="btn primary" id="infoSave">Сохранить</button><span class="pf-msg" id="infoMsg" role="status"></span></div>
+          </form>
+        </div>
+      </section>
+
+      <section class="panel" id="status">
+        <div class="panel-h"><h2>Статус</h2><span class="muted small" id="stNow"></span></div>
+        <div class="panel-b">
+          <form id="stForm" autocomplete="off" novalidate>
+            <div class="pf-strow">
+              <button type="button" class="pf-embtn" id="stEmoji" title="Выбрать смайлик" aria-label="Выбрать смайлик">🙂</button>
+              <input type="text" id="stText" maxlength="80" placeholder="Что у вас сейчас? Например, «На совещании до 15:00»" aria-label="Текст статуса">
+            </div>
+            <div class="pf-presets-h"><span>Быстрый выбор</span><button type="button" class="pf-link" id="stSaveOwn" title="Добавить текущий смайлик и текст в список">+ Добавить этот статус в список</button></div>
+            <div class="pf-presets" id="presets"></div>
+            <label class="f"><span>Убрать статус</span>
+              <select id="stUntil">{% for k, t in until_opts.items() %}<option value="{{ k }}"{{ ' selected' if k == 'today' }}>{{ t }}</option>{% endfor %}</select></label>
+            <div class="pf-prev-h">Так увидят в чате</div>
+            <div class="pf-prev" id="preview"></div>
+            <div class="btns"><button type="submit" class="btn primary" id="stSave">Поставить статус</button>
+              <button type="button" class="btn" id="stClear">Убрать статус</button><span class="pf-msg" id="stMsg" role="status"></span></div>
+          </form>
+        </div>
+      </section>
+    </div>
+  </div></main>
+</div>
+
+<script type="application/json" id="pfState">{{ me|tojson }}</script>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='emoji.js') }}?v=4"></script>
+<script src="{{ url_for('static', filename='crop.js') }}?v=2"></script>
+<script src="{{ url_for('static', filename='profile.js') }}?v=2"></script>{% endblock %}

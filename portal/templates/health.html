@@ -1,0 +1,109 @@
+{% extends 'base.html' %}{% block title %}Обслуживание{% endblock %}
+{% macro size(b) %}{% if b >= 1073741824 %}{{ '%.1f'|format(b / 1073741824) }} ГБ{% elif b >= 1048576 %}{{ '%.1f'|format(b / 1048576) }} МБ{% else %}{{ (b / 1024)|round|int }} КБ{% endif %}{% endmacro %}
+{% set NAMES = {'core': 'Портал', 'zayavki': 'Заявки ИТ', 'asset': 'Учёт ИТ', 'links': 'Ссылки', 'chat': 'Чат'} %}
+{% set KINDS = {'page': 'Страница', 'sql': 'Запрос к базе', 'queue': 'Очередь'} %}
+{% set COUNTED = {'page': 'медленных страниц', 'sql': 'медленных запросов', 'queue': 'раз очередь'} %}
+{% block body %}
+<div class="head"><div class="page-h"><a class="back-btn" href="/" title="Назад" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a><div><h1>Обслуживание</h1><div class="sub">Резервные копии, скорость, база</div></div></div></div>
+
+<div class="hl-grid">
+  <section class="panel">
+    <div class="panel-h"><h2>Резервные копии</h2>
+      {% if not backup %}<span class="tag st-rejected">ещё не было</span>
+      {% elif not backup.ok %}<span class="tag st-rejected">ошибка</span>
+      {% elif backup_age_h > 36 %}<span class="tag st-rejected">давно не было</span>
+      {% else %}<span class="tag st-done">в порядке</span>{% endif %}</div>
+    <div class="panel-b hl-kv">
+      {% if backup %}
+      <div><span>Последняя</span><b>{{ backup.at.strftime('%d.%m.%Y %H:%M') }}</b> <span class="muted small">({{ '%.0f'|format(backup_age_h) }} ч назад)</span></div>
+      {% if backup.ok %}<div><span>База</span>{{ size(backup.size) }} <span class="muted small">— ночной архив, без содержимого файлов</span></div>
+      {% if backup.store_files is defined %}<div><span>Файлы</span>{{ backup.store_files }} шт., {{ size(backup.store_size) }} <span class="muted small">— хранилище store/: сканы, вложения, файлы чата и накладные, каждый один раз{% if backup.new_files %}; за последний раз добавлено {{ backup.new_files }} ({{ size(backup.new_bytes) }}){% endif %}</span></div>{% endif %}
+      <div><span>Файл</span><span class="mono small">{{ backup.file }}</span></div>
+      {% else %}<div><span>Ошибка</span><span class="err-text">{{ backup.error }}</span></div>{% endif %}
+      {% endif %}
+      <div><span>Папка</span><span class="mono small">{{ backup_dir }}</span> <span class="muted small">· хранятся {{ backup_keep }} последних</span></div>
+      <p class="small muted">На сервере копия делается каждую ночь в 02:30 (it-ngmk-backup.timer). Вручную: <span class="mono">python manage.py backup</span></p>
+      {% if vault %}<p class="small hl-warn">Ключ скрытых заметок <span class="mono">data/vault.key</span> в копию не входит — храните его отдельно (см. README, «Резервные копии»).</p>{% endif %}
+
+      <div class="hl-off hl-kv">
+        <div class="hl-off-h"><b>Копия на втором сервере</b>
+          {% if not offsite %}<span class="tag">не настроена</span>
+          {% elif offsite_age_h > 36 %}<span class="tag st-rejected">давно не забирал</span>
+          {% elif not offsite.ok %}<span class="tag st-rejected">ошибка</span>
+          {% elif offsite.changed >= offsite_mass %}<span class="tag st-rejected">изменились файлы</span>
+          {% else %}<span class="tag st-done">в порядке</span>{% endif %}</div>
+        {% if offsite %}
+        <div><span>Забрал</span><b>{{ offsite.at.strftime('%d.%m.%Y %H:%M') }}</b> <span class="muted small">({{ '%.0f'|format(offsite_age_h) }} ч назад) · {{ offsite.host }}, <span class="mono">{{ offsite.dir }}</span></span></div>
+        {% if offsite.error %}<div><span>Ошибка</span><span class="err-text">{{ offsite.error }}</span></div>{% endif %}
+        <div><span>Копии</span>{{ offsite.zips }} шт.{% if offsite.oldest %}, с {{ offsite.oldest[14:16] }}.{{ offsite.oldest[12:14] }}.{{ offsite.oldest[8:12] }}{% endif %} <span class="muted small">· хранит {{ offsite.days }} дн. + по одной в месяц за {{ offsite.months }} мес.</span></div>
+        <div><span>Файлы</span>{{ offsite.store_files }} шт., {{ size(offsite.store_size) }}{% if offsite.new_files %} <span class="muted small">· за раз забрал {{ offsite.new_files }} ({{ size(offsite.new_bytes) }})</span>{% endif %}</div>
+        <div><span>Свободно</span>{{ size(offsite.free) }} <span class="muted small">из {{ size(offsite.total) }}</span>{% if offsite.free < 5368709120 %} <span class="hl-warn small">— место кончается</span>{% endif %}</div>
+        {% if offsite.missing %}<div><span>Нет файлов</span><span class="err-text">{{ offsite.missing }}: {{ offsite.missing_list|join(', ') }}</span></div>{% endif %}
+        {% if offsite.bad %}<div><span>Битые</span><span class="err-text">{{ offsite.bad|join(', ') }}</span></div>{% endif %}
+        {% if offsite.changed %}<p class="small {{ 'err-text' if offsite.changed >= offsite_mass else 'hl-warn' }}">Здесь, на основном сервере, изменились уже сохранённые файлы копий: {{ offsite.changed }} ({{ offsite.changed_list[:5]|join(', ') }}{{ '…' if offsite.changed > 5 }}).
+          Сохранённые файлы не должны меняться — {{ 'массово так выглядит вирус-шифровальщик. ' if offsite.changed >= offsite_mass }}Прежние версии целы на втором сервере: <span class="mono">{{ offsite.dir }}/{{ offsite.changed_dir }}</span>.</p>{% endif %}
+        {% else %}
+        <p class="small muted">Сейчас копии лежат только на этом сервере: сгорит диск или зашифрует вирус — пропадут вместе с порталом.
+          Второй сервер может каждую ночь сам забирать их (только чтение — отсюда к нему доступа нет):</p>
+        <ol class="small hl-steps">
+          <li>на втором сервере, из скопированной туда папки <span class="mono">deploy/offsite</span>:<br><span class="mono">sudo bash setup.sh {{ main_host }}</span></li>
+          <li>здесь — команду, которую он напечатает: <span class="mono">sudo bash deploy/offsite/allow.sh …</span></li>
+        </ol>
+        <p class="small muted">Подробно — <span class="mono">deploy/offsite/README.md</span>.</p>
+        {% endif %}
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-h"><h2>База данных</h2><span class="muted small">всего {{ size(db_size) }}</span></div>
+    <div class="panel-b">
+      <table class="t mid"><thead><tr><th>Проект</th><th>Схема</th><th>Размер</th><th>Свой пользователь базы</th></tr></thead><tbody>
+      {% for r in sizes %}<tr><td>{{ NAMES.get(r.schema, r.schema) }}</td><td class="mono">{{ r.schema }}</td><td class="nowrap">{{ size(r.bytes) }}</td>
+        <td>{% if roles.get(r.schema) %}<span class="tag st-done">да</span>{% else %}<span class="tag">нет</span>{% endif %}</td></tr>{% endfor %}
+      </tbody></table>
+      <div class="hl-kv hl-chat"><div><span>Чат</span>{% if chat.on %}<span class="tag st-done">доставка работает</span>
+        <span class="muted small">открыт чат у {{ chat.online }} чел. · окон {{ chat.connections }}{% if not chat.db %} · <span class="hl-warn">нет связи с базой, переподключается</span>{% endif %}</span>
+        {% else %}<span class="tag st-rejected">доставка не работает</span> <span class="muted small">{{ chat.why }}</span>{% endif %}</div></div>
+      {% if not roles.values()|select|list %}<p class="small muted">Все приложения работают под одним пользователем базы. Свой каждому: <span class="mono">python manage.py setup-roles</span></p>{% endif %}
+    </div>
+  </section>
+</div>
+
+<section class="panel hl-slow">
+  <div class="panel-h"><h2>Медленные страницы и запросы</h2>
+    <span class="muted small">страница — дольше {{ slow_page_ms }} мс, запрос к базе — дольше {{ slow_sql_ms }} мс</span></div>
+  <div class="panel-b hl-sum">
+    {% for k, name in KINDS.items() %}<a class="hl-num{{ ' on' if kind == k }}" href="?kind={{ '' if kind == k else k }}"><b>{{ summary[k][0] }}</b><span>{{ COUNTED[k] }} за сутки</span><small>{{ summary[k][1] }} за неделю</small></a>{% endfor %}
+    <p class="small muted hl-hint">Пусто — нагрузка в порядке. Если записи появляются каждый день, особенно «Очередь» (все потоки сервера заняты), — пора думать о нагрузке.</p>
+  </div>
+  <table class="t"><thead><tr><th>Когда</th><th>Что</th><th>Время</th><th>Где</th><th>Подробно</th></tr></thead><tbody>
+  {% for r in rows %}<tr><td class="nowrap small">{{ r.at.strftime('%d.%m %H:%M:%S') }}</td><td><span class="tag">{{ KINDS.get(r.kind, r.kind) }}</span></td>
+    <td class="nowrap">{% if r.ms >= 1000 %}{{ '%.1f'|format(r.ms / 1000) }} с{% elif r.ms %}{{ r.ms }} мс{% endif %}</td><td class="mono small">{{ NAMES.get(r.what, r.what) }}</td><td class="mono small muted hl-sql">{{ r.extra }}</td></tr>
+  {% else %}<tr><td colspan="5" class="empty">Медленного не было{{ ' такого вида' if kind }}</td></tr>{% endfor %}
+  </tbody></table>
+</section>
+<style>
+.hl-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-bottom: 16px; }
+.hl-grid .panel { margin: 0; }
+.hl-kv > div { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-bottom: 6px; }
+.hl-kv > div > span:first-child { width: 90px; flex: none; color: var(--muted); font-size: 12px; }
+.hl-kv p { margin: 10px 0 0; }
+.hl-warn { color: var(--warn); }
+.hl-sum { display: flex; flex-wrap: wrap; gap: 12px; align-items: stretch; }
+.hl-num { display: flex; flex-direction: column; min-width: 150px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); }
+.hl-num:hover, .hl-num.on { border-color: var(--accent); text-decoration: none; color: var(--ink); }
+.hl-num.on { background: var(--accent-soft); }
+.hl-num b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.hl-num span { font-size: 12.5px; } .hl-num small { font-size: 11.5px; color: var(--muted); }
+.hl-hint { flex: 1 1 260px; margin: 0; align-self: center; }
+.hl-sql { word-break: break-word; max-width: 640px; }
+.hl-chat { margin-top: 14px; }
+.hl-kv > .hl-off { display: block; }
+.hl-off { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.hl-off .hl-off-h { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.hl-off .hl-off-h b { font-size: 14px; }
+.hl-steps { margin: 6px 0 0; padding-left: 20px; } .hl-steps li { margin-bottom: 4px; }
+@media (max-width: 1000px) { .hl-grid { grid-template-columns: minmax(0, 1fr); } }
+</style>
+{% endblock %}

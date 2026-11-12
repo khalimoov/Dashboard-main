@@ -1,0 +1,624 @@
+{% extends 'base.html' %}{% block title %}{{ 'Редактирование заявки' if req.id else 'Новая заявка' }} · {{ cat.name }}{% endblock %}
+{% block body %}
+{% set revoke = req.action == 'revoke' %}
+<div class="head">
+  <div>
+    <h1>{{ 'Редактирование заявки' if req.id else 'Новая заявка' }}{% if revoke %} на удаление полномочий{% endif %}</h1>
+    <div class="sub">{% if revoke %}Удаление полномочий{% else %}Бланк Word{% endif %}</div>
+  </div>
+  {% if not req.id and not revoke %}
+  <div class="kind-switch" id="kindSwitch">
+    <button type="button" data-k="access">Доступ к ресурсам</button>
+    <button type="button" data-k="exat">E-Xat (ключ ЭЦП)</button>
+  </div>
+  {% endif %}
+</div>
+
+<div class="panel">
+  <div class="panel-b form-grid doc-head">
+    <label class="f"><span>Дата заявки</span><input type="date" id="f_date"></label>
+    <label class="f"><span>№</span><input type="text" id="f_number" placeholder="можно позже"></label>
+    <label class="f"><span>Метка в имени файла</span><input type="text" id="f_label" placeholder="пусто — соберётся из ресурсов"></label>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-h"><h2 id="empTitle">Сотрудники</h2><button type="button" class="btn sm ghost" id="addEmp">+ Вписать вручную</button></div>
+  <div class="panel-b emp-find ac"><input type="search" id="empSearch" placeholder="Найти сотрудника: Ф.И.О., логин, должность или отдел…" autocomplete="off"></div>
+  <div style="overflow-x:auto"><table class="t edit" id="empTable"></table></div>
+</div>
+
+<div class="panel" id="haveBox" hidden>
+  <div class="panel-h"><h2>Уже есть у сотрудника</h2><span class="muted small">по прошлым заявкам · такие ресурсы ниже помечены «уже есть»</span></div>
+  <div id="haveList"></div>
+</div>
+
+<div class="panel" id="gate" hidden><div class="empty">Сначала выберите сотрудника в поиске выше: подразделение, отдел и должность подставятся из AD, а здесь будут видны его действующие полномочия.<br>Если сотрудника нет в списке — <a href="#" id="gateManual">впишите вручную</a>.</div></div>
+
+<div id="formRest">
+<div id="accessOnly">
+  <div class="grid-res" style="margin-top:16px">
+    <div class="panel side">
+      <div class="panel-h"><h2>Ресурсы</h2><a class="small" href="{{ B }}/resources">Справочник</a></div>
+      <div class="panel-b">
+        <input type="search" id="resSearch" placeholder="Найти ресурс…" style="margin-bottom:8px">
+        <div class="picker" id="picker"></div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-h"><h2>Информационные ресурсы заявки</h2><button type="button" class="btn sm" id="addCustom">+ Свой ресурс</button></div>
+      <div style="overflow-x:auto"><table class="t edit res-tree" id="resTable"></table></div>
+    </div>
+    <div class="panel side">
+      <div class="panel-h"><h2>Шаблоны</h2><a class="small" href="{{ B }}/resources">Настроить</a></div>
+      <div class="panel-b"><div class="tpl-list" id="tplList"></div></div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:16px">
+    <div class="panel-h"><h2>Рабочая станция</h2><button type="button" class="btn sm" id="addWs">+ Строка</button></div>
+    <table class="t edit" id="wsTable"></table><datalist id="athenaInv"></datalist>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-h"><h2>Подписи</h2></div>
+  <div class="panel-b">
+    <div class="form-grid">
+      <label class="f"><span>Должность руководителя</span><input type="text" id="f_head_pos" list="headList"></label>
+      <label class="f"><span>Ф.И.О. руководителя</span><input type="text" id="f_head_name"></label>
+    </div>
+    <datalist id="headList">{% for s in subdivisions %}<option value="{{ s.head_position }}">{{ s.head_name }}</option>{% endfor %}</datalist>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:16px 0 6px">
+      <h3 style="margin:0">Согласовано <span class="muted small" id="apprSetName" style="font-weight:400"></span></h3>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+      {% if appr_sets.sets %}<select id="apprSet" style="width:auto;max-width:260px" aria-label="Взять набор согласующих" title="Заменить список согласующих набором из справочника"><option value="">Взять набор…</option>{% for s in appr_sets.sets %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select>{% endif %}
+      <select id="apprAdd" style="width:auto;max-width:360px"><option value="">+ Добавить согласующего…</option>{% for a in approvers %}<option value="{{ loop.index0 }}">{{ a.name }} — {{ a.position }}</option>{% endfor %}</select>
+      </div>
+    </div>
+    <table class="t edit" id="apprTable"></table>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-h"><h2>Примечание (только для себя, в Word не попадает)</h2></div>
+  <div class="panel-b"><textarea id="f_note" rows="2"></textarea></div>
+</div>
+</div>
+
+<div class="sticky-bar">
+  <div class="filename" id="fnPreview" style="flex:1"></div>
+  <div class="btns">
+    <a class="btn" href="{{ B ~ ('/requests/%d' % req.id if req.id else '/c/%d' % cat.id) }}">Отмена</a>
+    <button class="btn" type="button" id="previewBtn" title="Как будет выглядеть бланк (PDF) — без сохранения">Посмотреть заявку</button>
+    <button class="btn primary" id="saveBtn">Сохранить</button>
+  </div>
+</div>
+
+<div class="pv" id="pv" hidden>
+  <div class="pv-box">
+    <div class="pv-bar"><b>Предпросмотр</b><span class="muted small pv-name" id="pvName"></span>
+      <button class="btn" type="button" id="pvDocx">⭳ Скачать .docx</button><button class="btn" type="button" id="pvClose">Закрыть</button></div>
+    <div class="pv-wait" id="pvWait"></div>
+    <iframe id="pvFrame" title="Предпросмотр заявки" hidden></iframe>
+  </div>
+</div>
+
+<datalist id="subList">{% for s in subdivisions %}<option value="{{ s.name }}">{% endfor %}</datalist>
+<datalist id="permList">{% for v in perms %}<option value="{{ v }}">{% endfor %}</datalist>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const S = {{ req|tojson }};
+const RES = {{ resources|tojson }};
+const TPL = {{ templates|tojson }};
+const SUBS = {{ subdivisions|tojson }};
+const APPR = {{ approvers|tojson }};
+const ASETS = {{ appr_sets|tojson }};
+let apprAuto = {{ auto_appr|tojson }};  // новая заявка: согласующие — по подразделению, пока их не меняли руками
+const PREFIX = {{ prefix|tojson }};
+const byId = Object.fromEntries(RES.map(r => [r.id, r]));
+const kidsOf = id => RES.filter(r => r.parent_id === id);
+
+const $ = id => document.getElementById(id);
+
+// ---------- шапка ----------
+function bindField(id, key) { const el = $(id); el.value = S[key] || ''; el.addEventListener('input', () => { S[key] = el.value; preview(); }); }
+bindField('f_date', 'doc_date'); bindField('f_number', 'number'); bindField('f_label', 'label');
+bindField('f_head_pos', 'head_position'); bindField('f_head_name', 'head_name');
+bindField('f_note', 'note');
+$('f_head_pos').addEventListener('change', () => {
+  const s = SUBS.find(x => x.head_position === S.head_position);
+  if (s && s.head_name) { S.head_name = s.head_name; $('f_head_name').value = s.head_name; }
+});
+
+const ks = $('kindSwitch');
+function setKind(k) {
+  S.kind = k;
+  if (ks) ks.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.k === k));
+  $('accessOnly').style.display = k === 'access' ? '' : 'none';
+  $('empTitle').textContent = k === 'exat' ? 'Лица для ключа ЭЦП' : 'Сотрудники';
+  renderEmp(); renderHave(); preview();
+}
+if (ks) ks.addEventListener('click', e => { if (e.target.dataset.k) setKind(e.target.dataset.k); });
+
+// ---------- сотрудники ----------
+const EMP_COLS = {
+  access: [['fio', 'Ф.И.О. полностью', null, 0, true], ['short_fio', 'Фамилия И.О.', null, 140], ['subdivision', 'Подразделение', 'subList'], ['department', 'Отдел'], ['position', 'Должность'], ['phone', 'Служ. телефон', null, 110]],
+  revoke: [['fio', 'Ф.И.О. полностью', null, 0, true], ['short_fio', 'Фамилия И.О.', null, 140], ['subdivision', 'Подразделение', 'subList'], ['department', 'Отдел'], ['position', 'Должность'], ['phone', 'Служ. телефон', null, 110], ['note', 'Примечание', null, 140]],
+  exat: [['fio', 'Ф.И.О. (как в паспорте)', null, 0, true], ['short_fio', 'Фамилия И.О.', null, 140], ['passport', 'Серия и № паспорта', null, 140], ['subdivision', 'Подразделение', 'subList'], ['department', 'Отдел'], ['position', 'Должность'], ['phone', 'Телефон', null, 110]],
+};
+function blankEmp() { return { subdivision: '', department: '', position: '', phone: '', fio: '', short_fio: '', passport: '', note: '' }; }
+function renderEmp() {
+  const cols = S.action === 'revoke' ? EMP_COLS.revoke : EMP_COLS[S.kind];
+  let h = '<thead><tr><th class="num">№</th>' + cols.map(c => `<th${c[3] ? ` style="width:${c[3]}px"` : ''}>${c[1]}</th>`).join('') + '<th></th></tr></thead><tbody>';
+  if (!S.employees.length) h += `<tr><td colspan="${cols.length + 2}" class="empty">Найдите сотрудника в поиске выше</td></tr>`;
+  S.employees.forEach((e, i) => {
+    const link = e.person_id ? `<span class="plink${e.ad_state === 'removed' ? ' gone' : ''}" data-unlink="${i}" title="Связан с карточкой сотрудника${e.ad_state === 'removed' ? ' (удалён из AD)' : ''}. Нажмите, чтобы отвязать"></span>` : '';
+    h += `<tr><td class="num nowrap">${i + 1}${link}</td>` + cols.map(c => `<td${c[4] ? ' class="ac"' : ''}><input type="text" data-i="${i}" data-k="${c[0]}" value="${esc(e[c[0]])}"${c[2] ? ` list="${c[2]}"` : ''}${c[0] === 'passport' ? ' class="mono"' : ''}></td>`).join('') +
+      `<td class="act"><button type="button" class="btn sm ghost icon danger" data-del="${i}" title="Убрать">✕</button></td></tr>`;
+  });
+  $('empTable').innerHTML = h + '</tbody>';
+  $('empSearch').placeholder = S.employees.length ? 'Добавить ещё сотрудника: Ф.И.О., логин, должность или отдел…'
+    : 'Найти сотрудника: Ф.И.О., логин, должность или отдел…';
+}
+$('empTable').addEventListener('input', e => {
+  const t = e.target; if (!t.dataset.k) return;
+  const emp = S.employees[+t.dataset.i];
+  const prevAuto = shortFio(emp.fio);
+  emp[t.dataset.k] = t.value;
+  if (t.dataset.k === 'fio' && !t.value.trim() && emp.person_id) { delete emp.person_id; renderEmp(); rightsChanged(); return; }
+  if (t.dataset.k === 'fio') {
+    if (!emp.short_fio || emp.short_fio === prevAuto) {
+      emp.short_fio = shortFio(t.value);
+      const sf = t.closest('tr').querySelector('[data-k="short_fio"]'); if (sf) sf.value = emp.short_fio;
+    }
+    suggest(t, p => pickPerson(p, +t.dataset.i));
+  }
+  if (t.dataset.k === 'subdivision') { applySubdivision(t.value); autoAppr(); }
+  preview();
+});
+$('empTable').addEventListener('click', e => {
+  const u = e.target.dataset.unlink;
+  if (u !== undefined) { delete S.employees[+u].person_id; renderEmp(); rightsChanged(); toast('Сотрудник отвязан от карточки'); return; }
+  const d = e.target.dataset.del; if (d === undefined) return;
+  S.employees.splice(+d, 1); renderEmp(); rightsChanged(); autoAppr(); preview();
+});
+$('addEmp').onclick = () => {
+  S.employees.push(blankEmp()); openGate(); renderEmp();
+  const ins = $('empTable').querySelectorAll('input[data-k="fio"]'); ins[ins.length - 1].focus();
+};
+// после выбора поиск свободен для следующего сотрудника
+$('empSearch').addEventListener('input', e => suggest(e.target, p => { pickPerson(p); e.target.value = ''; e.target.focus(); }));
+
+// Выбран сотрудник из справочника (AD): данные — из карточки, полномочия — из его прошлых заявок
+function pickPerson(p, i) {
+  const dup = S.employees.findIndex((e, k) => e.person_id === p.id && k !== i);
+  if (dup >= 0) { toast(`${p.fio} уже есть в заявке`); return; }
+  if (i === undefined) {
+    i = S.employees.findIndex(e => !e.fio.trim());
+    if (i < 0) { S.employees.push(blankEmp()); i = S.employees.length - 1; }
+  }
+  const e = S.employees[i];
+  Object.assign(e, { person_id: p.id, ad_state: p.ad_state, fio: p.fio, short_fio: p.short_fio, subdivision: p.subdivision || '',
+    department: p.department || '', position: p.position || '', phone: p.phone || e.phone, passport: p.passport || e.passport });
+  closeAc(); openGate(); renderEmp(); applyManager(p); applySubdivision(p.subdivision); autoAppr(); fillWsFromEmp(); preview();
+  loadRights(p.id);
+}
+
+// ---------- шаг 1: сначала сотрудник ----------
+function openGate() { $('gate').hidden = true; $('formRest').hidden = false; document.querySelector('.sticky-bar').hidden = false; }
+function closeGate() { $('gate').hidden = false; $('formRest').hidden = true; document.querySelector('.sticky-bar').hidden = true; }
+$('gateManual').onclick = e => { e.preventDefault(); $('addEmp').click(); };
+
+// ---------- уже имеющиеся полномочия ----------
+const RIGHTS = {};  // person_id -> действующие полномочия (null — загружаются)
+const STATUS_NAMES = {{ STATUSES|tojson }};
+const nrm = s => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
+async function loadRights(pid) {
+  if (!pid || pid in RIGHTS) { rightsChanged(); return; }
+  RIGHTS[pid] = null;
+  try { RIGHTS[pid] = await api('GET', `/api/persons/${pid}/rights` + (S.id ? `?skip=${S.id}` : '')); }
+  catch (e) { delete RIGHTS[pid]; }
+  rightsChanged();
+}
+function rightsChanged() { renderHave(); renderRes(); renderPicker(); }
+function linkedEmps() { return S.action === 'revoke' ? [] : S.employees.filter(e => e.person_id && RIGHTS[e.person_id]); }
+function reqRef(r) { return `заявка${r.number ? ' № ' + r.number : ''} от ${r.doc_date}`; }
+// Кто из сотрудников заявки уже имеет этот ресурс: [{e, it}]
+function holders(res, groupName) {
+  const out = [];
+  linkedEmps().forEach(e => RIGHTS[e.person_id].forEach(it => {
+    const same = res.exat ? it.exat
+      : (res.resource_id && it.resource_id) ? it.resource_id === res.resource_id
+      : nrm(it.name) === nrm(res.name) && nrm(it.group) === nrm(groupName);
+    if (same && !it.exat === !res.exat) out.push({ e, it });
+  }));
+  return out;
+}
+function holdersTitle(hs) {
+  return hs.map(({ e, it }) => `${e.short_fio || e.fio}: ${it.perm || 'есть'} — ${reqRef(it.req)} (${STATUS_NAMES[it.req.status] || it.req.status})${it.revoke ? ', уже на удалении' : ''}`).join('\n');
+}
+function renderHave() {
+  const emps = S.action === 'revoke' ? [] : S.employees.filter(e => e.person_id && e.person_id in RIGHTS);
+  $('haveBox').hidden = !emps.length;
+  if (!emps.length) return;
+  let h = '';
+  emps.forEach(e => {
+    const items = RIGHTS[e.person_id];
+    h += `<div class="have-h"><b>${esc(e.fio)}</b> <a class="small" href="{{ B }}/persons/${e.person_id}" target="_blank">карточка ↗</a>` +
+      `<span class="muted small">${items === null ? 'загрузка…' : items.length ? items.length + ' полномоч.' : 'полномочий по заявкам нет'}</span></div>`;
+    if (items && items.length) h += rightsTable(items);
+  });
+  if (S.kind === 'exat') {
+    const hs = holders({ exat: true });
+    if (hs.length) h = `<div class="panel-b"><div class="alert static">Ключ ЭЦП уже оформлялся: ${esc(holdersTitle(hs)).replace(/\n/g, '; ')}</div></div>` + h;
+  }
+  $('haveList').innerHTML = h;
+}
+// Полномочия сотрудника как в его карточке: система — 1., её подпункты — 1.1, 1.2…; ресурс без системы — следующий номер
+function rightsTable(items) {
+  let h = '<table class="t res-tree"><thead><tr><th class="num">№</th><th>Ресурс</th><th>Информация, связи</th>' +
+    '<th>Полномочия</th><th>По заявке</th><th>Состояние</th></tr></thead><tbody>';
+  let g = null, n = 0, k = 0;
+  items.forEach(it => {
+    if (!it.group || it.group !== g) { n++; k = 0; }
+    if (it.group && it.group !== g) h += `<tr class="grp"><td class="num">${n}.</td><td colspan="5">${esc(it.group)}</td></tr>`;
+    g = it.group;
+    if (it.group) k++;
+    const st = it.revoke ? '<span class="tag st-sent">На удалении</span>'
+      : it.req.status === 'done' ? '<span class="tag st-done">Действует</span>'
+      : `<span class="tag st-${it.req.status}" title="Скан заявки ещё не приложен">${esc(STATUS_NAMES[it.req.status] || it.req.status)}</span>`;
+    h += `<tr class="${it.group ? 'child' : ''}${it.revoke ? ' gone' : ''}"><td class="num">${n}.${it.group ? k : ''}</td>` +
+      `<td>${esc(it.name)}</td><td class="small">${esc(it.info)}</td><td>${esc(it.perm)}</td>` +
+      `<td class="nowrap small"><a href="{{ B }}/requests/${it.req.id}" target="_blank">${esc(it.req.doc_date)}${it.req.number ? ' № ' + esc(it.req.number) : ''}</a></td>` +
+      `<td>${st}</td></tr>`;
+  });
+  return h + '</tbody></table>';
+}
+function haveTag(hs) { return hs.length ? ` <span class="tag have" title="${esc(holdersTitle(hs))}">уже есть</span>` : ''; }
+function duplicates() {
+  if (S.kind !== 'access' || S.action === 'revoke') return [];
+  const out = [];
+  S.resources.forEach(n => {
+    if (n.children && n.children.length) n.children.forEach(c => { if (holders(c, n.name).length) out.push(`${n.name} › ${c.name}`); });
+    else if (holders(n, '').length) out.push(n.name);
+  });
+  return out;
+}
+
+// Руководитель сотрудника из AD («Организация» -> «Руководитель») — если руководитель ещё не вписан
+function applyManager(p) {
+  if (S.head_position || S.head_name || !(p.manager_position || p.manager_name)) return;
+  S.head_position = p.manager_position || ''; S.head_name = p.manager_name || '';
+  $('f_head_pos').value = S.head_position; $('f_head_name').value = S.head_name;
+}
+
+function applySubdivision(name) {
+  const s = SUBS.find(x => x.name.toLowerCase() === String(name).toLowerCase());
+  if (s && !S.head_position && !S.head_name) {
+    S.head_position = s.head_position; S.head_name = s.head_name;
+    $('f_head_pos').value = s.head_position; $('f_head_name').value = s.head_name;
+  }
+  if (S.kind === 'access' && s && S.workstations.length && !S.workstations[0].location) {
+    S.workstations[0].location = s.name; renderWs();
+  }
+}
+
+let acTimer, acBox;
+function closeAc() { if (acBox) { acBox.remove(); acBox = null; } }
+document.addEventListener('click', e => { if (acBox && !acBox.contains(e.target)) closeAc(); });
+function suggest(input, onPick) {
+  clearTimeout(acTimer);
+  acTimer = setTimeout(async () => {
+    closeAc();
+    if (input.value.trim().length < 2) return;
+    const list = await api('GET', '/api/persons?q=' + encodeURIComponent(input.value.trim()));
+    if (!list.length) return;
+    acBox = document.createElement('div'); acBox.className = 'ac-list';
+    acBox.innerHTML = list.map((p, k) => `<div data-k="${k}"${p.ad_state === 'removed' ? ' class="gone"' : ''}>${esc(p.fio)}${p.ad_state === 'removed' ? ' — удалён из AD' : ''}<small>${esc([p.login, p.position, p.subdivision, p.department, p.phone].filter(Boolean).join(' · '))}</small></div>`).join('');
+    acBox.onclick = ev => { const el = ev.target.closest('[data-k]'); if (el) onPick(list[+el.dataset.k]); };
+    if (input.closest('table')) floatAc(acBox, input); else input.parentElement.appendChild(acBox);
+  }, 250);
+}
+addEventListener('scroll', () => { if (acBox && acBox.classList.contains('float')) closeAc(); }, true);
+// Enter в поиске и в Ф.И.О. строки — первый найденный, Esc — закрыть подсказки
+function acKeys(e) {
+  if (e.key === 'Escape') closeAc();
+  if (e.key !== 'Enter' || !acBox) return;
+  e.preventDefault();
+  const first = acBox.querySelector('[data-k]'); if (first) first.click();
+}
+$('empSearch').addEventListener('keydown', acKeys);
+$('empTable').addEventListener('keydown', e => { if (e.target.dataset.k === 'fio') acKeys(e); });
+
+// ---------- ресурсы ----------
+function nodeFor(res) { return S.resources.find(n => (n.resource_id && n.resource_id === res.id) || n.name === res.name); }
+function addResource(id, info, perm) {
+  const r = byId[id]; if (!r) return;
+  if (r.parent_id) {
+    const p = byId[r.parent_id];
+    let g = nodeFor(p);
+    if (!g) { g = { resource_id: p.id, name: p.name, short: p.short, info: '', perm: '', children: [] }; S.resources.push(g); }
+    g.children = g.children || [];
+    let c = g.children.find(x => (x.resource_id && x.resource_id === r.id) || x.name === r.name);
+    if (!c) { c = { resource_id: r.id, name: r.name, info: '', perm: '' }; g.children.push(c); }
+    c.info = info ?? c.info ?? r.default_info; if (info == null && !c.info) c.info = r.default_info;
+    c.perm = perm ?? (c.perm || r.default_perm);
+  } else {
+    const kids = kidsOf(r.id);
+    if (kids.length) { kids.forEach(k => addResource(k.id)); return; }
+    let n = nodeFor(r);
+    if (!n) { n = { resource_id: r.id, name: r.name, short: r.short, info: '', perm: '', children: [] }; S.resources.push(n); }
+    n.info = info ?? (n.info || r.default_info);
+    n.perm = perm ?? (n.perm || r.default_perm);
+  }
+}
+// Сотрудник уже получал эти ресурсы по прошлым заявкам — спросить, точно ли нужна ещё одна
+function confirmRepeat(ids) {
+  if (S.action === 'revoke') return true;
+  const lines = [];
+  ids.forEach(id => {
+    const r = byId[id]; if (!r) return;
+    const leaves = r.parent_id ? [r] : (kidsOf(r.id).length ? kidsOf(r.id) : [r]);
+    leaves.forEach(k => {
+      const p = k.parent_id ? byId[k.parent_id] : null;
+      const hs = holders({ resource_id: k.id, name: k.name }, p ? p.name : '');
+      if (hs.length) lines.push(`• ${p ? (p.short || p.name) + ' › ' : ''}${k.name}\n   ${holdersTitle(hs).replace(/\n/g, '\n   ')}`);
+    });
+  });
+  if (!lines.length) return true;
+  const more = lines.length > 8 ? `\n… и ещё ${lines.length - 8}` : '';
+  return confirm('На эти ресурсы уже делалась заявка:\n\n' + lines.slice(0, 8).join('\n') + more +
+    '\n\nВсё равно добавить в новую заявку?');
+}
+function applyTemplate(t) {
+  if (!confirmRepeat(t.items.map(it => it.resource_id))) return;
+  t.items.forEach(it => addResource(it.resource_id, it.info, it.perm));
+  renderRes(); preview(); toast('Шаблон добавлен: ' + t.name);
+}
+function renderRes() {
+  let h = `<thead><tr><th class="num">№</th><th>Ресурс</th><th style="width:28%">${S.action === 'revoke' ? 'Причина' : 'Информация, связи'}</th><th style="width:18%">Полномочия</th><th></th></tr></thead><tbody>`;
+  if (!S.resources.length) h += '<tr><td colspan="5" class="empty">Добавьте шаблон или ресурсы справа</td></tr>';
+  S.resources.forEach((n, i) => {
+    const mv = `<button type="button" class="btn sm ghost icon" data-up="${i}" title="Выше">↑</button><button type="button" class="btn sm ghost icon" data-down="${i}" title="Ниже">↓</button>`;
+    if (n.children && n.children.length) {
+      h += `<tr class="grp"><td class="num">${i + 1}.</td><td colspan="3"><input type="text" data-p="${i}" data-k="name" value="${esc(n.name)}" style="font-weight:600"></td><td class="act">${mv}<button type="button" class="btn sm ghost icon danger" data-del="${i}">✕</button></td></tr>`;
+      n.children.forEach((c, k) => {
+        const hs = holders(c, n.name);
+        h += `<tr class="child${hs.length ? ' dup' : ''}"><td class="num">${i + 1}.${k + 1}</td><td><input type="text" data-p="${i}" data-c="${k}" data-k="name" value="${esc(c.name)}">${haveNote(hs)}</td>` +
+          `<td><input type="text" data-p="${i}" data-c="${k}" data-k="info" value="${esc(c.info)}"></td>` +
+          `<td><input type="text" data-p="${i}" data-c="${k}" data-k="perm" value="${esc(c.perm)}" list="permList"></td>` +
+          `<td class="act"><button type="button" class="btn sm ghost icon danger" data-del="${i}" data-delc="${k}">✕</button></td></tr>`;
+      });
+    } else {
+      const hs = holders(n, '');
+      h += `<tr${hs.length ? ' class="dup"' : ''}><td class="num">${i + 1}.</td><td><input type="text" data-p="${i}" data-k="name" value="${esc(n.name)}">${haveNote(hs)}</td>` +
+        `<td><input type="text" data-p="${i}" data-k="info" value="${esc(n.info)}"></td>` +
+        `<td><input type="text" data-p="${i}" data-k="perm" value="${esc(n.perm)}" list="permList"></td>` +
+        `<td class="act">${mv}<button type="button" class="btn sm ghost icon danger" data-del="${i}">✕</button></td></tr>`;
+    }
+  });
+  $('resTable').innerHTML = h + '</tbody>';
+  renderPicker();
+}
+function haveNote(hs) {
+  return hs.length ? `<div class="have-note" title="${esc(holdersTitle(hs))}">уже есть: ${esc(hs.map(({ e, it }) => `${e.short_fio || e.fio} — ${it.perm || 'есть'}, ${reqRef(it.req)}${it.req.status === 'done' ? '' : ' (' + (STATUS_NAMES[it.req.status] || '') + ')'}`).join('; '))}</div>` : '';
+}
+$('resTable').addEventListener('input', e => {
+  const t = e.target; if (!t.dataset.k) return;
+  const n = S.resources[+t.dataset.p];
+  (t.dataset.c !== undefined ? n.children[+t.dataset.c] : n)[t.dataset.k] = t.value;
+});
+$('resTable').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const d = b.dataset;
+  if (d.up !== undefined && +d.up > 0) { const i = +d.up; [S.resources[i - 1], S.resources[i]] = [S.resources[i], S.resources[i - 1]]; }
+  else if (d.down !== undefined && +d.down < S.resources.length - 1) { const i = +d.down; [S.resources[i + 1], S.resources[i]] = [S.resources[i], S.resources[i + 1]]; }
+  else if (d.delc !== undefined) { const n = S.resources[+d.del]; n.children.splice(+d.delc, 1); if (!n.children.length) S.resources.splice(+d.del, 1); }
+  else if (d.del !== undefined) S.resources.splice(+d.del, 1);
+  else return;
+  renderRes(); preview();
+});
+$('addCustom').onclick = () => {
+  S.resources.push({ resource_id: null, name: '', short: '', info: '', perm: '', children: [] });
+  renderRes(); const ins = $('resTable').querySelectorAll('input[data-k="name"]'); ins[ins.length - 1].focus();
+};
+
+function renderTpl() {
+  $('tplList').innerHTML = TPL.length ? TPL.map((t, i) => `<div class="tpl-card"><div><div class="nm">${esc(t.name)}</div><div class="ds">${t.items.length} ресурс(ов)${t.description ? ' · ' + esc(t.description) : ''}</div></div><button type="button" class="btn sm" data-t="${i}">Добавить</button></div>`).join('')
+    : '<div class="hint">Шаблонов нет</div>';
+}
+$('tplList').addEventListener('click', e => { const i = e.target.dataset.t; if (i !== undefined) applyTemplate(TPL[+i]); });
+
+// Ресурс справочника уже есть в заявке — в списке слева его не показываем
+function inRequest(r) {
+  const same = x => (x.resource_id && x.resource_id === r.id) || x.name === r.name;
+  if (!r.parent_id) return !!nodeFor(r);
+  const g = nodeFor(byId[r.parent_id]);
+  return !!g && (g.children || []).some(same);
+}
+function renderPicker() {
+  const q = $('resSearch').value.trim().toLowerCase();
+  const m = r => !q || r.name.toLowerCase().includes(q) || (r.short || '').toLowerCase().includes(q);
+  let h = '', hidden = 0;
+  RES.filter(r => !r.parent_id).forEach(r => {
+    const kids = kidsOf(r.id);
+    if (kids.length) {
+      const left = kids.filter(k => !inRequest(k));
+      hidden += kids.length - left.length;
+      const shown = left.filter(k => m(k) || m(r));
+      if (!shown.length) return;
+      h += `<div class="pg" data-id="${r.id}" style="cursor:pointer" title="Добавить все подпункты"><span>${esc(r.name)}</span><span class="muted">+ все</span></div>`;
+      shown.forEach(k => { h += `<div class="pi" data-id="${k.id}" style="cursor:pointer"><span>${esc(k.name)}${haveTag(holders({ resource_id: k.id, name: k.name }, r.name))}</span><span class="muted small nowrap">${esc(k.default_perm)}</span></div>`; });
+    } else if (inRequest(r)) {
+      hidden++;
+    } else if (m(r)) {
+      h += `<div class="pi root" data-id="${r.id}" style="cursor:pointer"><span>${esc(r.name)}${haveTag(holders({ resource_id: r.id, name: r.name }, ''))}</span><span class="muted small nowrap">${esc(r.default_perm)}</span></div>`;
+    }
+  });
+  $('picker').innerHTML = (h || `<div class="empty">${hidden && !q ? 'Все ресурсы уже в заявке' : 'Ничего не найдено'}</div>`) +
+    (hidden ? `<div class="hint" style="padding:6px 10px">Уже в заявке: ${hidden} — убраны из списка</div>` : '');
+}
+$('resSearch').addEventListener('input', renderPicker);
+$('picker').addEventListener('click', e => {
+  const el = e.target.closest('[data-id]'); if (!el || !confirmRepeat([+el.dataset.id])) return;
+  addResource(+el.dataset.id); renderRes(); preview();
+});
+
+// ---------- рабочая станция ----------
+function renderWs() {
+  if (!S.workstations.length) S.workstations.push({ responsible: '', specs: '', inv: '', location: '' });
+  const cols = [['responsible', 'Ф.И.О. ответственного за РС'], ['specs', 'Тех. характеристики РС'], ['inv', 'Инв. № системного блока'], ['location', 'Здание, комната']].slice(0, S.action === 'revoke' ? 3 : 4);
+  let h = '<thead><tr>' + cols.map(c => `<th>${c[1]}</th>`).join('') + '<th></th></tr></thead><tbody>';
+  S.workstations.forEach((w, i) => {
+    h += '<tr>' + cols.map(c => `<td><input type="text" data-i="${i}" data-k="${c[0]}" value="${esc(w[c[0]])}"${c[0] === 'inv' ? ' list="athenaInv" autocomplete="off"' : ''}></td>`).join('') +
+      `<td class="act"><button type="button" class="btn sm ghost icon danger" data-del="${i}">✕</button></td></tr>`;
+  });
+  $('wsTable').innerHTML = h + '</tbody>';
+}
+function fillWsFromEmp() {
+  const e = S.employees[0]; const w = S.workstations[0];
+  if (S.kind === 'access' && e && w && !w.responsible) { w.responsible = e.short_fio; renderWs(); }
+}
+$('wsTable').addEventListener('input', e => { const t = e.target; if (t.dataset.k) S.workstations[+t.dataset.i][t.dataset.k] = t.value; });
+$('wsTable').addEventListener('click', e => { const d = e.target.dataset.del; if (d !== undefined) { S.workstations.splice(+d, 1); renderWs(); } });
+$('wsTable').addEventListener('focusin', e => { if (e.target.dataset.k === 'responsible' && !e.target.value) { fillWsFromEmp(); } });
+$('addWs').onclick = () => { S.workstations.push({ responsible: '', specs: '', inv: '', location: '' }); renderWs(); };
+
+// Инв. № → характеристики из «Учёта ИТ» (Athena): RAM, HDD, SSD, M2, CPU, GPU. Пока печатают номер — подсказки,
+// когда номер введён — характеристики подставляются. Свои, вписанные руками, без спроса не заменяются.
+const athenaAuto = new WeakMap();  // строка → что в неё подставили из «Учёта» (чтобы отличить от вписанного руками)
+let athenaTimer = null, athenaQ = '';
+$('wsTable').addEventListener('input', e => {
+  const t = e.target; if (t.dataset.k !== 'inv') return;
+  clearTimeout(athenaTimer);
+  const q = t.value.trim();
+  if (q.length < 2 || q === athenaQ) return;
+  athenaTimer = setTimeout(async () => {
+    athenaQ = q;
+    try {
+      const d = await api('GET', '/api/athena/suggest?q=' + encodeURIComponent(q));
+      $('athenaInv').innerHTML = d.items.map(x =>
+        `<option value="${esc(x.inv)}">${esc([x.type, x.owner].filter(Boolean).join(' · '))}</option>`).join('');
+    } catch (err) { /* ошибку показал api() */ }
+  }, 250);
+});
+$('wsTable').addEventListener('change', async e => {
+  const t = e.target; if (t.dataset.k !== 'inv') return;
+  const w = S.workstations[+t.dataset.i], inv = t.value.trim();
+  if (!w || !inv) return;
+  let d;
+  try { d = await api('GET', '/api/athena/pc?inv=' + encodeURIComponent(inv)); } catch (err) { return; }
+  if (w.inv.trim() !== inv) return;  // пока ждали ответа, номер уже поменяли
+  if (!d.found) { toast(`Инв. № ${inv} нет в «Учёте ИТ»`); return; }
+  if (!d.specs) { toast(`У ${inv} в «Учёте ИТ» не заполнены RAM, HDD, SSD, M2, CPU, GPU`); return; }
+  if (w.specs === d.specs) return;
+  const mine = w.specs.trim() && w.specs !== athenaAuto.get(w);
+  if (mine && !confirm(`Заменить характеристики на данные из «Учёта ИТ»?\n\n${d.specs}`)) return;
+  w.specs = d.specs; athenaAuto.set(w, d.specs);
+  const el = $('wsTable').querySelector(`input[data-i="${t.dataset.i}"][data-k="specs"]`);
+  if (el) el.value = d.specs;
+  toast('Характеристики взяты из «Учёта ИТ»');
+  preview();
+});
+
+// ---------- согласующие ----------
+function renderAppr() {
+  let h = '<tbody>';
+  S.approvers.forEach((a, i) => {
+    h += `<tr><td class="num">${i + 1}</td><td><input type="text" data-i="${i}" data-k="position" value="${esc(a.position)}"></td><td style="width:220px"><input type="text" data-i="${i}" data-k="name" value="${esc(a.name)}"></td>` +
+      `<td class="act"><button type="button" class="btn sm ghost icon" data-up="${i}">↑</button><button type="button" class="btn sm ghost icon danger" data-del="${i}">✕</button></td></tr>`;
+  });
+  if (!S.approvers.length) h += '<tr><td class="muted">Нет согласующих</td></tr>';
+  $('apprTable').innerHTML = h + '</tbody>';
+}
+function apprManual() { apprAuto = false; $('apprSetName').textContent = ''; }
+$('apprTable').addEventListener('input', e => { const t = e.target; if (t.dataset.k) { S.approvers[+t.dataset.i][t.dataset.k] = t.value; apprManual(); } });
+$('apprTable').addEventListener('click', e => {
+  const d = e.target.dataset;
+  if (d.del !== undefined) S.approvers.splice(+d.del, 1);
+  else if (d.up !== undefined && +d.up > 0) { const i = +d.up; [S.approvers[i - 1], S.approvers[i]] = [S.approvers[i], S.approvers[i - 1]]; }
+  else return;
+  apprManual(); renderAppr();
+});
+$('apprAdd').onchange = e => {
+  const a = APPR[+e.target.value]; e.target.value = '';
+  if (a) { S.approvers.push({ position: a.position, name: a.name }); apprManual(); renderAppr(); }
+};
+// набор согласующих из справочника (Справочники → Согласующие)
+function useSet(id, why) {
+  const s = ASETS.sets.find(x => x.id === id); if (!s) return;
+  S.approvers = s.approvers.map(a => ({ ...a })); renderAppr();
+  $('apprSetName').textContent = `— набор «${s.name}»${why ? ' ' + why : ''}`;
+}
+if ($('apprSet')) $('apprSet').onchange = e => { const id = +e.target.value; e.target.value = ''; if (id) { useSet(id); apprAuto = false; } };
+// набор подразделения первого сотрудника (нет своего — по умолчанию)
+function autoAppr() {
+  if (!apprAuto) return;
+  const e = S.employees.find(x => (x.fio || '').trim()), own = e && ASETS.subs[nrm(e.subdivision)];
+  if (own || ASETS.default) useSet(own || ASETS.default, own ? `(${e.subdivision.trim()})` : '(по умолчанию)');
+  else if (S.approvers.length) { S.approvers = []; renderAppr(); $('apprSetName').textContent = ''; }
+}
+
+// ---------- имя файла и сохранение ----------
+function preview() {
+  const names = S.employees.map(e => e.short_fio || shortFio(e.fio)).filter(Boolean).join('  ') || '…';
+  let label = S.label.trim();
+  if (!label) label = S.kind === 'exat' ? 'E-Xat' : [...new Set(S.resources.map(n => (n.short || '').trim()).filter(Boolean))].join(', ');
+  $('fnPreview').textContent = S.action === 'revoke'
+    ? `${PREFIX} Заявка на удаление полномочий ( ${names.replace(/  /g, ' ')} )${S.label.trim() ? ' ' + S.label.trim() : ''}.docx`
+    : `${PREFIX}_заявка на ${names}${label ? ` ( ${label} )` : ''}.docx`;
+}
+// ---------- предпросмотр: PDF ещё не сохранённой заявки ----------
+async function previewBlob(fmt) {
+  const r = await fetch(BASE + '/api/requests/preview' + (fmt ? '?fmt=' + fmt : ''),
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(S) });
+  if (!r.ok) throw new Error((await r.text()) || 'Ошибка ' + r.status);
+  return r.blob();
+}
+let pvUrl, pvSeq = 0;
+$('previewBtn').onclick = async () => {
+  const seq = ++pvSeq;
+  $('pv').hidden = false; $('pvFrame').hidden = true; $('pvWait').hidden = false;
+  $('pvWait').textContent = 'Готовлю PDF…';
+  $('pvName').textContent = $('fnPreview').textContent;
+  try {
+    const b = await previewBlob();
+    if (seq !== pvSeq) return;
+    if (pvUrl) URL.revokeObjectURL(pvUrl);
+    pvUrl = URL.createObjectURL(b);
+    $('pvFrame').src = pvUrl; $('pvFrame').hidden = false; $('pvWait').hidden = true;
+  } catch (e) { if (seq === pvSeq) $('pvWait').textContent = e.message; }
+};
+function closePreview() { pvSeq++; $('pv').hidden = true; }
+$('pvClose').onclick = closePreview;
+$('pv').addEventListener('click', e => { if (e.target === $('pv')) closePreview(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('pv').hidden) closePreview(); });
+$('pvDocx').onclick = async () => {
+  try {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(await previewBlob('docx'));
+    a.download = $('fnPreview').textContent || 'заявка.docx';
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  } catch (e) { toast(e.message, true); }
+};
+
+$('saveBtn').onclick = async () => {
+  const dups = duplicates();
+  if (dups.length && !confirm(`Эти полномочия у сотрудника уже есть по прошлым заявкам:\n\n• ${dups.join('\n• ')}\n\nВсё равно сохранить заявку?`)) return;
+  if (S.kind === 'exat' && S.action !== 'revoke' && holders({ exat: true }).length && !confirm('Ключ ЭЦП этому сотруднику уже оформлялся. Всё равно сохранить заявку?')) return;
+  const btn = $('saveBtn'); btn.disabled = true;
+  try {
+    const r = await api(S.id ? 'PUT' : 'POST', S.id ? `/api/requests/${S.id}` : '/api/requests', S);
+    location = r.url;
+  } catch (e) { btn.disabled = false; }
+};
+
+renderTpl(); renderPicker(); renderRes(); renderWs(); renderAppr(); autoAppr(); setKind(S.kind);
+if (S.id || S.action === 'revoke' || S.employees.some(e => e.fio)) openGate(); else { closeGate(); $('empSearch').focus(); }
+if (S.action === 'revoke') document.querySelector('.emp-find').hidden = true;
+S.employees.forEach(e => loadRights(e.person_id));
+</script>
+{% endblock %}

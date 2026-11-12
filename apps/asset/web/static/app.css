@@ -1,0 +1,852 @@
+/* Палитра — строго та же, что в программе «Заявки ИТ» (zayavki/static/app.css):
+   обе стоят рядом и должны выглядеть одной системой. Меняем цвет — меняем в обеих.
+   Тему всегда ставит скрипт (в <head> и в core.js): «как в системе» он сам переводит
+   в light/dark, поэтому в CSS одна ветка на тему.
+   Текст и акцент — не ниже 4.5:1 к фону (WCAG AA) в обеих темах. */
+:root{
+  color-scheme:light;
+  --bg:#eef1f5;--surface:#ffffff;--surface-2:#f6f8fb;--hover:#f1f5f9;--border:#d9dfe8;--line-strong:#b9c3d2;
+  --text:#0f1b2d;--ink-2:#44526a;--muted:#5b6880;--sb:#c3ccd8;--sb-hover:#a3afbf;
+  --brand:#0b2545;--brand-2:#13315c;--side-fg:#ffffff;--side-ink:#c5d2e6;--side-muted:#9fb2cd;
+  --side-line:rgba(255,255,255,.14);--side-hover:rgba(255,255,255,.08);--side-on:rgba(14,124,134,.35);--side-mark:#4fc1ca;
+  --accent:#0b6670;--accent-2:#08525a;--accent-soft:#e0f0f1;--accent-fg:#ffffff;
+  --primary:#0b6670;--primary-2:#08525a;--primary-fg:#ffffff;
+  --ok:#067647;--ok-bg:#e6f4ec;--warn:#b54708;--warn-bg:#fef3e6;
+  --danger:#b42318;--danger-bg:#fdecea;--info:#1d3f7a;--info-bg:#e7eefb;
+  --shadow:0 1px 2px rgba(15,27,45,.06),0 1px 1px rgba(15,27,45,.04);
+  --shadow-pop:0 8px 24px rgba(15,27,45,.14);
+  --shadow-lg:0 20px 60px rgba(15,27,45,.25);
+  --backdrop:rgba(11,37,69,.4);
+  --side:236px;--rowh:44px;
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0d141d;--surface:#151e2a;--surface-2:#1a2533;--hover:#1f2c3c;--border:#2a384a;--line-strong:#3d4f66;
+  --text:#e5ebf2;--ink-2:#b7c3d1;--muted:#8f9db1;--sb:#3d4f66;--sb-hover:#53688a;
+  --brand:#08162a;--brand-2:#0d213b;--side-fg:#ffffff;--side-ink:#c5d2e6;--side-muted:#9fb2cd;
+  --side-line:rgba(255,255,255,.12);--side-hover:rgba(255,255,255,.07);--side-on:rgba(14,124,134,.35);--side-mark:#4fc1ca;
+  --accent:#4fc1ca;--accent-2:#7dd3da;--accent-soft:#123239;--accent-fg:#06222a;
+  --primary:#0e7c86;--primary-2:#0b6670;--primary-fg:#ffffff;
+  --ok:#5ccf8f;--ok-bg:#12301f;--warn:#f2a965;--warn-bg:#36240f;
+  --danger:#f2837b;--danger-bg:#3a1c1d;--info:#a9c6ff;--info-bg:#1b2d4d;
+  --shadow:0 1px 2px rgba(0,0,0,.4);
+  --shadow-pop:0 8px 24px rgba(0,0,0,.45);
+  --shadow-lg:0 20px 60px rgba(0,0,0,.55);
+  --backdrop:rgba(0,0,0,.55);
+}
+*{box-sizing:border-box}
+[hidden]{display:none !important}   /* иначе .row{display:flex} перебивает атрибут */
+body{margin:0;background:var(--bg);color:var(--text);
+  font-family:"Segoe UI",Inter,system-ui,-apple-system,Roboto,Arial,sans-serif;font-size:14px;line-height:1.45}
+a{color:var(--accent);text-decoration:none}
+a:hover{color:var(--accent-2);text-decoration:underline}
+/* видимый фокус с клавиатуры (WCAG 2.4.7); у полей — своя подсветка рамки */
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none}
+h1{font-size:19px;margin:0;font-weight:650;letter-spacing:-.01em}
+h2{font-size:15px;margin:0 0 10px;font-weight:650}
+.sub{color:var(--muted);font-size:12.5px;margin-top:2px}
+
+/* ---------- каркас: боковая панель + рабочая область ----------
+   Общий каркас портала IT-NGMK (portal/shell.py): сверху — шапка портала (/static/shell.css, высота --ps-h),
+   слева — светлое меню, как у всех приложений портала. Цвета меню — переменные --side-* (тут — светлые;
+   тёмные значения в :root остаются для выбора учреждения, он в тёмной шапке) */
+.app{display:flex;align-items:flex-start;min-height:calc(100vh - var(--ps-h,0px))}
+aside.side{--side-fg:var(--text);--side-ink:var(--ink-2);--side-muted:var(--muted);--side-line:var(--border);
+  --side-hover:var(--hover);--side-on:var(--accent-soft);--side-mark:var(--accent);
+  width:var(--side);flex:0 0 var(--side);color:var(--side-ink);background:var(--surface);border-right:1px solid var(--border);
+  position:sticky;top:var(--ps-h,0px);height:calc(100vh - var(--ps-h,0px));overflow:hidden;padding:14px 10px;display:flex;flex-direction:column}
+/* список разделов забирает свободную высоту; полосу прокрутки не показываем */
+.scopepick{font-size:12.5px;font-weight:600;padding:8px 10px;border-radius:9px;
+  background:var(--surface-2);border:1px solid var(--border);max-width:260px}
+.scopepick[hidden]{display:none !important}
+.orgpick{margin:8px 0 2px;font-size:12.5px;font-weight:600;padding:7px 9px;
+  border-radius:6px;background:var(--side-hover);border:1px solid var(--side-line);color:var(--side-fg)}
+.orgpick:hover{background:var(--side-hover);border-color:var(--side-muted)}
+.orgpick option{background:var(--surface);color:var(--text)}
+.orgpick[hidden]{display:none !important}
+/* Полосы прокрутки оформляем сами: стандартная в Chrome широкая и серая, внутри
+   карточки это бросается в глаза. Сначала стандартные свойства — их понимают
+   Firefox и Chrome с 121-го, потом ::-webkit-* для остальных сборок Blink и WebKit.
+   Прозрачная рамка с background-clip делает ползунок визуально тоньше дорожки. */
+*{scrollbar-width:thin;scrollbar-color:var(--sb) transparent}
+::-webkit-scrollbar{width:11px;height:11px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--sb);border-radius:8px;
+  border:3px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background:var(--sb-hover);background-clip:content-box}
+::-webkit-scrollbar-corner{background:transparent}
+/* место под полосу держим всегда: иначе при её появлении поля дёргаются вбок */
+.dlg-body{scrollbar-gutter:stable}
+.side-scroll{flex:1 1 auto;min-height:0;position:relative;display:flex;flex-direction:column}
+.side-nav{flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-width:none}
+.side-nav::-webkit-scrollbar{width:0;height:0}
+/* Полосы нет — значит, новый человек может не догадаться, что список крутится.
+   Пока ниже есть ещё разделы: снизу список мягко тает в цвет панели, а по центру
+   висит круглая кнопка с двойной стрелкой, которая неспешно «кивает» вниз.
+   Докрутили до конца — всё плавно исчезает. Сверху, если уже прокрутили, —
+   такое же таяние, без кнопки. */
+.side-scroll::before,.side-scroll::after{content:"";position:absolute;left:0;right:0;z-index:1;
+  pointer-events:none;opacity:0;transition:opacity .25s ease}
+.side-scroll::before{top:0;height:22px;background:linear-gradient(var(--surface),transparent)}
+.side-scroll::after{bottom:0;height:56px;background:linear-gradient(transparent,var(--surface) 85%)}
+.side-scroll.up::before,.side-scroll.down::after{opacity:1}
+.side .nav-more{position:absolute;left:50%;bottom:8px;z-index:2;width:30px;height:30px;padding:0;
+  display:grid;place-items:center;border-radius:50%;color:var(--side-fg);
+  background:var(--primary);border:1px solid rgba(255,255,255,.22);
+  box-shadow:0 4px 14px rgba(0,0,0,.35),0 0 0 4px rgba(79,193,202,.14);
+  opacity:0;visibility:hidden;transform:translate(-50%,6px);
+  transition:opacity .25s ease,transform .25s ease,visibility 0s linear .25s,background-color .15s}
+.side .nav-more svg{width:16px;height:16px;animation:navNod 1.8s ease-in-out infinite}
+.side-scroll.down .nav-more{opacity:1;visibility:visible;transform:translate(-50%,0);
+  transition:opacity .25s ease,transform .25s ease,visibility 0s,background-color .15s}
+.side .nav-more:hover{background:var(--primary-2);color:var(--side-fg)}
+@keyframes navNod{0%,100%{transform:translateY(-2px)}50%{transform:translateY(2px)}}
+@media (prefers-reduced-motion: reduce){ .side .nav-more svg{animation:none} }
+.brand{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--side-fg);
+  font-weight:650;font-size:14.5px;padding:4px 10px 2px;letter-spacing:.01em}
+.brand small{display:block;font-weight:500;font-size:11.5px;color:var(--side-muted);margin-top:2px;letter-spacing:0}
+.brand-txt{display:flex;align-items:center;gap:9px;min-width:0;flex:1 1 auto}
+.brand-logo{flex:0 0 28px;width:28px;height:28px}
+.brand-name{display:block;line-height:1.2}
+/* ITDI → IT Department Inventory: недостающие буквы выезжают при наведении */
+.brand-sub{white-space:nowrap;letter-spacing:.06em;cursor:default}
+.brand-sub .x{display:inline-block;max-width:0;overflow:hidden;vertical-align:bottom;white-space:pre;
+  letter-spacing:0;opacity:0;transition:max-width .35s ease,opacity .25s ease}
+.brand-txt:hover .brand-sub{letter-spacing:0;color:var(--side-fg)}
+.brand-txt:hover .brand-sub .x{max-width:10em;opacity:1}
+@media (prefers-reduced-motion: reduce){ .brand-sub .x{transition:none} }
+/* кнопка темы — как в «Заявках ИТ»: луна в светлой теме, солнце в тёмной.
+   Стоит в строке пользователя рядом с «Выйти», отдельного блока не занимает */
+.whoami .theme-btn{display:grid;place-items:center;width:28px;height:28px;padding:0}
+.theme-btn svg{width:15px;height:15px}
+.theme-btn .sun,[data-theme="dark"] .theme-btn .moon{display:none}
+[data-theme="dark"] .theme-btn .sun{display:block}
+/* пасхалка: пять щелчков по логотипу — он делает оборот и называет версию */
+.brand-logo.spin{animation:logoSpin .8s ease}
+@keyframes logoSpin{to{transform:rotateY(360deg)}}
+@media (prefers-reduced-motion: reduce){ .brand-logo.spin{animation:none} }
+.side .grp{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--side-muted);
+  font-weight:700;margin:12px 10px 4px}
+.side-nav > .grp:first-child{margin-top:6px}
+.side button{display:flex;align-items:center;gap:9px;width:100%;text-align:left;border:none;background:none;
+  border-radius:6px;padding:6px 10px;color:var(--side-ink);font:inherit;font-weight:500;font-size:13px;cursor:pointer}
+.side button:hover{background:var(--side-hover);color:var(--side-fg)}
+.side button.on{background:var(--side-on);color:var(--accent);font-weight:600}
+.side button:focus-visible{outline-color:var(--side-mark)}
+.side .ico{width:17px;text-align:center;flex:0 0 17px}
+.side .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.side .cnt{margin-left:auto;font-size:11px;font-weight:600;color:var(--side-muted)}
+.side button.on .cnt{color:var(--accent);opacity:.85}
+/* пользователь и «Выйти» — в шапке портала; блок остаётся для скриптов (имя, роль) */
+.side-foot{display:none}
+.copy{font-size:10.5px;color:var(--muted);text-align:center;line-height:1.35;margin-top:10px;
+  opacity:.85;word-break:break-word}
+#loginScreen .copy{position:fixed;left:0;right:0;bottom:14px;margin:0}
+/* подпись прижата к низу: main — колонка на всю высоту, дашборд её заполняет,
+   а подпись отталкивается margin-top:auto — так она внизу и на коротком экране */
+main{display:flex;flex-direction:column;min-height:calc(100vh - var(--ps-h,0px))}
+#v-dash:not([hidden]){display:flex;flex-direction:column;flex:1 1 auto}
+#v-dash > *{flex:0 0 auto}
+.dash-copy{margin-top:auto;padding-top:0;border-top:1px solid var(--border);
+  font-size:11.5px;letter-spacing:.02em;cursor:default}
+.dash-copy::before{content:"";display:block;height:14px}
+.mthumb{width:44px;height:44px;object-fit:cover;border-radius:6px;border:1px solid var(--border);
+  display:block;background:var(--surface-2)}
+.mthumb-none{width:44px;height:44px;border-radius:6px;border:1px dashed var(--border);
+  display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:16px}
+#m_preview{max-width:100%;max-height:320px;border-radius:8px;border:1px solid var(--border);display:block}
+/* увеличенное фото при наведении на миниатюру: свой слой, иначе ячейка таблицы обрежет */
+#photoPop{position:fixed;z-index:120;padding:6px;background:var(--surface);border:1px solid var(--border);
+  border-radius:8px;box-shadow:var(--shadow-pop);pointer-events:none}
+#photoPop img{display:block;max-width:360px;max-height:360px;border-radius:6px}
+#mi_photo{max-width:100%;max-height:260px;border-radius:8px;border:1px solid var(--border);display:block;margin-bottom:12px}
+.whoami{display:flex;align-items:center;gap:8px;padding:8px 10px;
+  border:1px solid var(--side-line);border-radius:6px;background:var(--side-hover)}
+.whoami .who{flex:1 1 auto;min-width:0}
+.whoami b{display:block;font-size:12.5px;font-weight:600;color:var(--side-fg);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.whoami span{display:block;font-size:11px;color:var(--side-muted);margin-top:1px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.whoami button{flex:0 0 auto;width:auto;border:1px solid var(--side-line);border-radius:6px;
+  padding:5px 10px;font-size:11.5px;font-weight:500;color:var(--side-ink)}
+.whoami button:hover{background:var(--side-hover);color:var(--side-fg)}
+#loginScreen{position:fixed;inset:0;z-index:200;
+  background:radial-gradient(circle at 20% 10%,var(--brand-2) 0,var(--brand) 55%);
+  display:flex;align-items:center;justify-content:center;padding:20px}
+#loginScreen form{width:min(360px,94vw);background:var(--surface);border:1px solid var(--border);
+  border-radius:12px;box-shadow:0 30px 80px rgba(0,0,0,.35);padding:28px}
+#loginScreen .copy{color:var(--side-muted)}
+#loginScreen h1{font-size:18px;margin:0 0 4px}
+#loginScreen h1.lg-brand{display:flex;align-items:center;gap:10px;font-size:22px}
+#loginScreen .sub{margin-bottom:18px}
+#loginScreen .field{margin-bottom:12px}
+#loginScreen button{width:100%;padding:10px;margin-top:4px}
+#lg_err{min-height:16px;margin:2px 0 6px}
+.side #roleSw button{width:auto;flex:1;justify-content:center;border:1px solid var(--side-line);
+  border-radius:6px;padding:5px 4px;font-size:11px;color:var(--side-ink)}
+.side #roleSw button.on{background:var(--side-hover);border-color:var(--side-mark);color:var(--side-fg);box-shadow:none}
+body.noadmin .col-adm{display:none}
+body.nodict .col-dict{display:none}
+#xferBody td:last-child .ic, #xhistBody td:last-child .ic{margin-left:12px}
+.ntc{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--border);
+  border-radius:10px;margin-bottom:8px;background:var(--surface);cursor:pointer}
+.ntc:hover{border-color:var(--line-strong);background:var(--hover)}
+.ntc.new{border-left:3px solid var(--accent)}
+.ntc .ico{font-size:15px;line-height:1.2;width:20px;text-align:center;flex:0 0 20px}
+.ntc .body{flex:1;min-width:0}
+.ntc .body b{display:block;font-size:13px;font-weight:650}
+.ntc .body span{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.ntc .when{font-size:11.5px;color:var(--muted);white-space:nowrap}
+.stat-row{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--border);
+  border-radius:8px;margin-bottom:6px;background:var(--surface)}
+.stat-row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+body.nosubs .col-sub{display:none}
+main{flex:1;min-width:0;padding:20px 22px 20px}
+header.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:14px}
+
+/* Узкое окно: панель переезжает наверх, но остаётся той же по смыслу —
+   выбор учреждения, затем группы «Обзор», «Разделы учёта», «Справочники», в каждой
+   кнопки в строку с переносом. Раньше панель просто ложилась набок: выбор
+   учреждения растягивался на полблока, а все кнопки слипались в один столбец. */
+@media(max-width:900px){
+  .app{display:block}
+  aside.side{width:auto;height:auto;position:static;border-right:none;border-bottom:1px solid var(--border);
+    display:block;overflow:visible;padding:10px 12px}
+  .brand{padding:0 0 6px}
+  .brand small{display:inline;margin-left:6px}
+  .brand-name{display:inline}
+  .side-nav{display:flex;flex-wrap:wrap;align-items:center;gap:3px 4px;overflow:visible}
+  .side-scroll{display:block}
+  .side-scroll::before,.side-scroll::after,.side .nav-more{display:none}
+  #regNav{display:contents}
+  .side .grp{flex:0 0 100%;margin:8px 2px 2px}
+  .side-nav > .grp:first-child{margin-top:2px}
+  .side button{width:auto;white-space:nowrap;padding:5px 9px;gap:6px}
+  .side .cnt{margin-left:4px}
+  main{padding:16px 12px 48px}
+}
+
+/* ---------- элементы управления ---------- */
+button,.btn{font:inherit;font-weight:500;cursor:pointer;border-radius:6px;border:1px solid var(--border);
+  background:var(--surface);color:var(--text);padding:7px 14px;
+  transition:background-color .12s,border-color .12s,color .12s}
+button:hover,.btn:hover{background:var(--hover);border-color:var(--line-strong)}
+button:disabled{opacity:.45;cursor:not-allowed}
+a.btn{display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:var(--text)}
+a.btn:hover{text-decoration:none;color:var(--text)}
+.btn-primary,a.btn-primary{background:var(--primary);border-color:var(--primary);color:var(--primary-fg);font-weight:600}
+.btn-primary:hover,a.btn-primary:hover{background:var(--primary-2);border-color:var(--primary-2);color:var(--primary-fg)}
+/* второстепенное действие, которое должно быть заметно: переход в другую программу и т. п. */
+.btn-accent,a.btn-accent{color:var(--accent);border-color:var(--accent);font-weight:600}
+.btn-accent:hover,a.btn-accent:hover{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.btn-danger{color:var(--danger)}
+.btn-danger:hover:not(:disabled){background:var(--danger-bg);border-color:var(--danger);color:var(--danger)}
+.btn-sm{padding:5px 9px;font-size:12.5px}
+.ic{width:28px;height:28px;padding:0;font-size:13px;line-height:1;border-radius:7px;
+  display:inline-flex;align-items:center;justify-content:center;margin-left:4px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+nav.tabs{display:flex;gap:2px;border-bottom:1px solid var(--border);margin-bottom:18px;flex-wrap:wrap}
+nav.tabs button{border:none;background:none;border-radius:0;border-bottom:2px solid transparent;
+  padding:9px 12px;color:var(--muted);font-weight:600;font-size:13px}
+nav.tabs button:hover{background:var(--hover);color:var(--text)}
+nav.tabs button.on{color:var(--accent);border-bottom-color:var(--accent)}
+input,select,textarea{font:inherit;background:var(--surface);color:var(--text);
+  border:1px solid var(--border);border-radius:6px;padding:7px 10px;max-width:100%}
+input:hover,select:hover,textarea:hover{border-color:var(--line-strong)}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+/* только просмотр: поле должно отличаться от того, которое можно править */
+input:disabled,select:disabled,textarea:disabled{background:var(--surface-2);color:var(--ink-2);
+  border-color:var(--border);cursor:not-allowed;opacity:1}
+label{display:block;font-size:12px;color:var(--ink-2);margin-bottom:4px;font-weight:500}
+.field input,.field select,.field textarea{width:100%}
+/* поле с подсказками вместо длинного списка; список — fixed, чтобы окно его не обрезало */
+.pick-list{position:fixed;z-index:1000;background:var(--surface);border:1px solid var(--border);
+  border-radius:6px;box-shadow:var(--shadow-pop);overflow-y:auto;padding:4px}
+.pick-it{display:flex;justify-content:space-between;gap:10px;padding:6px 9px;border-radius:7px;cursor:pointer}
+.pick-it.on{background:var(--accent-soft);outline:1px solid var(--accent)}
+.pick-it:hover{background:var(--accent-soft)}
+.pick-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pick-g{flex:none;color:var(--muted);font-size:12px}
+.pick-more{padding:6px 9px;color:var(--muted);font-size:12.5px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:560px){.grid2{grid-template-columns:1fr}}
+/* поля карточки: чем шире экран, тем больше колонок — так карточка влезает
+   по высоте и до кнопок не нужно листать */
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media(min-width:1200px){.grid3{grid-template-columns:repeat(4,1fr)}}
+@media(max-width:900px){.grid3{grid-template-columns:1fr 1fr}}
+@media(max-width:560px){.grid3{grid-template-columns:1fr}}
+.chk{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);
+  font-weight:600;margin:6px 12px 0 0;cursor:pointer}
+.chk input{width:auto;margin:0;accent-color:var(--accent)}
+.field .chk{margin-top:6px}
+.err{color:var(--danger);font-size:11.5px;margin-top:4px}
+input.bad,select.bad{border-color:var(--danger);outline-color:var(--danger)}
+.req{color:var(--danger);font-weight:700}
+
+/* ---------- карточки, плитки ---------- */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:var(--shadow);overflow:hidden}
+.pad{padding:16px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px}
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:12px 14px;box-shadow:var(--shadow)}
+.stat b{display:block;font-size:22px;font-weight:650;letter-spacing:-.02em}
+.stat span{color:var(--muted);font-size:12px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stat.clickable{cursor:pointer}
+.stat.clickable:hover{border-color:var(--accent);background:var(--hover)}
+.cols2{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px;align-items:start}
+.bar{height:6px;border-radius:3px;background:var(--surface-2);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:3px}
+.searchbar{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:14px}
+.searchbox{display:flex;align-items:stretch;background:var(--surface);border:1px solid var(--border);
+  border-radius:6px;overflow:hidden;box-shadow:var(--shadow);flex:1 1 380px;max-width:560px;min-width:220px}
+.searchbox:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.searchbox input:focus,.searchbox select:focus{box-shadow:none}
+.searchbox select{border:none;border-right:1px solid var(--border);border-radius:0;background:var(--surface-2);
+  color:var(--muted);font-weight:600;font-size:12.5px;padding:9px 10px}
+.searchbox input{border:none;border-radius:0;flex:1;min-width:100px;padding:9px 12px;background:transparent}
+.searchbox select:focus,.searchbox input:focus{outline:none}
+.filters{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px}
+.filters select{flex:1 1 140px;min-width:120px;max-width:200px;padding:5px 8px;font-size:12.5px;
+  height:30px;background:var(--surface-2);border-color:transparent;color:var(--muted);font-weight:600}
+.filters select:hover{border-color:var(--border)}
+.filters select.act{background:var(--surface);border-color:var(--accent);color:var(--text)}
+.filters button{padding:5px 11px;font-size:12.5px;height:30px}
+.filters .cnt{margin-left:auto;font-size:12px;color:var(--muted);white-space:nowrap}
+
+/* ---------- таблицы: фиксированная ширина и высота строк ---------- */
+.tablewrap{width:100%}
+table{border-collapse:collapse;width:100%;table-layout:fixed}
+th,td{padding:0 12px;height:var(--rowh);text-align:left;border-bottom:1px solid var(--border);
+  vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+th{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);
+  font-weight:600;background:var(--surface-2)}
+th[data-s],th.sortable{cursor:pointer;user-select:none}
+tbody tr.pick{cursor:pointer}
+/* раздел открыт только на просмотр: формы правки спрятаны, кнопки и поля
+   в таблицах категорий, типов, характеристик и наборов не нажимаются
+   (кнопки скрыты без сдвига колонок; клики гасит reg-dicts.js) */
+#v-reg.ro .edit-only{display:none !important}
+#v-reg.ro .reg-dict td.act > *{visibility:hidden}
+#v-reg.ro .reg-dict tbody select, #v-reg.ro .reg-dict tbody input{pointer-events:none;opacity:.6}
+tbody tr:hover{background:var(--hover)}
+td.act{overflow:visible;text-align:right;padding:0 8px}
+td.mono{font-family:ui-monospace,Consolas,"Courier New",monospace;font-size:12.5px}
+th.num,td.num{text-align:center;padding:0 2px;color:var(--muted);
+  font-size:11.5px;font-variant-numeric:tabular-nums}
+td select{width:100%;height:30px;padding:2px 8px;font-size:12.5px}
+/* массовый выбор (bulk.js): галочка в «#» — у строки по наведению, а когда что-то
+   уже выбрано — у всех; в шапке — «выбрать все» */
+.bk-on td.num{cursor:pointer}
+input.bk,input.bk-all{width:15px;height:15px;padding:0;margin:0;vertical-align:middle;cursor:pointer;
+  accent-color:var(--accent);box-shadow:none}
+input.bk{display:none}
+.bk-on tr:hover input.bk,.bk-on.bk-any input.bk{display:inline-block}
+.bk-on tr:hover .bk-n,.bk-on.bk-any .bk-n{display:none}
+tbody tr.bk-sel,tbody tr.bk-sel:hover{background:var(--accent-soft)}
+.bulkbar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:50;display:flex;align-items:center;
+  flex-wrap:wrap;gap:8px;max-width:calc(100vw - 32px);padding:8px 10px 8px 16px;border-radius:10px;
+  background:var(--surface);border:1px solid var(--accent);box-shadow:var(--shadow-pop)}
+.bulkbar b{font-size:13px;margin-right:6px;white-space:nowrap}
+.bulkbar .ic{margin:0}
+body.bulk-on main{padding-bottom:84px}
+@media print{ .bulkbar{display:none !important} }
+/* Правил стало четыре, и в одну строку они помещаются только на широком
+   экране. Переносим их, а не обрезаем: иначе последняя галочка просто
+   исчезает за краем ячейки. */
+td.rules{white-space:normal;padding-top:6px;padding-bottom:6px;height:auto}
+td.rules .chk{margin:0 10px 2px 0;font-size:11.5px}
+.badge{display:inline-block;padding:2px 9px;border-radius:20px;font-size:12px;font-weight:600;
+  white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+.b-ok{background:var(--ok-bg);color:var(--ok)}
+.b-info{background:var(--info-bg);color:var(--info)}
+.b-warn{background:var(--warn-bg);color:var(--warn)}
+/* переданное оборудование: бейдж живёт рядом со статусом, пока единицу не ввели в работу */
+.b-xfer{background:var(--warn-bg);color:var(--warn);margin-left:4px;cursor:help}
+/* два бейджа в узкой колонке: даём ячейке перенос, иначе второй обрежется многоточием */
+td.st-x{white-space:normal;line-height:1.3;padding-top:4px;padding-bottom:4px;text-overflow:clip}
+td.st-x .badge{white-space:nowrap}
+#btnXferOnly{border-color:var(--warn);color:var(--warn);font-weight:600}
+#btnXferOnly.on{background:var(--warn);color:#1a1200}
+.b-danger{background:var(--danger-bg);color:var(--danger)}
+.b-mute{background:var(--surface-2);color:var(--muted)}
+.chip{display:inline-block;background:var(--surface-2);border:1px solid var(--border);border-radius:6px;
+  padding:1px 7px;font-size:11.5px;color:var(--muted);margin:0 4px 0 0;vertical-align:middle}
+/* набранный список — например модели у расходного материала */
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;min-height:20px;align-items:center}
+.chip .x{border:0;background:none;color:var(--muted);cursor:pointer;line-height:1;
+  padding:0 0 0 5px;font-size:11px}
+.chip .x:hover{color:var(--danger)}
+.empty{padding:40px 20px;text-align:center;color:var(--muted)}
+.buildwarn{margin:0 0 14px;padding:10px 14px;border-radius:10px;font-size:12.5px;
+  background:var(--warn-bg);color:var(--warn);border:1px solid var(--warn)}
+.note{font-size:12px;color:var(--muted);margin-top:10px}
+.dropzone{margin-top:12px;padding:26px;border:2px dashed var(--border);border-radius:12px;
+  text-align:center;cursor:pointer;transition:border-color .12s,background .12s}
+.dropzone b{display:block;font-size:14px;margin-bottom:4px}
+.dropzone span{font-size:12.5px;color:var(--muted)}
+.dropzone.over{border-color:var(--accent);background:var(--surface-2)}
+.dropzone.busy{pointer-events:none;border-style:solid;border-color:var(--accent);background:var(--surface-2)}
+.dropzone.busy > b, .dropzone.busy > span{display:none}
+.docwait{display:none}
+.dropzone.busy .docwait{display:block}
+.docwait .spin{width:30px;height:30px;margin:0 auto 10px;border-radius:50%;
+  border:3px solid var(--border);border-top-color:var(--accent);animation:spin .8s linear infinite}
+.docwait b{display:block;font-size:14px;margin-bottom:4px}
+.docwait span{display:block;font-size:12.5px;color:var(--muted)}
+/* «Не смог прочитать» под ячейкой: не ошибка, а приглашение вписать самому */
+.unread{display:block;font-size:11.5px;line-height:1.3;color:var(--warn);margin-top:2px}
+.docwait #dwJoke{margin-top:6px;font-size:13px;color:var(--muted)}
+.docwait #dwScore{margin-top:4px;font-weight:650;color:var(--text)}
+/* конверт на месте крутилки: пока ждём распознавания, он гоняется за мышкой (mail-game.js) */
+.dropzone.game .docwait .spin{visibility:hidden}
+.mailgame{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:60;overflow:visible}
+.mailgame .mg-paper{fill:#FFF9EC;stroke:#2A333A;stroke-width:1.6;stroke-linejoin:round}
+.mailgame .mg-line{fill:none;stroke:#C9B98F;stroke-width:1.4;stroke-linecap:round}
+.mailgame .mg-wing{fill:#FFFFFF;stroke:#2A333A;stroke-width:1.4;stroke-linejoin:round}
+.mailgame .mg-mouth{fill:#3B1A12}
+.mailgame .mg-eye{fill:#fff;stroke:#2A333A;stroke-width:1}
+.mailgame .mg-pupil{fill:#141A1F}
+.mailgame .mg-stamp{fill:#E46B4F}
+.mailgame .mg-stamp-t{font:800 4.2px system-ui,sans-serif;fill:#fff;text-anchor:middle}
+.mailgame .mg-bit{fill:#FFF9EC;stroke:#2A333A;stroke-width:.6}
+/* после сорока секунд подпись становится заметной — ждать дольше уже странно */
+.docwait #dwJoke.loud{font-size:19px;font-weight:700;color:var(--warn);letter-spacing:.3px}
+.docwait .pbar{height:6px;max-width:340px;margin:12px auto 0;border-radius:3px;
+  background:var(--border);overflow:hidden;position:relative}
+.docwait .pbar i{display:block;height:100%;background:var(--accent);width:0;transition:width .2s}
+.docwait .pbar.ind i{width:35%;position:absolute;left:0;animation:slide 1.3s ease-in-out infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes slide{0%{left:-35%}100%{left:100%}}
+.row-done{opacity:.55}
+.row-done input, .row-done select{pointer-events:none}
+.net-un{color:var(--muted)}
+.net-off{color:var(--muted);font-size:12px}
+.adlog{margin:12px 0 0;padding-left:18px;max-height:260px;overflow:auto}
+.adlog li{font-size:12.5px;color:var(--muted);margin-bottom:3px}
+.sec{margin-top:16px;border-top:1px dashed var(--border);padding-top:12px}
+.sec b{font-size:12.5px}
+/* карточка сотрудника: слева данные, техника и заявки, справа — полномочия из «Заявок ИТ».
+   Прокручивается всё окно целиком, без отдельных прокруток у таблиц. */
+.ui-grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+#dlgUserInfo .miniwrap{max-height:none;overflow:visible}
+.ui-side{background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:12px 14px}
+.ui-side-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;
+  margin:-2px 0 8px;padding-bottom:10px;border-bottom:1px solid var(--border)}
+.ui-side-head b{font-size:12.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-2)}
+.ui-side-head .btn{padding:4px 10px;font-size:12px}
+.ui-side .note{margin-top:4px}
+/* номер слева, как в «Заявках»: «1.» — система или ресурс без системы, «1.1» — подпункт */
+.rt,.rg-sys{display:flex;align-items:flex-start;gap:6px;padding:4px 6px;margin:0 -6px;border-radius:6px;
+  line-height:1.3}
+.rt{color:var(--text);text-decoration:none;font-size:12.5px}
+.rt[href]:hover{background:var(--surface);text-decoration:none;color:var(--text)}
+.rt-n{flex:0 0 30px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;padding-top:1px}
+.rt-name{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.rt .chip,.rt .badge{flex:0 0 auto;margin:0}
+.rt.child{padding-left:16px}
+.rg-sys{font-size:12px;font-weight:650;color:var(--ink-2)}
+.rg-sys .rt-n{color:var(--ink-2)}
+.rg-sys > span:last-child{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* пункты верхнего уровня разделены пунктиром */
+.rt + .rg-sys,.rt.child + .rt:not(.child){margin-top:6px;padding-top:9px;border-top:1px dashed var(--border);
+  border-radius:0}
+.ub-msg{margin:0 0 12px;line-height:1.5}
+.ui-removed{margin-top:12px;padding-top:10px;border-top:1px dashed var(--border)}
+.ui-removed summary{cursor:pointer;font-size:12px;color:var(--muted);margin-bottom:6px}
+.ui-removed .rt{color:var(--muted);text-decoration:line-through}
+@media(max-width:900px){ .ui-grid{grid-template-columns:1fr} }
+.ipgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:6px}
+.ipcell{border:1px solid var(--border);border-radius:8px;padding:5px 3px;text-align:center;
+  background:var(--surface);cursor:pointer;overflow:hidden;font-size:12px;line-height:1.25;position:relative}
+/* результат опроса сети — точка в углу: зелёная отвечает, серая молчит, нет точки — не опрашивали */
+.ipcell .net{position:absolute;top:4px;right:4px;width:8px;height:8px;border-radius:50%;
+  background:var(--muted);opacity:.45;box-shadow:0 0 0 2px var(--surface)}
+.ipcell .net.on{background:#16a34a;opacity:1;box-shadow:0 0 0 2px var(--surface),0 0 0 4px rgba(22,163,74,.25)}
+.ipcell.busy .net{box-shadow:0 0 0 2px var(--ok-bg)}
+.ipcell.busy .net.on{box-shadow:0 0 0 2px var(--ok-bg),0 0 0 4px rgba(22,163,74,.25)}
+.ipcell.free .net.on{background:#f59e0b;box-shadow:0 0 0 2px var(--surface),0 0 0 4px rgba(245,158,11,.3)}
+.ipcell.free.alive{border-style:dashed;border-color:#f59e0b;color:inherit}
+.ipcell.busy.dead{opacity:.55}
+.ipcell b{display:block;font-weight:700;font-family:ui-monospace,Consolas,monospace}
+.ipcell small{display:block;font-size:9.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.85}
+.ipcell.busy{background:var(--ok-bg);color:var(--ok);border-color:transparent}
+.ipcell.res{background:var(--warn-bg);color:var(--warn);border-color:transparent}
+.ipcell.bad{background:var(--danger-bg);color:var(--danger);border-color:transparent}
+.ipcell.free{color:var(--muted)}
+.ipcell:hover{outline:2px solid var(--accent);outline-offset:-2px}
+.lg{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--muted);margin-left:10px}
+.lg i{width:10px;height:10px;border-radius:3px;display:inline-block;border:1px solid var(--border)}
+.lg i.busy{background:var(--ok-bg);border-color:var(--ok)}
+.lg i.res{background:var(--warn-bg);border-color:var(--warn)}
+.lg i.bad{background:var(--danger-bg);border-color:var(--danger)}
+.lg i.dot{border-radius:50%;width:8px;height:8px;border:none}
+.lg i.dot.on{background:#16a34a}
+.lg i.dot.off{background:var(--muted);opacity:.45}
+.lg i.dot.odd{background:#f59e0b}
+.pooltab{padding:6px 12px;border-radius:20px;font-size:12.5px;font-weight:600}
+.pooltab.on{background:var(--primary);border-color:var(--primary);color:var(--primary-fg)}
+.pre{display:flex;align-items:stretch;border:1px solid var(--border);border-radius:8px;
+  overflow:hidden;background:var(--surface)}
+.pre:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.pre input:focus,.pre select:focus{box-shadow:none}
+.pre span{padding:8px 2px 8px 10px;background:var(--surface-2);color:var(--muted);font-weight:600;
+  font-family:ui-monospace,Consolas,monospace;font-size:13px;white-space:nowrap;display:flex;align-items:center}
+.pre input{border:none;border-radius:0;flex:1;min-width:52px;background:transparent;
+  font-family:ui-monospace,Consolas,monospace}
+.pre input:focus{outline:none}
+.pre select{border:none;border-radius:0;background:var(--surface-2);color:var(--muted);
+  font-weight:600;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;
+  padding:0 2px 0 8px;width:auto;max-width:46%;height:auto}
+.pre select:focus{outline:none}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.kv div span{display:block;font-size:11.5px;color:var(--muted);font-weight:600}
+.kv div b{font-weight:600;overflow-wrap:anywhere;word-break:break-word}
+/* почта и прочие ссылки среди данных — цветом текста, акцент только при наведении */
+.kv a{color:inherit}
+.kv a:hover{color:var(--accent)}
+.mini{width:100%;border-collapse:collapse;table-layout:fixed}
+.mini th,.mini td{padding:6px 8px;height:34px;font-size:12.5px;border-bottom:1px solid var(--border);
+  text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+.mini td.wrap{white-space:normal;line-height:1.3}
+.mini th{font-size:11px;text-transform:uppercase;color:var(--muted);letter-spacing:.04em}
+.miniwrap{max-height:210px;overflow:auto;margin-top:8px}
+.grphead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0 2px;
+  font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.grphead:first-child{margin-top:6px}
+.grphead .chip{text-transform:none;letter-spacing:0;font-weight:600}
+.longtext{margin-top:6px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;
+  background:var(--surface-2);white-space:pre-wrap;word-break:break-word;font-size:13px;min-height:42px}
+.stlist{display:flex;flex-wrap:wrap;gap:4px 14px}
+@media(max-width:1180px){ .hide-md{display:none} }
+@media(max-width:820px){ .hide-sm{display:none} }
+
+dialog{border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);
+  padding:0;width:min(700px,94vw);box-shadow:var(--shadow-lg);max-height:94vh;overflow:hidden}
+/* только у открытого: закрытому display задаёт браузер, и flex его бы показал */
+dialog[open]{display:flex;flex-direction:column}
+dialog::backdrop{background:var(--backdrop)}
+dialog.wide{width:min(860px,96vw)}
+dialog.xwide{width:min(1120px,97vw)}
+dialog.xxwide{width:min(1400px,97vw)}
+/* Строки накладной: поля занимают ячейку целиком, отступы по краям срезаны
+   (при 12px с каждой стороны на девять колонок уходило больше 200px впустую),
+   а длинное наименование переносится на вторую строку вместо обрезки. */
+.doctbl th,.doctbl td{padding:4px 5px;height:auto;white-space:normal}
+.doctbl input,.doctbl select,.doctbl textarea{width:100%;padding:6px 8px}
+.doctbl textarea{resize:vertical;min-height:34px;line-height:1.3;overflow:hidden;
+  white-space:pre-wrap;word-break:break-word}
+.doctbl td.mono{white-space:nowrap}
+/* Доли колонок зависят от ширины экрана: на узком окне номенклатуре и цене
+   нужно столько же знаков, сколько на широком, — место им отдаёт наименование,
+   оно переносится на следующую строку. */
+.doctbl .c-n{width:3%}    .doctbl .c-sku{width:9%}   .doctbl .c-name{width:28%}
+.doctbl .c-qty{width:5%}  .doctbl .c-cost{width:10%} .doctbl .c-sum{width:9%}
+.doctbl .c-to{width:15%}  .doctbl .c-cat{width:17%}  .doctbl .c-del{width:4%}
+@media(max-width:1200px){
+  .doctbl .c-sku{width:12%} .doctbl .c-name{width:24%} .doctbl .c-qty{width:6%}
+  .doctbl .c-cost{width:13%} .doctbl .c-sum{width:11%}
+  .doctbl .c-to{width:14%}  .doctbl .c-cat{width:13%}
+}
+@media(max-width:900px){
+  .doctbl .c-sku{width:14%} .doctbl .c-name{width:21%}
+  .doctbl .c-cost{width:15%} .doctbl .c-sum{width:12%}
+  .doctbl .c-to{width:13%}  .doctbl .c-cat{width:12%}
+}
+.dlg-head{padding:14px 18px;border-bottom:1px solid var(--border);font-weight:650;font-size:16px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* прокручивается только середина: кнопки внизу видны всегда, до них не листают */
+.dlg-body{padding:16px 18px;flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden}
+.dlg-head{flex:0 0 auto}
+.dlg-foot{padding:12px 18px;border-top:1px solid var(--border);display:flex;gap:8px;
+  justify-content:flex-end;flex-wrap:wrap;flex:0 0 auto;background:var(--surface)}
+/* «Прикреплённое» и «Установленные материалы» стоят рядом; если виден только
+   один, он растягивается на всю ширину — пустой половины не остаётся */
+.secrow{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start}
+.secrow > .sec{flex:1 1 340px;min-width:0;margin-top:14px}
+/* свёрнутый блок: стрелка вместо стандартного маркера */
+.sec > summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px}
+.sec > summary::-webkit-details-marker{display:none}
+.sec > summary::before{content:"\25b8";color:var(--muted);font-size:11px}
+details.sec[open] > summary::before{content:"\25be"}
+/* календарь пингов: день зелёный, если адрес ответил хотя бы раз за сутки */
+/* строки заданы явно: высота календаря одна и та же в любом месяце,
+   иначе окно адреса подпрыгивает при перелистывании */
+.cal{display:grid;grid-template-columns:repeat(7,1fr);
+  grid-template-rows:18px repeat(6,38px);gap:5px;margin-top:12px}
+.cal .wd{font-size:11px;color:var(--muted);text-align:center;font-weight:600;
+  height:18px;line-height:18px}
+.cal .day{border-radius:9px;border:1px solid var(--border);background:var(--surface-2);
+  display:flex;align-items:center;justify-content:center;font-size:12.5px;color:var(--muted)}
+.cal .day.up{background:var(--ok-bg);border-color:var(--ok);color:var(--ok);font-weight:650}
+.cal .day.down{background:var(--danger-bg);border-color:var(--danger);color:var(--danger)}
+.cal .day.gap{opacity:.4}
+.cal .day.blank{border:none;background:none}
+.cal .day.today{box-shadow:0 0 0 2px var(--accent)}
+.calleg{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px;font-size:12px;color:var(--muted)}
+.calleg i{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:6px;
+  vertical-align:-2px;border:1px solid var(--border)}
+.hist ul{margin:6px 0 0;padding-left:18px;max-height:140px;overflow:auto}
+.hist li{font-size:12.5px;color:var(--muted);margin-bottom:3px}
+/* Всплывашка: скрыта не сдвигом за край (у пустого элемента высота меньше сдвига,
+   и у низа экрана оставалась полоска), а прозрачностью и visibility. */
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(30px);
+  background:var(--brand);color:var(--side-fg);padding:10px 16px;border-radius:8px;font-size:13px;
+  box-shadow:0 10px 30px rgba(0,0,0,.25);
+  transition:opacity .25s,transform .25s,visibility 0s .25s;z-index:99;max-width:90vw;
+  opacity:0;visibility:hidden;pointer-events:none;
+  /* сбрасываем то, что браузер даёт popover: растяжку на весь экран, рамку, отступы */
+  top:auto;right:auto;margin:0;border:0;overflow:visible;width:max-content}
+#toast.on{transform:translateX(-50%) translateY(0);opacity:1;visibility:visible;
+  transition:opacity .25s,transform .25s,visibility 0s}
+
+/* Active Directory: три вкладки — подключение, загрузка, вход */
+.grid-ad{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(220px,.55fr);gap:12px 14px;align-items:start}
+@media(max-width:900px){.grid-ad{grid-template-columns:1fr 1fr}}
+@media(max-width:560px){.grid-ad{grid-template-columns:1fr}}
+.grid-ad .err{font-size:11.5px;line-height:1.35}
+.ad-on{font-size:13px;color:var(--text);font-weight:600}
+.ad-status{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;font-size:12px;color:var(--muted);min-height:22px}
+.ad-status .badge{white-space:normal}
+.ad-foot{justify-content:flex-end;margin-top:14px}
+.ad-foot .err{flex:1 1 200px;margin:0}
+.ad-check{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.ad-check h2{margin:0}
+
+/* Пользователь ИТ из AD: поле поиска и подсказки под ним */
+.dlg-sec{margin-top:16px;padding-top:12px;border-top:1px solid var(--border)}
+.dlg-sec:first-child{margin-top:0;padding-top:0;border-top:none}
+.dlg-sec > h3{font-size:13.5px;margin:0 0 10px;font-weight:650}
+.ldap-list{margin-top:6px;border:1px solid var(--border);border-radius:10px;max-height:300px;overflow:auto}
+.ldap-list:empty{display:none}
+.ldap-it{padding:9px 12px;border-bottom:1px solid var(--border);cursor:pointer;font-size:12px;color:var(--muted);line-height:1.5}
+.ldap-it:last-child{border-bottom:none}
+.ldap-it b{display:block;font-size:13px;color:var(--text);font-weight:650}
+.ldap-it:hover,.ldap-it.on{background:var(--accent-soft)}
+.ldap-it.used{cursor:default;opacity:.55}
+.ldap-it.used:hover{background:none}
+.ldap-it .tag{color:var(--warn);font-weight:600}
+.ldap-msg{padding:9px 12px;font-size:12px;color:var(--muted)}
+.ldap-picked{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;padding:8px 12px;
+  border:1px solid var(--accent);border-radius:10px;font-size:12.5px}
+.ldap-picked b{font-weight:650}
+.ldap-picked span{color:var(--muted)}
+
+/* Отделы группами по подразделениям: строка-заголовок группы */
+tr.grp-row td{background:var(--surface-2);font-weight:650;font-size:12.5px;color:var(--text);
+  padding-top:7px;padding-bottom:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+tr.grp-row .cnt{color:var(--muted);font-weight:600;margin-left:6px}
+tr.grp-row:hover td{background:var(--surface-2)}
+
+/* ---------- план зданий ----------
+   Схема: координаты в точках, прямоугольник ставится в процентах от неё,
+   поэтому план тянется по ширине карточки. Плотность цвета помещения — сколько
+   в нём техники (--pct задаёт plan.js). */
+.plan-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.plan-crumbs{display:flex;align-items:center;gap:6px;font-size:14px;min-width:0}
+.plan-crumbs .crumb{border:none;background:none;padding:4px 6px;color:var(--accent);font-weight:600}
+.plan-crumbs .crumb:hover{background:var(--hover)}
+.plan-crumbs .sep{color:var(--muted)}
+.plan-crumbs .crumb-sub{color:var(--muted);font-size:12.5px;white-space:nowrap}
+.plan-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto}
+.plan-tools select{max-width:220px;font-size:12.5px}
+.plan-tools input{width:240px;font-size:12.5px}
+.seg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;background:var(--surface-2);
+  border:1px solid var(--border);border-radius:8px}
+.seg button{border:none;background:none;padding:5px 12px;border-radius:6px;font-weight:600;
+  font-size:12.5px;color:var(--muted);position:relative}
+.seg button:hover{background:var(--hover);color:var(--text)}
+.seg button.on{background:var(--surface);color:var(--text);box-shadow:var(--shadow)}
+/* число техники на вкладке этажа */
+.seg .seg-n{margin-left:6px;padding:0 5px;border-radius:4px;font-size:11px;line-height:16px;display:inline-block;
+  background:var(--info-bg);color:var(--info);font-variant-numeric:tabular-nums}
+.seg .seg-n.rep{background:var(--danger-bg);color:var(--danger)}
+.seg .dot{position:absolute;top:4px;right:4px;width:6px;height:6px;border-radius:50%;background:var(--warn)}
+.plan-editbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:12px;padding:8px 10px;
+  border:1px dashed var(--accent);border-radius:8px;background:var(--accent-soft)}
+.plan-editbar .sep{width:1px;align-self:stretch;background:var(--border);margin:0 4px}
+.plan-editbar .lbl{font-size:12px;color:var(--ink-2);font-weight:600}
+.plan-editbar input{width:64px;padding:4px 6px;font-size:12.5px}
+.plan-editbar .note{margin:0 0 0 6px}
+.plan-editbar .ic{margin:0}
+.plan-wrap{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:14px;align-items:start}
+@media(max-width:1000px){ .plan-wrap{grid-template-columns:1fr} }
+.plan-head{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;padding:12px 16px 0}
+.plan-head b{font-size:14px}
+.plan-head span{font-size:12px;color:var(--muted)}
+.plan-zoom{margin-left:auto;display:flex;align-items:center;gap:4px}
+.plan-zoom .ic{margin:0}
+/* схема без клеток: --cols × --rows точек, на точку не меньше --cell пикселей —
+   большой этаж не сжимается в кашу, а прокручивается */
+.plan-gridwrap{margin:12px 16px 16px;overflow:auto;max-height:var(--plan-h,calc(100vh - 200px))}
+/* просмотр: весь этаж по высоте окна (plan.js, planFit) */
+.plan-gridwrap.fit .plan-grid{width:min(100%,calc(var(--plan-h) * var(--cols) / var(--rows)));margin:0 auto}
+.plan-grid{position:relative;width:max(100%,calc(var(--cols) * var(--cell,.55px)));aspect-ratio:var(--cols) / var(--rows);border-radius:8px;
+  border:1px solid var(--border);background-color:var(--surface-2)}
+/* «По сетке» — точки на шаге привязки, только пока правим */
+.plan-grid.snap{background-image:radial-gradient(circle,var(--line-strong) 1px,transparent 1.5px);
+  background-size:calc(100% / var(--snap-x)) calc(100% / var(--snap-y));background-position:0 0}
+.plan-snap{display:inline-flex;align-items:center;gap:6px;margin:0;font-size:12.5px;white-space:nowrap}
+.plan-snap input{width:auto;margin:0}
+.plan-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  padding:20px;text-align:center;color:var(--muted)}
+.plan-grid .pc{position:absolute;padding:3px}
+.pb{position:relative;width:100%;height:100%;border-radius:7px;border:1px solid var(--border);
+  background:var(--surface);background:color-mix(in srgb,var(--accent) var(--pct,0%),var(--surface));
+  padding:6px 8px;overflow:hidden;display:flex;flex-direction:column;gap:2px;cursor:pointer;
+  box-shadow:var(--shadow);transition:border-color .12s,box-shadow .12s}
+/* на схеме только надписи: название, подпись, этажи здания; сколько и чего — справа.
+   Маленькому помещению — только название */
+.pb.room,.pb.bld{container-type:size}
+/* (.pb перед классом — иначе правила ниже по файлу перебивают) */
+.pb-short{display:none}
+@container (max-height:64px){ .pb .pb-note{-webkit-line-clamp:1} .pb .pb-fls{max-height:18px} }
+@container (max-height:36px){ .pb .pb-note{display:none} }
+@container (max-height:46px){ .pb .pb-fls{display:none} }
+/* узкое — «Каб. 214» показываем как «214», полное название в подсказке */
+@container (max-width:80px){ .pb .pb-name.has-short{display:none} .pb .pb-short{display:block;font-size:12px} }
+.pb.full{box-shadow:var(--shadow),inset 0 -3px 0 var(--accent)}
+.pb:hover{border-color:var(--accent)}
+.pb.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.pb.hit{border-color:var(--warn);box-shadow:0 0 0 2px var(--warn)}
+.pb.over{border-style:dashed;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+/* здание — «коробка с крышей»: прямые углы, толстая тёмная рамка, тёмная шапка со значком
+   и тень-стопка (внутри этажи); помещение — светлая скруглённая карточка */
+.pb.bld{border-radius:3px;border:2px solid var(--ink-2);padding-top:0;
+  box-shadow:3px 3px 0 -1px var(--surface),3px 3px 0 0 var(--line-strong)}
+.pb.bld .pb-name{flex:none;margin:0 -8px 3px;padding:3px 8px 3px 6px;background:var(--ink-2);color:var(--surface);
+  font-size:12.5px;letter-spacing:.01em}
+.pb.bld.full{box-shadow:3px 3px 0 -1px var(--surface),3px 3px 0 0 var(--line-strong),inset 0 -3px 0 var(--accent)}
+.pb.bld:hover,.pb.bld.on{border-color:var(--accent)}
+.pb.bld:hover .pb-name,.pb.bld.on .pb-name{background:var(--accent);color:var(--accent-fg)}
+.pb.bld.hit{border-color:var(--warn)}
+.pb.bld.hit .pb-name{background:var(--warn);color:var(--surface)}
+.pb.bld .pb-x{top:1px;right:3px;height:18px}
+.pico{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4;
+  stroke-linecap:round;stroke-linejoin:round;vertical-align:-2px}
+.pb.bld .pb-name .pico{margin-right:5px}
+.ps-row .pico{margin-right:6px;color:var(--muted)}
+.ps-row.bld .ps-t{font-weight:650}
+.ps-row.bld .pico{color:var(--ink-2)}
+.pb.mark{background:transparent;border:1px dashed var(--line-strong);box-shadow:none;cursor:default;
+  align-items:center;justify-content:center;padding:2px 6px}
+/* надпись-дорога в строку: не влезла — fitMarks ставит её вертикально */
+.pb.mark .pb-name{max-width:100%;white-space:nowrap;text-overflow:ellipsis;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.pb.mark.vert{padding:6px 2px}
+.pb.mark.vert .pb-name{writing-mode:vertical-rl;transform:rotate(180deg);max-height:100%}
+/* название переносится по словам: места теперь хватает, а крупный шрифт иначе обрезался бы */
+.pb-name{flex:none;font-size:13px;font-weight:650;line-height:1.25;overflow:hidden;overflow-wrap:anywhere}
+/* шрифт плана — один на всё учреждение (plan.js, cfg.planFs → --fs у схемы):
+   подпись, этажи и надписи-дороги — чуть мельче названия */
+.plan-grid.fs .pb .pb-name,.plan-grid.fs .pb .pb-short{font-size:var(--fs)}
+.plan-grid.fs .pb .pb-note{font-size:calc(var(--fs) * .85)}
+.plan-grid.fs .pb .pb-fl{font-size:calc(var(--fs) * .8);line-height:1.45}
+.plan-grid.fs .pb.mark .pb-name{font-size:calc(var(--fs) * .85)}
+.plan-grid.fs .pb .pico{width:1.05em;height:1.05em}
+.plan-grid.fs .pb.bld .pb-fls{max-height:none}
+.plan-editbar select.plan-fs{width:auto;padding:4px 6px;font-size:12.5px}
+/* при правке справа от названия — крестик «✕», текст под него не заходит */
+.editing .pb.room .pb-name,.editing .pb.room .pb-short{margin-right:18px}
+.editing .pb.bld .pb-name{padding-right:26px}
+.pb-note{flex:none;font-size:11.5px;line-height:1.3;color:var(--ink-2);overflow:hidden;overflow-wrap:anywhere;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+/* этажи здания — кнопки прямо в прямоугольнике: до двух рядов, лишнее обрезается */
+.pb-fls{flex:none;display:flex;flex-wrap:wrap;gap:3px;max-height:39px;overflow:hidden;margin-top:1px}
+.pb-fl{flex:none;max-width:100%;padding:0 6px;border-radius:4px;border:1px solid var(--line-strong);
+  background:var(--surface);color:var(--ink-2);font-size:11px;font-weight:600;line-height:16px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.pb-fl:hover,.editing .pb-fl:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.editing .pb-fl{cursor:pointer}
+.pb-tag{display:inline-block;padding:1px 6px;border-radius:5px;font-size:11px;font-weight:600;
+  background:var(--info-bg);color:var(--info);white-space:nowrap;font-variant-numeric:tabular-nums}
+.pb-tag.rep{background:var(--danger-bg);color:var(--danger)}
+.pb-tag.ppl{background:var(--surface-2);color:var(--ink-2)}
+.editing .pb{cursor:move;touch-action:none;user-select:none}
+.editing .pb.mark{cursor:move}
+.pb.drag{opacity:.85;box-shadow:var(--shadow-pop);z-index:2}
+.pb-x{position:absolute;top:3px;right:3px;width:20px;height:20px;padding:0;border-radius:5px;
+  font-size:10px;line-height:1;background:var(--surface);color:var(--muted)}
+.pb-x:hover{color:var(--danger);border-color:var(--danger);background:var(--danger-bg)}
+.pb-rs{position:absolute;right:0;bottom:0;width:14px;height:14px;cursor:nwse-resize;
+  background:linear-gradient(135deg,transparent 50%,var(--line-strong) 50%);border-bottom-right-radius:6px}
+.plan-grid.dropping .pb.room{border-style:dashed}
+/* боковая панель: здания, этажи или содержимое помещения */
+.plan-side{max-height:calc(100vh - 150px - var(--ps-h,0px));overflow-y:auto;position:sticky;top:calc(var(--ps-h,0px) + 14px)}
+.ps-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;
+  border-bottom:1px solid var(--border)}
+.ps-head > div{min-width:0}
+.ps-head b{font-size:14px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ps-head small{display:block;color:var(--muted);font-size:12px}
+.ps-head > span{color:var(--muted);font-size:12px;white-space:nowrap;margin-left:auto}
+.ps-head .ic{margin:0;flex:none}
+.ps-list{padding:8px}
+.ps-row{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;
+  border:1px solid transparent;background:none;padding:8px 10px;border-radius:7px;text-align:left}
+.ps-row:hover{background:var(--hover);border-color:var(--border)}
+.ps-row.on{border-color:var(--accent);background:var(--accent-soft)}
+.ps-row small{color:var(--muted);font-weight:400}
+.ps-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.ps-n{display:flex;gap:4px;flex:none}
+.ps-found{padding:10px 14px 0;font-size:12px;font-weight:600;color:var(--warn)}
+.pb-tag.none{background:var(--surface-2);color:var(--muted)}
+/* сводка помещения, этажа или здания: что стоит по типам, ремонт, люди */
+.ps-sum{padding:10px 14px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:6px}
+.ps-kinds{font-size:12.5px;line-height:1.45;color:var(--ink-2)}
+.ps-head b .pico{margin-right:6px;color:var(--muted)}
+.ps-empty{padding:24px 14px;text-align:center;color:var(--muted);font-size:13px}
+.ps-sec{border-top:1px solid var(--border);padding:12px 14px}
+.ps-sec > b{display:block;margin-bottom:6px}
+.ps-acts{padding:8px 14px;border-bottom:1px solid var(--border)}
+/* окно «Кто сидит в кабинете» */
+.seat-tools{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px}
+.seat-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0 6px;font-size:12.5px;color:var(--muted)}
+.seat-list{max-height:min(50vh,440px);overflow-y:auto;border:1px solid var(--border);border-radius:8px}
+.seat-row{display:flex;align-items:center;gap:10px;padding:7px 10px;border-bottom:1px solid var(--border);cursor:pointer;margin:0}
+.seat-row:last-child{border-bottom:none}
+.seat-row:hover{background:var(--hover)}
+.seat-row.on{background:var(--accent-soft)}
+.seat-row input{width:auto;margin:0;flex:none;accent-color:var(--accent)}
+.seat-row .ps-t{font-size:13px}
+.seat-row small{display:block;color:var(--muted);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seat-row .seat-was{flex:none;font-size:11.5px;color:var(--warn);white-space:nowrap}
+.seat-more{padding:10px;text-align:center;color:var(--muted);font-size:12.5px}
+@media (max-width:640px){
+  .seat-tools{grid-template-columns:1fr}
+  .seat-row .seat-was{display:none}
+}
+.ps-kv{display:flex;justify-content:space-between;font-size:12.5px;padding:3px 0;color:var(--ink-2)}
+.ps-grp{padding:10px 10px 6px;border-bottom:1px solid var(--border)}
+.ps-grp:last-child{border-bottom:none}
+.ps-who{padding:0 4px 6px}
+.ps-who b{font-size:13px}
+.ps-who small{display:block;color:var(--muted);font-size:11.5px}
+.ps-who.link{cursor:pointer}
+.ps-who.link:hover b{color:var(--accent)}
+.ps-none{padding:2px 4px 6px;font-size:12px;color:var(--muted)}
+.ps-it{display:flex;align-items:center;gap:8px;padding:6px 8px;margin-bottom:4px;border:1px solid var(--border);
+  border-radius:7px;background:var(--surface-2);cursor:pointer;font-size:12.5px}
+.ps-it:hover{border-color:var(--accent)}
+.ps-it[draggable="true"]{cursor:grab}
+.ps-it .ps-ico{color:var(--accent);flex:none;width:16px;text-align:center}
+.ps-it .ps-t{font-weight:600}
+.ps-it .ps-t small{color:var(--muted);font-weight:600}
+.ps-it .badge{font-size:10.5px;padding:1px 6px}
+.ps-inv{font-family:ui-monospace,Consolas,"Courier New",monospace;font-size:11.5px;color:var(--muted);flex:none}
+.ps-it .ic{width:24px;height:24px;margin:0;flex:none}
+.prs-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:10px}
+.prs-tools .lbl{font-size:12px;color:var(--ink-2);font-weight:600}
+.prs-tools input{padding:4px 6px;font-size:12.5px}
+.pm-what{padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2)}
+.pm-what .mono{font-family:ui-monospace,Consolas,"Courier New",monospace;font-size:12.5px;color:var(--muted)}
+
+/* портал IT-NGMK: строка над названием программы — назад на главный экран портала */
+.side-portal{display:flex;align-items:center;gap:7px;margin:-4px 0 10px;padding:6px 10px 10px;
+  border-bottom:1px solid var(--side-line);color:var(--side-muted);font-size:12px;font-weight:600;
+  letter-spacing:.03em;text-decoration:none}
+.side-portal:hover{color:var(--side-fg);text-decoration:none}
+.side-portal .sp-back{width:14px;height:14px;flex:none;transition:transform .15s}
+.side-portal:hover .sp-back{transform:translateX(-2px)}
+.side-portal .pc-logo{width:18px;height:18px;flex:none}
+
+/* портал IT-NGMK: без поясняющих подсказок (предупреждения и итоги действий остаются) */
+#at_hint,#rg_kindHint,#specHint,#applyHint,#prNote{display:none !important}

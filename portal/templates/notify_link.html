@@ -1,0 +1,22 @@
+{% extends 'base.html' %}{% block title %}Подключить уведомления{% endblock %}
+{# Программа уведомлений открыла эту страницу: человек подтверждает «этот компьютер — мой» (views/notify.py, link) #}
+{% block body %}
+<div class="nt-link panel">
+  <div class="nt-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg></div>
+  {% if bad %}
+    <h1>Ссылка неверная</h1>
+    <p class="muted">Откройте её из программы уведомлений: меню значка возле часов → «Подключить к учётной записи».</p>
+    <a class="btn" href="{{ url_for('notify.page') }}">Уведомления на компьютер</a>
+  {% elif done %}
+    <h1>Готово</h1>
+    <p>Уведомления о сообщениях чата будут приходить на компьютер <b>{{ pc or 'этот' }}</b>.<br>Это окно можно закрыть.</p>
+    <a class="btn" href="/chat/">Открыть чат</a>
+  {% else %}
+    <h1>Подключить уведомления?</h1>
+    <p>Программа на компьютере <b>{{ pc or 'без имени' }}</b> будет показывать сообщения чата для учётной записи <b>{{ user.name }}</b>.</p>
+    <p class="muted small">Нажимайте, только если программу запустили вы сами на этом компьютере. Подключённые компьютеры видно и можно отключить в меню → «Уведомления на компьютер».</p>
+    <form method="post"><input type="hidden" name="code" value="{{ code }}"><input type="hidden" name="pc" value="{{ pc }}">
+      <div class="nt-btns"><a class="btn" href="/">Отмена</a><button class="btn primary" autofocus>Подключить</button></div></form>
+  {% endif %}
+</div>
+{% endblock %}

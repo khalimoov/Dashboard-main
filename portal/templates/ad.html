@@ -1,0 +1,90 @@
+{% extends 'base.html' %}{% block title %}Active Directory{% endblock %}
+{% block body %}
+<div class="head">
+  <div class="page-h"><a class="back-btn" href="/" title="Назад" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a><div><h1>Active Directory</h1><div class="sub">{% if log %}{% set last = log[0] %}<span class="{{ '' if last.ok else 'err-text' }}">Загрузка {{ last.at|dt }} · {{ 'успешно' if last.ok else 'ошибка' }}</span>{% else %}Загрузка сотрудников{% endif %}</div></div></div>
+  <form method="post" class="btns">
+    <button type="button" class="btn" onclick="logDlg.showModal()">Журнал загрузок</button>
+    <button class="btn primary" name="act" value="sync" {{ 'disabled' if not cfg.ad_server }} title="Все учреждения — в оба приложения">⟳ Загрузить сотрудников</button>
+  </form>
+</div>
+
+{% if blocked %}
+<div class="alert static warn">
+  <div>Пропало сразу <b>{{ blocked }}</b> учёток — не помечены удалёнными</div>
+  <form method="post"><input type="hidden" name="force" value="1"><button class="btn sm danger" name="act" value="sync" onclick="return confirm('Пометить всех пропавших сотрудников удалёнными из AD?')">Да, пометить удалёнными</button></form>
+</div>
+{% endif %}
+
+<div class="ad-cols">
+  <form class="panel" method="post" autocomplete="off" style="margin:0">
+    <div class="panel-h"><h2>Подключение</h2><span class="muted small">общее</span></div>
+    <div class="panel-b form-stack">
+      <div class="pair-row">
+        <label class="f"><span>Контроллер домена</span><input type="text" name="ad_server" value="{{ cfg.ad_server }}" placeholder="dc01.ngmk.local" class="mono"></label>
+        <label class="f"><span>Шифрование</span><select name="ad_tls">{% for k, v in TLS_MODES.items() %}<option value="{{ k }}" {{ 'selected' if cfg.ad_tls == k }}>{{ v }}</option>{% endfor %}</select></label>
+      </div>
+      <div class="pair-row">
+        <label class="f"><span>Учётка для чтения</span><input type="text" name="ad_user" value="{{ cfg.ad_user }}" placeholder="NGMK\svc_portal" class="mono"></label>
+        <label class="f"><span>Пароль</span><input type="password" name="ad_password" autocomplete="new-password"{% if cfg.ad_password %} placeholder="••••••••"{% endif %}></label>
+      </div>
+      <label class="f"><span>Корень домена</span><input type="text" name="ad_root" value="{{ cfg.ad_root }}" placeholder="DC=ngmk,DC=uz" class="mono"></label>
+      <div class="trio-row">
+        <label class="f"><span>Порт</span><input type="text" name="ad_port" value="{{ cfg.ad_port }}" placeholder="авто" class="mono"></label>
+        <label class="f"><span>Таймаут, с</span><input type="number" name="ad_timeout" value="{{ cfg.ad_timeout }}" min="1" max="120"></label>
+        <label class="f"><span>Автозагрузка, мин</span><input type="number" name="ad_interval" value="{{ cfg.ad_interval }}" min="0"></label>
+      </div>
+      <label class="f"><span>Ф.И.О. («Заявки ИТ»)</span><select name="ad_fio_attr">{% for k, v in FIO_ATTRS.items() %}<option value="{{ k }}" {{ 'selected' if cfg.ad_fio_attr == k }}>{{ v }}</option>{% endfor %}</select></label>
+      <label class="check"><input type="checkbox" name="ad_disabled_removed" {{ 'checked' if cfg.ad_disabled_removed == '1' }}> Отключённая учётка = уволен</label>
+      <div class="btns">
+        <button class="btn primary" name="act" value="save_conn">Сохранить</button>
+        <button class="btn" name="act" value="test" title="Ничего не записывается">Проверить</button>
+      </div>
+    </div>
+  </form>
+
+  <form class="panel" method="post" autocomplete="off" style="margin:0">
+    <input type="hidden" name="org" value="{{ oid or '' }}">
+    <div class="panel-h"><h2>Загрузка сотрудников</h2>
+      <label class="org-pick"><span>Учреждение</span>
+        <select onchange="location.href='?org=' + this.value" aria-label="Учреждение">
+          {% for o in orgs_list %}<option value="{{ o.id }}" {{ 'selected' if o.id == oid }}>{{ o.name }}</option>{% endfor %}
+        </select></label></div>
+    {% if oid %}
+    <div class="panel-b form-stack">
+      {% if copied %}<div class="flash ok copied">Заполнено как у «{{ copied }}» — укажите папку и сохраните</div>{% endif %}
+      <label class="f"><span>Папка (OU)</span><input type="text" name="ad_base" value="{{ oc.ad_base }}" placeholder="OU=ГМЗ-6,DC=ngmk,DC=uz" class="mono"></label>
+      <h3 class="org-h">«Заявки ИТ»</h3>
+      <div class="pair-row">
+        <label class="f"><span>Не загружать папки</span><textarea name="ad_exclude_ous" rows="3" class="mono" placeholder="OU=Служебные,…">{{ oc.ad_exclude_ous }}</textarea></label>
+        <label class="f"><span>Не загружать логины</span><textarea name="ad_exclude_logins" rows="3" class="mono" placeholder="scanner&#10;test1">{{ oc.ad_exclude_logins }}</textarea></label>
+      </div>
+      <h3 class="org-h">«Учёт ИТ»</h3>
+      <div class="pair-row">
+        <label class="f"><span>Признак</span><input type="text" name="asset_mark_attr" value="{{ oc.asset_mark_attr }}" class="mono"></label>
+        <label class="f"><span>Значение</span><input type="text" name="asset_mark_value" value="{{ oc.asset_mark_value }}" class="mono"></label>
+      </div>
+      <label class="f"><span>Своя папка</span><input type="text" name="asset_ou" value="{{ oc.asset_ou }}" class="mono" placeholder="общая папка"></label>
+      <div class="btns">
+        <label class="check"><input type="checkbox" name="asset_subtree" {{ 'checked' if oc.asset_subtree == '1' }}> Вложенные папки</label>
+        <label class="check"><input type="checkbox" name="asset_skip_disabled" {{ 'checked' if oc.asset_skip_disabled == '1' }}> Без отключённых</label>
+      </div>
+      <div class="btns"><button class="btn primary" name="act" value="save_org">Сохранить</button></div>
+    </div>
+    {% else %}<div class="empty">Нет учреждений</div>{% endif %}
+  </form>
+</div>
+
+<div class="panel" style="margin-top:16px">
+  <div class="panel-h"><h2>Проверка входа</h2></div>
+  <form method="post" class="panel-b form-grid with-btn" autocomplete="off">
+    <label class="f"><span>Логин</span><input type="text" name="login" class="mono" required></label>
+    <label class="f"><span>Пароль</span><input type="password" name="password" required autocomplete="new-password"></label>
+    <div><button class="btn" name="act" value="login_test" {{ 'disabled' if not cfg.ad_server }}>Проверить</button></div>
+  </form>
+</div>
+
+<dialog id="logDlg"><div class="dh"><b>Журнал загрузок</b><button class="btn sm ghost" onclick="logDlg.close()">Закрыть</button></div>
+  <table class="t"><thead><tr><th>Когда</th><th>Кто</th><th>Итог</th></tr></thead>
+    <tbody>{% for l in log %}<tr><td class="nowrap small">{{ l.at|dt }}</td><td class="small">{{ l.who or 'по расписанию' }}</td><td class="small {{ '' if l.ok else 'err-text' }}">{{ l.summary }}</td></tr>{% else %}<tr><td colspan="3" class="empty">Загрузок ещё не было</td></tr>{% endfor %}</tbody></table>
+</dialog>
+{% endblock %}

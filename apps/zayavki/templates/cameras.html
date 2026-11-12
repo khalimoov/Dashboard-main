@@ -1,0 +1,47 @@
+{% extends 'base.html' %}{% block title %}{{ cat.name }}{% endblock %}
+{% block body %}
+<div class="head">
+  <div><h1>{{ cat.name }}</h1><div class="sub">{{ rows|length }} найдено</div></div>
+  {% if can(cat_page(cat.id), true) %}<div class="btns"><a class="btn primary" href="{{ B }}/c/{{ cat.id }}/new">+ Заявка</a></div>{% endif %}
+</div>
+<div class="panel">
+  <form class="filters" method="get" id="ff">
+    <input type="search" name="q" value="{{ q }}" placeholder="Поиск: ФИО, {{ (cat.objects_label or 'Объекты')|lower }}, №…" autofocus>
+    <select name="zone" onchange="ff.submit()" aria-label="{{ (cat.objects_label or 'Объекты') }}">
+      <option value="">{{ (cat.objects_label or 'Объекты') }}: все</option>
+      {% for z in zones %}<option value="{{ z.id }}" {{ 'selected' if zone == z.id }}>{{ z.name }}</option>{% endfor %}
+    </select>
+    <select name="year" onchange="ff.submit()" aria-label="Год">
+      <option value="">Все годы</option>
+      {% for y in years %}<option {{ 'selected' if year == y|string }}>{{ y }}</option>{% endfor %}
+    </select>
+    <div class="chips" style="margin-left:auto">
+      {% set base = '?q=' ~ (q|urlencode) ~ '&zone=' ~ (zone or '') ~ '&year=' ~ year %}
+      <a class="chip {{ 'on' if not status }}" href="{{ base }}">Все</a>
+      <a class="chip {{ 'on' if status == 'done' }}" href="{{ base }}&status=done">Скан приложен <i>{{ counts.done }}</i></a>
+      <a class="chip {{ 'on' if status == 'created' }} {{ 'hot' if counts.created }}" href="{{ base }}&status=created">Без скана <i>{{ counts.created }}</i></a>
+    </div>
+  </form>
+  {% if rows %}
+  <table class="t hover">
+    <thead><tr><th class="num">№</th><th>Дата</th><th>№ заявки</th><th>Тип</th><th>Сотрудник(и)</th><th>{{ (cat.objects_label or 'Объекты') }}</th><th>Скан</th><th>Добавил</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr onclick="location='{{ B }}/store/{{ r.id }}'">
+      <td class="num">{{ loop.index }}.</td>
+      <td class="nowrap">{{ fmt_date(r.doc_date) }}</td>
+      <td class="mono">{{ r.number or '—' }}</td>
+      <td>{% if r.action == 'revoke' %}<span class="tag revoke">Прекращение</span>{% else %}<span class="tag store">Доступ</span>{% endif %}</td>
+      <td>{% for e in r.employees %}<div><b>{% if e.person_id and can('persons') %}<a href="{{ B }}/persons/{{ e.person_id }}" onclick="event.stopPropagation()">{{ e.short_fio or e.fio }}</a>{% else %}{{ e.short_fio or e.fio }}{% endif %}</b> <span class="muted small">{{ e.position }}{% if e.subdivision %}, {{ e.subdivision }}{% endif %}</span></div>{% endfor %}</td>
+      <td class="small">{{ r.display_label or '—' }}</td>
+      <td>{% if r.status == 'done' %}<span class="tag st-done">Приложен</span>{% else %}<span class="tag st-created">Без скана</span>{% endif %}</td>
+      <td class="small muted">{{ r.author or '' }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty">{% if q or zone or year or status %}Ничего не найдено{% else %}Заявок пока нет.{% if can(cat_page(cat.id), true) %} Сохраните первую — кнопка справа вверху.{% endif %}{% endif %}</div>
+  {% endif %}
+</div>
+{% endblock %}

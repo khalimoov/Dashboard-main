@@ -1,0 +1,19 @@
+{% extends 'base.html' %}{% block title %}Журнал входов{% endblock %}
+{% block body %}
+<div class="head"><div class="page-h"><a class="back-btn" href="/" title="Назад" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a><div><h1>Журнал входов</h1><div class="sub">История входов</div></div></div></div>
+<div class="grid-side">
+  <div class="panel" style="margin:0">
+    <table class="t">
+      <thead><tr><th>Когда</th><th>Логин</th><th>Кто</th><th>Адрес</th><th>Итог</th></tr></thead>
+      <tbody>{% for r in rows %}<tr><td class="nowrap small">{{ r.at|dt }}</td><td class="mono">{{ r.login }}</td><td>{{ r.name or '' }}</td><td class="mono small">{{ r.ip }}</td>
+        <td>{% if r.ok %}<span class="tag st-done">вошёл</span>{% else %}<span class="tag st-rejected">отказ</span> <span class="small muted">{{ r.reason }}</span>{% endif %}</td></tr>
+      {% else %}<tr><td colspan="5" class="empty">Входов ещё не было</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+  <div class="panel" style="margin:0">
+    <div class="panel-h"><h2>Открытые сессии</h2></div>
+    <table class="t"><tbody>{% for s in sessions %}<tr><td><b>{{ s.name }}</b> <span class="mono small">{{ s.login }}</span><div class="small muted">{{ s.ip }} · вход {{ s.created_at|dt }} · активность {{ s.seen_at|dt }}</div></td></tr>
+      {% else %}<tr><td class="empty">Нет</td></tr>{% endfor %}</tbody></table>
+  </div>
+</div>
+{% endblock %}

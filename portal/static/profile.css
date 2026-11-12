@@ -1,0 +1,45 @@
+/* «Мой профиль» (/profile). Каркас — shell.css, цвета — app.css. */
+.pf-wrap { max-width: 1100px; }
+.pf-wrap label.f { display: block; margin-bottom: 14px; }
+.pf-wrap label.f > span { display: block; margin-bottom: 5px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+.pf-wrap label.f input, .pf-wrap label.f select { width: 100%; }
+.pf-head { margin-bottom: 16px; } .pf-head h1 { margin: 0 0 2px; } .pf-head .sub { color: var(--muted); }
+.pf-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.pf-grid .panel { margin: 0; }
+@media (max-width: 980px) { .pf-grid { grid-template-columns: minmax(0, 1fr); } }
+
+.pf-brand-av { width: 30px; height: 30px; flex: none; }
+.pf-mini { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; object-fit: cover; color: #fff; font-size: 11px; font-weight: 700; }
+.pf-av { width: 112px; height: 112px; border-radius: 50%; flex: none; display: grid; place-items: center; object-fit: cover; color: #fff;
+  font-size: 38px; font-weight: 700; box-shadow: 0 0 0 4px var(--panel), 0 0 0 5px var(--line); }
+.pf-mid { width: 40px; height: 40px; border-radius: 50%; flex: none; display: grid; place-items: center; object-fit: cover; color: #fff; font-size: 14px; font-weight: 700; }
+.pf-photo { display: flex; gap: 20px; align-items: center; margin-bottom: 20px; flex-wrap: wrap; }
+.pf-photo-b { flex: 1 1 220px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pf-file { position: relative; overflow: hidden; }
+.pf-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.pf-ro { display: flex; gap: 9px; align-items: flex-start; margin: 4px 0 14px; padding: 9px 11px; border: 1px dashed var(--line-strong, var(--line));
+  border-radius: 8px; color: var(--muted); font-size: 12.5px; }
+.pf-ro svg { width: 15px; height: 15px; flex: none; margin-top: 2px; }
+.pf-ro b { color: var(--ink-2); }
+.pf-msg { font-size: 13px; color: var(--ok, #15803d); } .pf-msg.bad { color: var(--danger, #b91c1c); }
+
+.pf-strow { display: flex; gap: 8px; margin-bottom: 12px; }
+.pf-strow input { flex: 1; min-width: 0; }
+.pf-embtn { width: 44px; height: 38px; flex: none; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel);
+  font: 20px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; cursor: pointer; }
+.pf-embtn:hover { border-color: var(--accent); }
+.pf-presets-h { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; font-size: 12.5px; font-weight: 600; color: var(--ink-2); margin-bottom: 6px; }
+.pf-link { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; font-weight: 500; cursor: pointer; }
+.pf-link:hover { text-decoration: underline; }
+.pf-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.pf-chip { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); overflow: hidden; }
+.pf-chip:hover { border-color: var(--accent); }
+.pf-chip.own { border-style: dashed; }
+.pf-chip button { border: 0; background: none; font: inherit; font-size: 12.5px; color: var(--ink-2); padding: 4px 10px; cursor: pointer; display: inline-flex; gap: 5px; align-items: center; }
+.pf-chip button:hover { color: var(--ink); }
+.pf-chip .pf-chip-x { padding: 4px 8px 4px 2px; color: var(--muted); font-size: 15px; line-height: 1; }
+.pf-chip .pf-chip-x:hover { color: var(--danger, #b91c1c); }
+.pf-prev-h { font-size: 12.5px; font-weight: 600; color: var(--ink-2); margin: 2px 0 6px; }
+.pf-prev { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 10px; background: var(--hover); margin-bottom: 14px; min-width: 0; }
+.pf-prev > div { min-width: 0; } .pf-prev small { display: block; color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+

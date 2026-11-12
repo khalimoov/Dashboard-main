@@ -1,0 +1,8 @@
+{% extends 'base.html' %}{% block title %}{{ title }}{% endblock %}
+{% block body %}
+<div class="panel panel-b" style="max-width:640px">
+  <h1 style="margin-bottom:10px">{{ title }}</h1>
+  <p>{{ text }}</p>
+  <p>{% if portal_link %}<a href="/">На главную портала</a>{% else %}<a href="javascript:location.reload()">Обновить страницу</a> · <a href="/">Портал</a>{% endif %}</p>
+</div>
+{% endblock %}

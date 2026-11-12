@@ -1,0 +1,121 @@
+{% extends 'base.html' %}{% from '_files.html' import files_panel with context %}{% block title %}Заявка от {{ fmt_date(r.doc_date) }}{% endblock %}
+{% block body %}
+<div class="head">
+  <div>
+    <div class="btns" style="margin-bottom:6px"><span class="tag {{ r.kind }}">{{ KINDS[r.kind] }}</span>{% if r.action == 'revoke' %}<span class="tag revoke">Удаление полномочий</span>{% endif %}<span class="tag st-{{ r.status }}">{{ STATUSES[r.status] }}</span></div>
+    <h1>Заявка {{ 'на удаление полномочий' if r.action == 'revoke' else 'на' }} {{ r.employees|map(attribute='short_fio')|join(', ') }}</h1>
+    <div class="sub">от {{ fmt_date(r.doc_date) }}{% if r.number %} · № {{ r.number }}{% endif %}{% if label %} · {{ label }}{% endif %} · создал {{ author }}</div>
+  </div>
+  <div class="btns">
+    <a class="btn primary" href="{{ B }}/requests/{{ r.id }}/view" title="Бланк в виде PDF — там же печать и скачивание .docx">Посмотреть заявку</a>
+    <div class="menu-wrap">
+      <button type="button" class="btn" id="mailBtn" aria-haspopup="menu" aria-expanded="false" title="Новое письмо в Lotus Notes с заявкой во вложении — адресата укажете там">✉ Отправить по почте ▾</button>
+      <div class="menu" id="mailMenu" role="menu" hidden>
+        <button type="button" role="menuitem" data-fmt="docx">Word (.docx)</button>
+        <button type="button" role="menuitem" data-fmt="pdf">PDF</button>
+      </div>
+    </div>
+    {% if can(cat_page(r.category_id), true) %}<a class="btn" href="{{ B }}/requests/{{ r.id }}/edit">Редактировать</a>
+    <a class="btn" href="{{ B }}/requests/new?from={{ r.id }}" title="Новая заявка с теми же ресурсами и подписантами">Создать по образцу</a>
+    <form method="post" action="{{ B }}/requests/{{ r.id }}/delete" onsubmit="return confirm('Удалить заявку и все её файлы?')"><button class="btn danger">Удалить</button></form>{% endif %}
+  </div>
+</div>
+
+<div class="grid-side">
+  <div>
+    <div class="panel">
+      <div class="panel-h"><h2>Сотрудники</h2></div>
+      <table class="t">
+        {% if r.kind == 'exat' %}
+        <thead><tr><th class="num">№</th><th>Ф.И.О.</th><th>Паспорт</th><th>Должность</th><th>Подразделение</th><th>Телефон</th></tr></thead>
+        <tbody>{% for e in r.employees %}<tr><td class="num">{{ loop.index }}.</td><td><b>{% if e.person_id and can('persons') %}<a href="{{ B }}/persons/{{ e.person_id }}">{{ e.fio }}</a>{% else %}{{ e.fio }}{% endif %}</b><div class="small muted">{{ e.short_fio }}</div></td><td class="mono">{{ e.passport }}</td><td>{{ e.position }}</td><td>{{ e.subdivision }}{% if e.department %}<div class="small muted">{{ e.department }}</div>{% endif %}</td><td class="mono">{{ e.phone }}</td></tr>{% endfor %}</tbody>
+        {% else %}
+        {% set rv = r.action == 'revoke' %}
+        <thead><tr><th class="num">№</th><th>Подразделение</th><th>Должность</th><th>Телефон</th><th>Ф.И.О.</th>{% if rv %}<th>Примечание</th>{% endif %}</tr></thead>
+        <tbody>{% for e in r.employees %}<tr><td class="num">{{ loop.index }}.</td><td>{{ e.subdivision }}{% if e.department %}<div class="small muted">{{ e.department }}</div>{% endif %}</td><td>{{ e.position }}</td><td class="mono">{{ e.phone }}</td><td><b>{% if e.person_id and can('persons') %}<a href="{{ B }}/persons/{{ e.person_id }}" title="Карточка сотрудника: все заявки и полномочия">{{ e.fio }}</a>{% else %}{{ e.fio }}{% endif %}</b></td>{% if rv %}<td>{{ e.note }}</td>{% endif %}</tr>{% endfor %}</tbody>
+        {% endif %}
+      </table>
+    </div>
+
+    {% if r.kind == 'access' %}
+    <div class="panel">
+      <div class="panel-h"><h2>Информационные ресурсы</h2></div>
+      <table class="t res-tree">
+        <thead><tr><th class="num">№</th><th>Ресурс</th><th>{{ 'Причина' if r.action == 'revoke' else 'Информация, связи' }}</th><th>Полномочия</th></tr></thead>
+        <tbody>
+        {% for n in r.resources %}{% set i = loop.index %}
+          {% if n.children %}
+            <tr class="grp"><td class="num">{{ i }}.</td><td colspan="3">{{ n.name }}</td></tr>
+            {% for c in n.children %}<tr class="child"><td class="num">{{ i }}.{{ loop.index }}</td><td>{{ c.name }}</td><td>{{ c.info }}</td><td>{{ c.perm }}</td></tr>{% endfor %}
+          {% else %}
+            <tr><td class="num">{{ i }}.</td><td>{{ n.name }}</td><td>{{ n.info }}</td><td>{{ n.perm }}</td></tr>
+          {% endif %}
+        {% else %}<tr><td colspan="4" class="muted">Ресурсы не указаны</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="panel">
+      <div class="panel-h"><h2>Рабочая станция</h2></div>
+      <table class="t">
+        <thead><tr><th class="num">№</th><th>Ответственный за РС</th><th>Характеристики</th><th>Инв. №</th><th>Здание, комната</th></tr></thead>
+        <tbody>{% for w in r.workstations %}<tr><td class="num">{{ loop.index }}.</td><td>{{ w.responsible }}</td><td>{{ w.specs }}</td><td class="mono">{{ w.inv }}</td><td>{{ w.location }}</td></tr>{% else %}<tr><td colspan="5" class="muted">Не указана</td></tr>{% endfor %}</tbody>
+      </table>
+    </div>
+    {% endif %}
+
+    <div class="panel">
+      <div class="panel-h"><h2>Подписи</h2></div>
+      <table class="t">
+        <tbody>
+          <tr><td class="num"></td><td>{{ r.head_position }}</td><td><b>{{ r.head_name }}</b></td></tr>
+          <tr><td colspan="3" class="small muted" style="text-transform:uppercase;letter-spacing:.05em">Согласовано</td></tr>
+          {% for a in r.approvers %}<tr><td class="num">{{ loop.index }}.</td><td>{{ a.position }}</td><td>{{ a.name }}</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if r.note %}<div class="panel panel-b"><h3>Примечание</h3>{{ r.note }}</div>{% endif %}
+  </div>
+
+  <div>
+    {{ files_panel(r, files, 'Скан приложен — заявка исполнена.' if r.status == 'done' else 'Приложите «Скан заявки» — заявка станет исполненной.',
+                   'passport' if r.kind == 'exat' else 'scan') }}
+
+    <div class="panel">
+      <div class="panel-h"><h2>Файл Word</h2></div>
+      <div class="panel-b"><div class="filename" title="{{ docname }}">{{ docname }}</div></div>
+    </div>
+
+
+    <div class="panel">
+      <div class="panel-h"><h2>История</h2></div>
+      <div class="panel-b"><ul class="hist">{% for h in hist %}<li>{{ h.action }}<div class="small muted">{{ h.at|dt }} · {{ h.who or '' }}</div></li>{% endfor %}</ul></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const mailBtn = document.getElementById('mailBtn'), mailMenu = document.getElementById('mailMenu');
+const mailLabel = mailBtn.textContent;
+const showMenu = open => { mailMenu.hidden = !open; mailBtn.setAttribute('aria-expanded', open); };
+mailBtn.addEventListener('click', () => {
+  showMenu(mailMenu.hidden);
+  if (!mailMenu.hidden) mailMenu.querySelector('button').focus();
+});
+document.addEventListener('click', ev => { if (!ev.target.closest('.menu-wrap')) showMenu(false); });
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !mailMenu.hidden) { showMenu(false); mailBtn.focus(); } });
+mailMenu.addEventListener('click', async ev => {
+  const item = ev.target.closest('[data-fmt]');
+  if (!item) return;
+  const fmt = item.dataset.fmt;
+  showMenu(false);
+  mailBtn.disabled = true; mailBtn.textContent = fmt === 'pdf' ? 'Готовлю PDF…' : 'Готовлю письмо…';
+  try {
+    const d = await api('POST', '/api/requests/{{ r.id }}/mail?fmt=' + fmt);
+    location.href = d.url;  // помощник откроет Lotus Notes
+    toast('Открываю письмо в Lotus Notes…');
+  } catch (e) { /* ошибку показал api() */ }
+  finally { mailBtn.disabled = false; mailBtn.textContent = mailLabel; }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,214 @@
+{% extends 'base.html' %}{% block title %}{{ 'Редактирование заявки' if r.id else 'Новая заявка' }} · {{ cat.name }}{% endblock %}
+{% block body %}
+<div class="head">
+  <div>
+    <h1>{{ 'Редактирование заявки' if r.id else 'Новая заявка' }} · {{ cat.name }}</h1>
+    <div class="sub">{% if blank %}Заполнение бланка{% else %}Хранение заявки{% endif %}</div>
+  </div>
+</div>
+
+<form method="post" enctype="multipart/form-data" id="cf" novalidate>
+<div class="panel">
+  <div class="panel-b form-grid doc-head">
+    <label class="f"><span>Дата заявки</span><input type="date" name="doc_date" value="{{ r.doc_date }}" required></label>
+    <label class="f"><span>№</span><input type="text" name="number" value="{{ r.number }}" placeholder="если есть"></label>
+    <label class="f"><span>Тип заявки</span>
+      <select name="action">{% for k, v in actions.items() %}<option value="{{ k }}" {{ 'selected' if r.action == k }}>{{ v }}</option>{% endfor %}</select></label>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-h"><h2>Сотрудники</h2><button type="button" class="btn sm ghost" id="addManual">+ Вписать вручную</button></div>
+  <div class="panel-b emp-find ac"><input type="search" id="empSearch" placeholder="Найти сотрудника: Ф.И.О., логин, должность или отдел…" autocomplete="off" aria-label="Найти сотрудника"></div>
+  <table class="t edit" id="empTable">
+    <thead><tr><th class="num">№</th><th>Ф.И.О.</th><th>Должность</th><th>Подразделение</th><th></th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <div class="panel-b hint" id="empNone" style="padding-top:8px">Сотрудник не выбран</div>
+</div>
+
+{% if blank and (blank.fields or uses_head) %}
+<div class="panel">
+  <div class="panel-h"><h2>Поля бланка</h2>{% if can('directories', true) %}<a class="small" href="{{ B }}/c/{{ cat.id }}/blank">Настроить бланк</a>{% endif %}</div>
+  <div class="panel-b form-grid blank-fields">
+    {% for f in blank.fields %}{% set v = r.data.get(f.id, '') %}
+    <label class="f{{ ' wide' if f.type == 'textarea' }}"><span>{{ f.name }}{% if f.required %} <b class="req" title="Обязательное поле">*</b>{% endif %}</span>
+      {% if f.type == 'textarea' %}<textarea name="fld_{{ f.id }}" rows="3">{{ v }}</textarea>
+      {% elif f.type == 'select' %}<select name="fld_{{ f.id }}"><option value=""></option>{% for o in f.options %}<option {{ 'selected' if o == v }}>{{ o }}</option>{% endfor %}{% if v and v not in f.options %}<option selected>{{ v }}</option>{% endif %}</select>
+      {% else %}<input type="{{ {'date': 'date', 'number': 'number'}.get(f.type, 'text') }}"{% if f.type == 'number' %} step="any"{% endif %} name="fld_{{ f.id }}" value="{{ v }}">{% endif %}</label>
+    {% endfor %}
+    {% if uses_head %}
+    <label class="f"><span>Руководитель: должность</span><input type="text" name="head_position" value="{{ r.head_position }}" placeholder="пусто — из справочника подразделений"></label>
+    <label class="f"><span>Руководитель: Ф.И.О.</span><input type="text" name="head_name" value="{{ r.head_name }}" placeholder="по подразделению первого сотрудника"></label>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+{% if appr_all %}
+<div class="panel">
+  <div class="panel-h"><h2>Согласующие <span class="muted small" id="apprSetName" style="font-weight:400"></span></h2><a class="small" href="{{ B }}/directories?tab=appr">Справочник</a></div>
+  <div class="panel-b zone-grid" id="apprBox">
+    {% for a in appr_all %}<label class="check"><input type="checkbox" name="appr" value="{{ a.position }}&#9;{{ a.name }}" {{ 'checked' if a in r.approvers }}> {{ a.name }}<span class="muted small"> — {{ a.position }}</span></label>{% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<div class="panel">
+  <div class="panel-h"><h2>{{ (cat.objects_label or 'Объекты') }}</h2><a class="small" href="{{ B }}/c/{{ cat.id }}/objects">Справочник</a></div>
+  <div class="panel-b form-stack">
+    {% if zones %}
+    <div class="zone-grid">
+      {% for z in zones %}<label class="check" {% if z.note %}title="{{ z.note }}"{% endif %}><input type="checkbox" name="zone" value="{{ z.id }}" {{ 'checked' if z.id in chosen }}> {{ z.name }}</label>{% endfor %}
+    </div>
+    {% else %}<div class="hint">Объектов нет</div>{% endif %}
+    <label class="f"><span>{{ 'Другой объект' if zones else 'Объекты' }} — через запятую</span>
+      <input type="text" name="new_zones" value="{{ r.new_zones or '' }}" placeholder="напр. Склад-2, Проходная"></label>
+  </div>
+</div>
+
+<div class="grid2" style="margin-top:16px">
+  <div class="panel" style="margin:0">
+    <div class="panel-h"><h2>Примечание</h2></div>
+    <div class="panel-b"><textarea name="note" rows="4" aria-label="Примечание">{{ r.note }}</textarea></div>
+  </div>
+  <div class="panel" style="margin:0">
+    <div class="panel-h"><h2>Скан заявки</h2></div>
+    <div class="panel-b">
+      {% if r.id %}<div class="hint">В карточке заявки</div>
+      {% else %}
+      <div class="drop" data-hold>Перетащите скан сюда
+        <button type="button" class="btn primary sm" data-pick>Выбрать файлы</button>
+        <input type="file" name="files" multiple aria-label="Скан заявки">
+        <div class="small" data-files></div></div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="btns" style="margin-top:16px">
+  <button class="btn primary">Сохранить</button>
+  {% if blank %}<button class="btn" type="button" id="pvBtn" title="Как будет выглядеть бланк (PDF) — без сохранения">Посмотреть бланк</button>{% endif %}
+  <a class="btn ghost" href="{{ B ~ ('/store/' ~ r.id if r.id else '/c/' ~ cat.id) }}">Отмена</a>
+</div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+const form = document.getElementById('cf'), tbody = document.querySelector('#empTable tbody');
+const search = document.getElementById('empSearch'), none = document.getElementById('empNone');
+
+function renumber() {
+  [...tbody.rows].forEach((tr, i) => { tr.cells[0].textContent = (i + 1) + '.'; });
+  none.hidden = tbody.rows.length > 0;
+  search.placeholder = (tbody.rows.length ? 'Добавить ещё сотрудника' : 'Найти сотрудника') + ': Ф.И.О., логин, должность или отдел…';
+}
+const hidden = (name, v) => `<input type="hidden" name="${name}" value="${esc(v)}">`;
+const delBtn = '<td class="act"><button type="button" class="btn sm ghost icon danger" data-del title="Убрать из заявки" aria-label="Убрать из заявки">✕</button></td>';
+
+// сотрудник из справочника: данные возьмутся из его карточки; row — строка «вручную», которую он заменит
+function addPerson(p, row) {
+  if ([...form.querySelectorAll('input[name=emp_pid]')].some(i => i.value === String(p.id))) { toast('Этот сотрудник уже в заявке'); return; }
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td class="num"></td>
+    <td>${hidden('emp_pid', p.id)}${hidden('emp_fio', p.fio)}${hidden('emp_position', '')}${hidden('emp_subdivision', '')}
+      <b><a href="{{ B }}/persons/${p.id}" target="_blank">${esc(p.fio)}</a></b>${p.ad_state === 'removed' ? ' <span class="tag st-rejected">удалён из AD</span>' : ''}</td>
+    <td>${esc(p.position)}</td><td>${esc(p.subdivision)}${p.department ? `<div class="small muted">${esc(p.department)}</div>` : ''}</td>${delBtn}`;
+  tr.dataset.sub = p.subdivision || '';
+  if (row) row.replaceWith(tr); else tbody.appendChild(tr);
+  renumber(); autoAppr();
+}
+// сотрудника нет в справочнике — при сохранении заведётся карточка «вписан вручную»
+function addManual(e) {
+  e = e || {};
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td class="num"></td>
+    <td>${hidden('emp_pid', '')}<input type="text" name="emp_fio" value="${esc(e.fio)}" placeholder="Фамилия Имя Отчество" aria-label="Ф.И.О." autocomplete="off"></td>
+    <td><input type="text" name="emp_position" value="${esc(e.position)}" aria-label="Должность"></td>
+    <td><input type="text" name="emp_subdivision" value="${esc(e.subdivision)}" aria-label="Подразделение"></td>${delBtn}`;
+  tbody.appendChild(tr);
+  renumber();
+  return tr;
+}
+tbody.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-del]');
+  if (b) { b.closest('tr').remove(); renumber(); autoAppr(); }
+});
+document.getElementById('addManual').addEventListener('click', () => addManual().querySelector('input[name=emp_fio]').focus());
+
+let acTimer, acBox;
+function closeAc() { if (acBox) { acBox.remove(); acBox = null; } }
+document.addEventListener('click', e => { if (acBox && !acBox.contains(e.target)) closeAc(); });
+addEventListener('scroll', () => { if (acBox && acBox.classList.contains('float')) closeAc(); }, true);
+function suggest(input, onPick) {
+  clearTimeout(acTimer);
+  acTimer = setTimeout(async () => {
+    closeAc();
+    const q = input.value.trim();
+    if (q.length < 2) return;
+    const list = await api('GET', '/api/persons?q=' + encodeURIComponent(q));
+    if (!list.length || input.value.trim() !== q) return;
+    acBox = document.createElement('div'); acBox.className = 'ac-list';
+    acBox.innerHTML = list.map((p, k) => `<div data-k="${k}"${p.ad_state === 'removed' ? ' class="gone"' : ''}>${esc(p.fio)}${p.ad_state === 'removed' ? ' — удалён из AD' : ''}<small>${esc([p.login, p.position, p.subdivision, p.department].filter(Boolean).join(' · '))}</small></div>`).join('');
+    acBox.onclick = ev => { const el = ev.target.closest('[data-k]'); if (el) { closeAc(); onPick(list[+el.dataset.k]); } };
+    if (input.closest('table')) floatAc(acBox, input); else input.parentElement.appendChild(acBox);
+  }, 250);
+}
+// Enter — первый найденный, а не отправка формы; Esc — закрыть подсказки
+function acKeys(e) {
+  if (e.key === 'Escape') closeAc();
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  const first = acBox && acBox.querySelector('[data-k]'); if (first) first.click();
+}
+// после выбора поиск свободен для следующего сотрудника
+search.addEventListener('input', () => suggest(search, p => { addPerson(p); search.value = ''; search.focus(); }));
+search.addEventListener('keydown', acKeys);
+// Ф.И.О. в строке «вручную» тоже ищется в справочнике: выбранный заменяет строку и привязывается к карточке
+tbody.addEventListener('input', e => {
+  if (e.target.name === 'emp_fio') suggest(e.target, p => addPerson(p, e.target.closest('tr')));
+  if (e.target.name === 'emp_subdivision') autoAppr();
+});
+tbody.addEventListener('keydown', e => { if (e.target.name === 'emp_fio') acKeys(e); });
+
+form.addEventListener('submit', e => {
+  const people = [...form.querySelectorAll('input[name=emp_fio]')].some(i => i.value.trim());
+  const zones = form.querySelector('input[name=zone]:checked') || form.new_zones.value.trim();
+  const err = !people ? 'Добавьте сотрудника — найдите его в поиске или впишите вручную'
+    : !zones ? {{ ('Отметьте ' ~ (cat.objects_label or 'Объекты')|lower ~ ', к которым нужен доступ')|tojson }} : '';
+  if (err) { e.preventDefault(); toast(err, true); }
+});
+
+// согласующие новой заявки — набор подразделения первого сотрудника (Справочники → Согласующие), пока галочки не трогали
+const apprBox = document.getElementById('apprBox'), ASETS = {{ (appr_sets or {})|tojson }};
+let apprAuto = {{ (auto_appr|default(false) and (appr_all or [])|length > 0)|tojson }};
+function autoAppr() {
+  if (!apprAuto || !ASETS.sets) return;
+  const tr = tbody.rows[0], si = tr && tr.querySelector('input[name=emp_subdivision]:not([type=hidden])');
+  const name = tr ? (si ? si.value : tr.dataset.sub || '') : '';
+  const own = ASETS.subs[name.toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim()];
+  const s = ASETS.sets.find(x => x.id === (own || ASETS.default)) || { approvers: [] };
+  const want = s.approvers.map(a => a.position + '\t' + a.name), boxes = [...apprBox.querySelectorAll('input[name=appr]')];
+  boxes.forEach(b => { b.checked = want.includes(b.value); });
+  want.forEach(v => { const b = boxes.find(x => x.value === v); if (b) apprBox.appendChild(b.closest('label')); });
+  boxes.filter(b => !b.checked).forEach(b => apprBox.appendChild(b.closest('label')));
+  document.getElementById('apprSetName').textContent = !s.name ? '' : `— набор «${s.name}»${own ? ' (' + name.trim() + ')' : ' (по умолчанию)'}`;
+}
+if (apprBox) apprBox.addEventListener('change', () => { apprAuto = false; document.getElementById('apprSetName').textContent = ''; });
+{{ r.employees|tojson }}.forEach(e => e.person_id
+  ? addPerson({ id: e.person_id, fio: e.fio, position: e.position, subdivision: e.subdivision, department: e.department })
+  : addManual(e));
+renumber();
+if (!tbody.rows.length) search.focus();
+{% if blank %}
+// бланк ещё не сохранённой заявки — из полей формы
+const pvBtn = document.getElementById('pvBtn');
+pvBtn.addEventListener('click', () => {
+  const fd = new FormData(form); fd.delete('files');
+  const names = [...form.querySelectorAll('input[name=emp_fio]')].map(i => shortFio(i.value)).filter(Boolean).join(' ');
+  pdfPreview({{ cat.name|tojson }} + (names ? ': ' + names : ''),
+    fmt => fetch({{ (B ~ '/c/%d/preview' % cat.id)|tojson }} + (fmt ? '?docx=1' : ''), { method: 'POST', body: fd }),
+    {{ cat.name|tojson }} + (names ? ' ( ' + names + ' )' : '') + '.docx');
+});
+{% endif %}
+</script>
+{% endblock %}

@@ -1,0 +1,406 @@
+{% extends 'base.html' %}{% block title %}Бланк · {{ cat.name }}{% endblock %}
+{% block body %}
+<div class="head">
+  <div>
+    <h1>Бланк заявки · {{ cat.name }}</h1>
+    <div class="sub">Конструктор бланка</div>
+  </div>
+  <div class="btns">
+    <button class="btn" type="button" id="pdfBtn" title="Собрать бланк на заявке-примере и открыть, как его сделает Word">Проверить в Word (PDF)</button>
+    {% if edit %}<button class="btn primary" type="button" id="saveBtn">Сохранить</button>{% endif %}
+  </div>
+</div>
+{% if not edit %}<div class="flash">Бланк меняет администратор — здесь только просмотр.</div>{% endif %}
+
+<div class="bb">
+  <fieldset class="bb-ed{{ ' ro' if not edit }}" {{ 'disabled' if not edit }}>
+    <div class="kind-switch bb-mode" id="modeSw" role="tablist" aria-label="Как задать бланк">
+      <button type="button" data-mode="docx">Из файла Word</button>
+      <button type="button" data-mode="build">Собрать здесь (конструктор)</button>
+    </div>
+
+    <div class="panel" id="wordBox">
+      <div class="panel-h"><h2>Бланк из файла Word</h2><span class="muted small" id="wordName"></span></div>
+      <div class="panel-b">
+        <a class="btn sm" href="{{ B }}/c/{{ cat.id }}/blank/example" style="margin-bottom:12px">⭳ Пример бланка</a>
+        {% if edit %}<div class="drop" data-hold id="wordDrop">Перетащите бланк .docx сюда
+          <button type="button" class="btn primary sm" data-pick>Выбрать файл</button>
+          <input type="file" accept=".docx" aria-label="Бланк Word"></div>{% endif %}
+        <div class="bb-found" id="found"></div>
+      </div>
+    </div>
+
+    <div class="panel bb-chips-p">
+      <div class="panel-h"><h2>Подстановки</h2><span class="muted small" id="chipsHint"></span></div>
+      <div class="panel-b bb-chips" id="chips"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-h"><h2>Поля для заполнения</h2><span class="muted small" id="fieldsHint"></span></div>
+      <div class="bb-gridwrap"><table class="t edit" id="fieldsT"></table></div>
+      <div class="panel-b" id="addFieldBox"><button class="btn sm" type="button" id="addField">+ Поле</button></div>
+    </div>
+
+    <div class="panel build-only">
+      <div class="panel-h"><h2>Лист</h2></div>
+      <div class="panel-b bb-page" id="pageBox">
+        <label class="f"><span>Ориентация</span><select data-p="orientation"><option value="portrait">Книжная</option><option value="landscape">Альбомная</option></select></label>
+        <label class="f"><span>Шрифт</span><select data-p="font">{% for f in fonts %}<option>{{ f }}</option>{% endfor %}</select></label>
+        <label class="f"><span>Размер, пт</span><input type="number" min="8" max="16" data-p="size"></label>
+        <label class="f"><span>Поля листа, мм: верх · право · низ · лево</span><div class="bb-margins">{% for i in range(4) %}<input type="number" min="5" max="50" data-m="{{ i }}" aria-label="Поле {{ ['сверху', 'справа', 'снизу', 'слева'][i] }}, мм">{% endfor %}</div></label>
+      </div>
+    </div>
+
+    <div class="panel build-only">
+      <div class="panel-h"><h2>Содержимое листа</h2><span class="muted small">сверху вниз, как на бумаге</span></div>
+      <div id="blocks"></div>
+      <div class="panel-b btns bb-add">
+        <button class="btn sm" type="button" data-add="text">+ Текст</button>
+        <button class="btn sm" type="button" data-add="employees">+ Таблица сотрудников</button>
+        <button class="btn sm" type="button" data-add="objects">+ Таблица: {{ cat.objects_label or 'Объекты' }}</button>
+        <button class="btn sm" type="button" data-add="approvers">+ Таблица согласующих</button>
+        <button class="btn sm" type="button" data-add="none">+ Своя таблица</button>
+        <button class="btn sm" type="button" data-add="break">+ Разрыв страницы</button>
+        <span style="flex:1"></span>
+        <button class="btn sm ghost" type="button" id="resetBtn" title="Заменить бланк образцом">Начать с образца</button>
+      </div>
+    </div>
+  </fieldset>
+
+  <div class="bb-pv">
+    <div class="bb-paperwrap build-only" id="paperWrap"><div class="paper" id="paper"></div></div>
+    <div class="bb-wordpv docx-only" id="wordPv"><div class="pv-wait" id="wordWait"></div><iframe title="Бланк на примере заявки" hidden></iframe></div>
+    <div class="hint" id="warn"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let B = {{ blank|tojson }};
+const DEFAULT = {{ default|tojson }};
+const PV = {{ pv|tojson }};
+const GENERAL = {{ general|tojson }}, EMPLOYEE = {{ employee|tojson }}, ROW = {{ row_names|tojson }};
+const FIELD_TYPES = {{ field_types|tojson }};
+const OBJ = {{ (cat.objects_label or 'Объекты')|tojson }};
+const SRC_NAMES = { employees: 'Таблица сотрудников — строка на каждого', objects: 'Таблица: ' + OBJ + ' — строка на каждый',
+  approvers: 'Таблица согласующих — строка на каждого', none: 'Своя таблица' };
+const EDIT = {{ edit|tojson }};
+const URL_BASE = {{ ('/api/categories/%d/blank' % cat.id)|tojson }};  // api() сам добавит /zayavki
+const APPROVER = {{ approver|tojson }};
+let WORD = {{ word.name|tojson if word else 'null' }};
+const $ = id => document.getElementById(id);
+const nrm = s => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
+let dirty = false;
+
+// ---------- поля для заполнения ----------
+function nextFieldId() { return 'f' + (Math.max(0, ...B.fields.map(f => +f.id.slice(1) || 0)) + 1); }
+function renderFields() {
+  let h = '<thead><tr><th class="num">№</th><th>Название</th><th style="width:150px">Тип</th><th>Варианты (по строке)</th><th style="width:60px" title="Обязательное">Обяз.</th><th></th></tr></thead><tbody>';
+  if (!B.fields.length) h += `<tr><td colspan="6" class="empty">${B.mode === 'docx' ? 'Своих полей нет' : 'Полей нет'}</td></tr>`;
+  const word = B.mode === 'docx';
+  B.fields.forEach((f, i) => {
+    h += `<tr><td class="num">${i + 1}.</td><td>${word ? `<b>{${esc(f.name)}}</b>` : `<input type="text" data-f="${i}" data-k="name" value="${esc(f.name)}" aria-label="Название поля">`}</td>
+      <td><select data-f="${i}" data-k="type" aria-label="Тип поля">${Object.entries(FIELD_TYPES).map(([k, v]) => `<option value="${k}"${f.type === k ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
+      <td>${f.type === 'select' ? `<textarea rows="2" data-f="${i}" data-k="options" aria-label="Варианты">${esc(f.options.join('\n'))}</textarea>` : '<span class="muted small">—</span>'}</td>
+      <td style="text-align:center"><input type="checkbox" data-f="${i}" data-k="required"${f.required ? ' checked' : ''} aria-label="Обязательное"></td>
+      <td class="act">${word ? '' : `<button type="button" class="btn sm ghost icon danger" data-fdel="${i}" title="Убрать поле">✕</button>`}</td></tr>`;
+  });
+  $('fieldsT').innerHTML = h + '</tbody>';
+}
+let oldName = null;
+$('fieldsT').addEventListener('focusin', e => { if (e.target.dataset.k === 'name') oldName = e.target.value.trim(); });
+$('fieldsT').addEventListener('input', e => {
+  const t = e.target, f = B.fields[+t.dataset.f]; if (!f) return;
+  if (t.dataset.k === 'name') f.name = t.value.replace(/[{}]/g, '');
+  else if (t.dataset.k === 'options') f.options = t.value.split('\n').map(s => s.trim()).filter(Boolean);
+  else if (t.dataset.k === 'required') f.required = t.checked;
+  else if (t.dataset.k === 'type') { f.type = t.value; if (f.type !== 'select') f.options = []; renderFields(); }
+  changed();
+});
+// переименовали поле — его подстановки в бланке переименовываются тоже
+$('fieldsT').addEventListener('change', e => {
+  if (e.target.dataset.k !== 'name') return;
+  const nw = e.target.value.trim();
+  if (oldName && nw && oldName !== nw) { replaceAll('{' + oldName + '}', '{' + nw + '}'); renderBlocks(); }
+  oldName = nw; renderChips(); changed();
+});
+$('fieldsT').addEventListener('click', e => {
+  const d = e.target.dataset.fdel; if (d === undefined) return;
+  B.fields.splice(+d, 1); renderFields(); renderChips(); changed();
+});
+$('addField').onclick = () => {
+  B.fields.push({ id: nextFieldId(), name: 'Поле ' + (B.fields.length + 1), type: 'text', options: [], required: false });
+  renderFields(); renderChips(); changed();
+  const ins = $('fieldsT').querySelectorAll('input[data-k=name]'); ins[ins.length - 1].select();
+};
+function replaceAll(a, b) {
+  const r = s => s.split(a).join(b);
+  B.blocks.forEach(x => {
+    if (x.type === 'text') x.text = r(x.text);
+    if (x.type === 'table') { x.cols.forEach(c => { c.title = r(c.title); c.value = r(c.value); }); x.cells = x.cells.map(row => row.map(r)); }
+  });
+}
+
+// ---------- лист ----------
+function renderPage() {
+  document.querySelectorAll('[data-p]').forEach(el => { el.value = B.page[el.dataset.p]; });
+  document.querySelectorAll('[data-m]').forEach(el => { el.value = B.page.margins[+el.dataset.m]; });
+}
+$('pageBox').addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset.p) B.page[t.dataset.p] = t.dataset.p === 'size' ? (+t.value || 12) : t.value;
+  if (t.dataset.m !== undefined) B.page.margins[+t.dataset.m] = +t.value || 0;
+  changed();
+});
+
+// ---------- подстановки ----------
+let lastInput = null;
+document.addEventListener('focusin', e => { if (e.target.closest('#blocks') && e.target.matches('textarea, input[type=text]')) lastInput = e.target; });
+function renderChips() {
+  const g = (title, names) => names.length ? `<div class="bb-chg"><span class="muted small">${title}</span>${names.map(n => `<button type="button" class="chip" data-ph="${esc(n)}">{${esc(n)}}</button>`).join('')}</div>` : '';
+  $('chips').innerHTML = g('Заявка', GENERAL) + g('Сотрудник (в строке таблицы — каждый, в тексте — первый)', EMPLOYEE)
+    + g('В строках таблиц: номер строки, объект', ['№', 'Название']) + g('Согласующий (в строке таблицы — каждый, в тексте — первый)', APPROVER)
+    + g('Поля', B.fields.map(f => f.name).filter(Boolean));
+}
+$('chips').addEventListener('mousedown', e => { if (e.target.dataset.ph) e.preventDefault(); });  // фокус остаётся в тексте
+// в Word — скопировать подстановку (http без https: через скрытое поле)
+function copyText(text) {
+  const t = document.createElement('textarea'); t.value = text; t.style.position = 'fixed'; t.style.opacity = '0';
+  document.body.appendChild(t); t.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch (e) { /* не вышло */ }
+  t.remove();
+  const done = () => toast('Скопировано ' + text + ' — вставьте в Word');
+  const manual = () => prompt('Скопируйте подстановку (Ctrl+C) и вставьте в Word:', text);
+  if (ok) done();
+  else if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, manual);
+  else manual();
+}
+$('chips').addEventListener('click', e => {
+  const n = e.target.dataset.ph; if (n === undefined) return;
+  if (B.mode === 'docx') { copyText('{' + n + '}'); return; }
+  const a = document.activeElement;
+  if (a && a.closest('#blocks') && a.matches('textarea, input[type=text]')) lastInput = a;
+  if (!lastInput || !lastInput.isConnected) { toast('Сначала щёлкните в текст или ячейку, куда вставить', true); return; }
+  const el = lastInput, s = el.selectionStart ?? el.value.length, ins = '{' + n + '}';
+  el.value = el.value.slice(0, s) + ins + el.value.slice(el.selectionEnd ?? s);
+  el.focus(); el.selectionStart = el.selectionEnd = s + ins.length;
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+});
+
+// ---------- содержимое листа ----------
+const ALIGN = { left: 'по левому краю', center: 'по центру', right: 'по правому краю', justify: 'по ширине' };
+const opt = (o, v) => Object.entries(o).map(([k, t]) => `<option value="${k}"${k === v ? ' selected' : ''}>${t}</option>`).join('');
+function blockHead(b, i) {
+  const name = b.type === 'text' ? 'Текст' : b.type === 'break' ? 'Разрыв страницы' : SRC_NAMES[b.source];
+  return `<div class="bb-blk-h"><b>${i + 1}. ${esc(name)}</b><span class="btns">
+    <button type="button" class="btn sm ghost icon" data-act="up" title="Выше"${i ? '' : ' disabled'}>↑</button>
+    <button type="button" class="btn sm ghost icon" data-act="down" title="Ниже"${i < B.blocks.length - 1 ? '' : ' disabled'}>↓</button>
+    <button type="button" class="btn sm ghost icon" data-act="dup" title="Копия">⧉</button>
+    <button type="button" class="btn sm ghost icon danger" data-act="del" title="Убрать">✕</button></span></div>`;
+}
+function textBody(b) {
+  return `<textarea rows="${Math.min(8, Math.max(2, b.text.split('\n').length))}" data-k="text" placeholder="Текст абзаца. **так** — жирным, Enter — новая строка; пусто — пустая строка">${esc(b.text)}</textarea>
+    <div class="bb-opts"><select data-k="align" aria-label="Выравнивание">${opt(ALIGN, b.align)}</select>
+      <label class="check"><input type="checkbox" data-k="bold"${b.bold ? ' checked' : ''}> жирный</label>
+      <label class="check"><input type="checkbox" data-k="italic"${b.italic ? ' checked' : ''}> курсив</label>
+      <label class="check">размер <input type="number" min="6" max="36" data-k="size" value="${b.size || ''}" placeholder="${B.page.size}" class="bb-num"></label>
+      <label class="check">отступ после, пт <input type="number" min="0" max="72" data-k="after" value="${b.after}" class="bb-num"></label></div>`;
+}
+function tableBody(b) {
+  const n = b.cols.length, cell = (attrs, v, ph) => `<td><textarea rows="1" ${attrs} placeholder="${ph || ''}">${esc(v)}</textarea></td>`;
+  let h = `<div class="bb-opts"><label class="check"><input type="checkbox" data-k="border"${b.border ? ' checked' : ''}> рамка</label>
+    <label class="check"><input type="checkbox" data-k="header"${b.header ? ' checked' : ''}> строка заголовков</label>
+    <label class="check">размер <input type="number" min="6" max="36" data-k="size" value="${b.size || ''}" placeholder="${B.page.size}" class="bb-num"></label>
+    <span style="flex:1"></span><button type="button" class="btn sm" data-act="addcol">+ Столбец</button>
+    ${b.source === 'none' ? '<button type="button" class="btn sm" data-act="addrow">+ Строка</button>' : ''}</div>
+    <div class="bb-gridwrap"><table class="bb-grid"><tbody>
+    <tr class="bb-meta"><th>Ширина</th>${b.cols.map((c, j) => `<td><span class="bb-colh"><input type="number" min="1" max="100" data-col="${j}" data-k="width" value="${c.width}" class="bb-num" aria-label="Ширина столбца ${j + 1}">
+      <select data-col="${j}" data-k="align" aria-label="Выравнивание столбца ${j + 1}">${opt({ left: '⇤', center: '↔', right: '⇥' }, c.align)}</select>
+      <button type="button" class="btn sm ghost icon danger" data-delcol="${j}" title="Убрать столбец"${n > 1 ? '' : ' disabled'}>✕</button></span></td>`).join('')}<td></td></tr>`;
+  if (b.header) h += `<tr><th>Заголовок</th>${b.cols.map((c, j) => cell(`data-col="${j}" data-k="title"`, c.title, 'Заголовок')).join('')}<td></td></tr>`;
+  if (b.source !== 'none') h += `<tr><th>В каждой строке</th>${b.cols.map((c, j) => cell(`data-col="${j}" data-k="value"`, c.value, '{…}')).join('')}<td></td></tr>`;
+  else b.cells.forEach((row, r) => {
+    h += `<tr><th>Строка ${r + 1}</th>${row.map((v, j) => cell(`data-row="${r}" data-col="${j}"`, v)).join('')}
+      <td><button type="button" class="btn sm ghost icon danger" data-delrow="${r}" title="Убрать строку"${b.cells.length > 1 ? '' : ' disabled'}>✕</button></td></tr>`;
+  });
+  return h + '</tbody></table></div>';
+}
+function renderBlocks() {
+  $('blocks').innerHTML = B.blocks.map((b, i) => `<div class="bb-blk" data-b="${i}">${blockHead(b, i)}${
+    b.type === 'text' ? textBody(b) : b.type === 'table' ? tableBody(b) : '<div class="muted small">Дальше — с новой страницы</div>'}</div>`).join('')
+    || '<div class="empty">Лист пуст — добавьте текст или таблицу кнопками ниже</div>';
+  $('blocks').querySelectorAll('.bb-grid textarea').forEach(grow);
+}
+function grow(t) { t.style.height = 'auto'; t.style.height = Math.min(160, t.scrollHeight + 2) + 'px'; }
+function newTable(source) {
+  const T = {
+    employees: [['№', 6, 'center', '{№}'], ['Ф.И.О.', 40, 'left', '{Ф.И.О.}'], ['Должность', 30, 'left', '{Должность}'], ['Подразделение', 24, 'left', '{Подразделение}']],
+    objects: [['№', 6, 'center', '{№}'], [OBJ, 94, 'left', '{Название}']],
+    approvers: [['Должность', 45, 'left', '{Должность}'], ['Подпись', 25, 'center', '____________'], ['Ф.И.О.', 30, 'left', '{Ф.И.О.}']],
+    none: [['', 50, 'left', ''], ['', 50, 'left', '']],
+  }[source];
+  return { type: 'table', source, border: source !== 'approvers', header: source === 'employees' || source === 'objects', size: null,
+    cols: T.map(([title, width, align, value]) => ({ title, width, align, value: source === 'none' ? '' : value })),
+    cells: source === 'none' ? [['', '']] : [] };
+}
+document.querySelector('.bb-add').addEventListener('click', e => {
+  const a = e.target.dataset.add; if (!a) return;
+  B.blocks.push(a === 'text' ? { type: 'text', text: '', align: 'left', bold: false, italic: false, size: null, after: 6 }
+    : a === 'break' ? { type: 'break' } : newTable(a));
+  renderBlocks(); changed();
+  const last = $('blocks').lastElementChild; last.scrollIntoView({ block: 'nearest' });
+  const t = last.querySelector('textarea'); if (t) t.focus();
+});
+$('resetBtn').onclick = () => {
+  if (!confirm('Заменить бланк образцом? Текущие поля и содержимое листа пропадут (до сохранения можно просто уйти со страницы).')) return;
+  B = JSON.parse(JSON.stringify(DEFAULT)); renderAll(); changed();
+};
+$('blocks').addEventListener('click', e => {
+  const el = e.target.closest('[data-b]'); if (!el) return;
+  const i = +el.dataset.b, b = B.blocks[i], d = e.target.closest('button') ? e.target.closest('button').dataset : {};
+  if (d.act === 'up' || d.act === 'down') { const j = d.act === 'up' ? i - 1 : i + 1; [B.blocks[i], B.blocks[j]] = [B.blocks[j], B.blocks[i]]; }
+  else if (d.act === 'dup') B.blocks.splice(i + 1, 0, JSON.parse(JSON.stringify(b)));
+  else if (d.act === 'del') { if (!confirm('Убрать этот блок?')) return; B.blocks.splice(i, 1); }
+  else if (d.act === 'addcol') { b.cols.push({ title: '', width: 20, align: 'left', value: '' }); b.cells.forEach(r => r.push('')); }
+  else if (d.act === 'addrow') b.cells.push(b.cols.map(() => ''));
+  else if (d.delcol !== undefined) { b.cols.splice(+d.delcol, 1); b.cells.forEach(r => r.splice(+d.delcol, 1)); }
+  else if (d.delrow !== undefined) b.cells.splice(+d.delrow, 1);
+  else return;
+  renderBlocks(); changed();
+});
+$('blocks').addEventListener('input', e => {
+  const t = e.target, el = t.closest('[data-b]'); if (!el) return;
+  const b = B.blocks[+el.dataset.b], k = t.dataset.k;
+  const val = t.type === 'checkbox' ? t.checked : t.type === 'number' ? (t.value === '' ? null : +t.value) : t.value;
+  if (t.dataset.row !== undefined) b.cells[+t.dataset.row][+t.dataset.col] = val;
+  else if (t.dataset.col !== undefined) b.cols[+t.dataset.col][k] = k === 'width' ? (val || 1) : val;
+  else if (k) b[k] = k === 'after' ? (val ?? 0) : val;
+  if (t.tagName === 'TEXTAREA' && t.closest('.bb-grid')) grow(t);
+  if (k === 'header') renderBlocks();
+  changed();
+});
+
+// ---------- лист в предпросмотре (пример заявки) ----------
+function sampleValue(f) {
+  if (f.type === 'date') { const d = new Date(); return [d.getDate(), d.getMonth() + 1].map(x => String(x).padStart(2, '0')).join('.') + '.' + d.getFullYear(); }
+  return f.type === 'number' ? '1' : f.options.length ? f.options[0] : '‹' + f.name + '›';
+}
+let bad = new Set();
+function fillHtml(text, ctx) {
+  return text.split('**').map((seg, k) => {
+    const h = esc(seg).replace(/\{([^{}\n]{1,60})\}/g, (m, n) => {
+      const key = nrm(n);
+      if (key in ctx) return `<span class="ph">${esc(ctx[key]).replace(/\n/g, '<br>')}</span>`;
+      bad.add(n.trim()); return `<span class="ph bad">${m}</span>`;
+    }).replace(/\n/g, '<br>');
+    return k % 2 ? `<b>${h}</b>` : h;
+  }).join('') || '&nbsp;';
+}
+function renderPaper() {
+  const pg = B.page, land = pg.orientation === 'landscape', wmm = land ? 297 : 210;
+  const k = ($('paperWrap').clientWidth - 26) / wmm, pt = 25.4 / 72 * k;  // px на мм и на пункт
+  const ctx = Object.assign({}, PV.base, ...B.fields.map(f => ({ [nrm(f.name)]: sampleValue(f) })));
+  bad = new Set();
+  const P = $('paper');
+  Object.assign(P.style, { width: wmm * k + 'px', minHeight: (land ? 210 : 297) * k + 'px', fontFamily: `"${pg.font}", serif`,
+    fontSize: pg.size * pt + 'px', padding: pg.margins.map(m => m * k + 'px').join(' ') });
+  P.innerHTML = B.blocks.map(b => {
+    if (b.type === 'break') return '<div class="pbreak">разрыв страницы</div>';
+    const fs = b.size ? `font-size:${b.size * pt}px;` : '';
+    if (b.type === 'text') return `<p style="text-align:${b.align};margin:0 0 ${b.after * pt}px;${fs}${b.bold ? 'font-weight:bold;' : ''}${b.italic ? 'font-style:italic;' : ''}">${fillHtml(b.text, ctx)}</p>`;
+    const total = b.cols.reduce((s, c) => s + (+c.width || 1), 0);
+    let h = `<table class="pt${b.border ? ' border' : ''}" style="${fs}"><colgroup>${b.cols.map(c => `<col style="width:${(+c.width || 1) / total * 100}%">`).join('')}</colgroup>`;
+    if (b.header) h += '<tr>' + b.cols.map(c => `<th>${fillHtml(c.title, ctx)}</th>`).join('') + '</tr>';
+    const rows = b.source === 'none' ? b.cells.map(r => r.map(v => [v, ctx]))
+      : (PV.rows[b.source].length ? PV.rows[b.source] : [Object.fromEntries(ROW[b.source].map(n => [nrm(n), '']))])
+        .map(rc => b.cols.map(c => [c.value, Object.assign({}, ctx, rc)]));
+    h += rows.map(r => '<tr>' + r.map(([v, c], j) => `<td style="text-align:${b.cols[j].align}">${fillHtml(v, c)}</td>`).join('') + '</tr>').join('');
+    return h + '</table>';
+  }).join('');
+  $('warn').innerHTML = bad.size ? `<span class="err-text">Неизвестные подстановки (опечатка или удалённое поле — в бланке будут пустыми): ${[...bad].map(n => '{' + esc(n) + '}').join(', ')}</span>`
+    : '';
+}
+// бланк Word на заявке-примере — PDF справа
+let wordSeq = 0;
+async function renderWord() {
+  const fr = $('wordPv').querySelector('iframe'), wait = $('wordWait'), seq = ++wordSeq;
+  fr.hidden = true; wait.hidden = false;
+  if (!WORD) { wait.textContent = 'Загрузите бланк Word'; return; }
+  wait.textContent = 'Готовлю пример…';
+  try {
+    const r = await fetch(BASE + URL_BASE + '/pdf', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(B) });
+    if (!r.ok) throw new Error((await r.text()) || 'Ошибка ' + r.status);
+    const b = await r.blob();
+    if (seq !== wordSeq) return;
+    if (fr.src.startsWith('blob:')) URL.revokeObjectURL(fr.src.split('#')[0]);
+    fr.src = URL.createObjectURL(b) + '#navpanes=0&view=FitH'; fr.hidden = false; wait.hidden = true;
+  } catch (e) { if (seq === wordSeq) wait.textContent = e.message; }
+}
+function renderFound() {
+  const f = B.found || { used: [], rows: {} }, rows = f.rows || {};
+  $('wordName').innerHTML = WORD ? `загружен: <a href="{{ B }}/c/{{ cat.id }}/blank/docx" title="Скачать, поправить и загрузить заново">${esc(WORD)}</a>` : 'файл ещё не загружен';
+  if (!WORD) { $('found').innerHTML = ''; return; }
+  const rowNames = { employees: 'сотрудники', objects: OBJ, approvers: 'согласующие' };
+  const rs = Object.entries(rows).filter(([, n]) => n).map(([k, n]) => `${esc(rowNames[k])}${n > 1 ? ' (' + n + ' строки)' : ''}`);
+  $('found').innerHTML = '<b>Программа нашла в бланке:</b><ul>'
+    + `<li>данные заявки: ${f.used.length ? f.used.map(n => '{' + esc(n) + '}').join(', ') : '<span class="muted">нет</span>'}</li>`
+    + `<li>строки таблиц, которые повторяются по строке на каждого: ${rs.length ? rs.join(', ') : '<span class="muted">нет</span>'}</li>`
+    + `<li>свои поля: ${B.fields.length ? B.fields.map(x => '{' + esc(x.name) + '}').join(', ') + ' — тип поля выберите ниже' : '<span class="muted">нет</span>'}</li></ul>`;
+}
+function renderMode() {
+  const word = B.mode === 'docx';
+  $('modeSw').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.mode === B.mode));
+  $('wordBox').hidden = !word;
+  document.querySelectorAll('.build-only').forEach(el => { el.hidden = word; });
+  document.querySelectorAll('.docx-only').forEach(el => { el.hidden = !word; });
+  $('addFieldBox').hidden = word;
+  if (word) { $('warn').textContent = ''; renderFound(); renderWord(); } else renderPaper();
+}
+$('modeSw').addEventListener('click', e => {
+  const m = e.target.dataset.mode; if (!m || m === B.mode) return;
+  B.mode = m; dirty = true; renderFields(); renderChips(); renderMode();
+});
+// загрузить бланк Word: поля программа найдёт сама
+async function upload(file) {
+  if (!file) return;
+  const fd = new FormData(); fd.append('file', file);
+  $('found').textContent = 'Загружаю и ищу подстановки…';
+  try {
+    const r = await api('POST', URL_BASE + '/docx', fd);
+    B = r.blank; WORD = r.word.name; dirty = false;
+    renderAll(); toast('Бланк загружен — проверьте найденное и типы полей');
+  } catch (e) { renderFound(); }
+}
+const wd = $('wordDrop');
+if (wd) {
+  const inp = wd.querySelector('input[type=file]');
+  inp.addEventListener('change', () => { upload(inp.files[0]); });
+  wd.addEventListener('drop', ev => { if (ev.dataTransfer.files.length) upload(ev.dataTransfer.files[0]); });
+}
+
+let pvTimer;
+function changed() {
+  dirty = true; clearTimeout(pvTimer);
+  pvTimer = setTimeout(B.mode === 'docx' ? () => { renderFound(); } : renderPaper, 120);
+}
+addEventListener('resize', () => { if (B.mode !== 'docx') { clearTimeout(pvTimer); pvTimer = setTimeout(renderPaper, 120); } });
+addEventListener('beforeunload', e => { if (dirty && EDIT) { e.preventDefault(); e.returnValue = ''; } });
+
+// ---------- сохранить / проверить в Word ----------
+$('pdfBtn').onclick = () => pdfPreview('Образец бланка · ' + {{ cat.name|tojson }},
+  fmt => fetch(BASE + URL_BASE + '/pdf' + (fmt ? '?docx=1' : ''), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(B) }),
+  'Образец бланка ' + {{ cat.name|tojson }} + '.docx');
+if (EDIT) $('saveBtn').onclick = async () => {
+  const btn = $('saveBtn'); btn.disabled = true;
+  try {
+    const r = await api('PUT', URL_BASE, B);
+    B = r.blank; dirty = false; renderAll();
+    toast(r.warnings.length ? 'Сохранено. Проверьте подстановки: ' + r.warnings.map(n => '{' + n + '}').join(', ') : 'Бланк сохранён', !!r.warnings.length);
+  } catch (e) { /* ошибку показал api() */ } finally { btn.disabled = false; }
+};
+
+function renderAll() { renderFields(); renderPage(); renderChips(); renderBlocks(); renderMode(); }
+renderAll();
+</script>
+{% endblock %}

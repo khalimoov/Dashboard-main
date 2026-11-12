@@ -1,0 +1,125 @@
+{% extends 'base.html' %}{% block title %}Чат{% endblock %}
+{# Чат: список переписок слева, переписка справа — рисует static/chat.js по данным state (views/chat.py) #}
+{% block layout %}
+<link rel="stylesheet" href="{{ url_for('static', filename='people.css') }}?v=4">
+<link rel="stylesheet" href="{{ url_for('static', filename='chat.css') }}?v=9">
+<div class="ps-body ch-app" id="chatApp">
+  <aside class="ps-side ch-side" aria-label="Переписки">
+    <div class="ch-search"><input type="search" id="q" placeholder="Поиск людей и сообщений" aria-label="Поиск людей и сообщений" autocomplete="off"></div>
+    <div class="ch-filt" role="tablist" aria-label="Какие переписки показать">
+      <button type="button" class="on" data-f="all">Все</button><button type="button" data-f="channel">Группы</button>
+      <button type="button" data-f="dm">Личные</button><button type="button" data-f="new">Новые</button>
+    </div>
+    <div class="ch-list" id="list" role="list"></div>
+    <div class="ch-side-f">
+      <button type="button" class="btn primary" id="newDm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Написать</button>
+      <button type="button" class="btn" id="newCh" title="Новая группа — для отдела, смены или нескольких человек">Новая группа</button>
+      <button type="button" class="btn ghost icon ch-bell" id="soundBtn" title="Звук новых сообщений" aria-label="Звук новых сообщений"></button>
+    </div>
+    <div class="ch-conn" id="conn" hidden></div>
+  </aside>
+
+  <main class="ch-main" id="main">
+    <div class="ch-empty" id="empty">
+      <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M8 10h32a2 2 0 0 1 2 2v20a2 2 0 0 1-2 2H20l-8 6v-6H8a2 2 0 0 1-2-2V12a2 2 0 0 1 2-2z"/><path d="M15 20h18M15 26h11"/></svg>
+      <b>Выберите переписку слева</b>
+    </div>
+    <section class="ch-conv ch-wall" id="conv" data-bg="none" hidden>
+      <header class="ch-head" id="head"></header>
+      <div class="ch-msgs" id="msgs" tabindex="-1" aria-live="polite"></div>
+      <button type="button" class="ch-down" id="down" hidden aria-label="К последним сообщениям"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg><b id="downN"></b></button>
+      <div class="ch-drop" id="drop" hidden><div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>Отпустите файлы — они прикрепятся к сообщению</div></div>
+      <form class="ch-comp" id="comp" autocomplete="off" novalidate>
+        <div class="ch-bar" id="bar" hidden></div>
+        <div class="ch-atts" id="atts" hidden></div>
+        <div class="ch-prog" id="prog" hidden><i></i></div>
+        <div class="ch-row">
+          <button type="button" class="ch-ib" id="attach" title="Прикрепить файлы (до {{ state.max_mb }} МБ)" aria-label="Прикрепить файлы"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7L10 17.7a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg></button>
+          <input type="file" id="fileIn" multiple hidden>
+          <textarea id="text" rows="1" maxlength="{{ state.max_body }}" placeholder="Сообщение" aria-label="Сообщение"></textarea>
+          <button type="button" class="ch-ib ch-emo-btn" id="emoBtn" title="Смайлики" aria-label="Смайлики">🙂</button>
+          <button type="submit" class="ch-send" id="send" title="Отправить" aria-label="Отправить"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.4 20.4l17.5-7.5a1 1 0 0 0 0-1.8L3.4 3.6a1 1 0 0 0-1.4 1.1L4 11l9 1-9 1-2 6.3a1 1 0 0 0 1.4 1.1z"/></svg></button>
+        </div>
+      </form>
+    </section>
+  </main>
+</div>
+
+<!-- кому написать -->
+<dialog class="ch-dlg" id="peopleDlg" aria-labelledby="peopleTitle">
+  <div class="ch-dlg-h"><h2 id="peopleTitle">Написать</h2><button type="button" class="ch-x" data-close aria-label="Закрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="ch-dlg-b"><input type="search" id="pq" placeholder="ФИО или должность" aria-label="Найти человека" autocomplete="off"><div class="ch-people" id="people"></div></div>
+</dialog>
+
+<!-- группа: новая, настройки (шестерёнка), участники (человечек) -->
+<dialog class="ch-dlg wide" id="chDlg" aria-labelledby="chTitle">
+  <form id="chForm" autocomplete="off" novalidate>
+    <div class="ch-dlg-h"><h2 id="chTitle">Новая группа</h2><button type="button" class="ch-x" data-close aria-label="Закрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="ch-dlg-b">
+      <div class="ch-err" id="chErr" role="alert" hidden></div>
+      <div class="ch-sec" id="chSet">
+        <div class="ch-photo">
+          <span id="chPhotoAv"></span>
+          <div class="ch-photo-b">
+            <div class="ch-photo-btns"><label class="btn sm ch-upl">Загрузить фото<input type="file" id="chPhotoIn" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp"></label>
+              <button type="button" class="btn sm" id="chPhotoDel" hidden>Убрать фото</button></div>
+          </div>
+        </div>
+        <label class="f"><span>Название</span><input type="text" id="chName" maxlength="60" placeholder="Например, ОИТ, КИПиА, Технологи"></label>
+        <label class="f"><span>Описание</span><input type="text" id="chDescr" maxlength="200" placeholder="Необязательно, например «Отдел информационных технологий»"></label>
+        <div class="f"><span>Цвет</span><div class="ch-colors" id="chColors"></div></div>
+      </div>
+      <div class="ch-sec" id="chMem">
+        <label class="ch-check" id="chAllBox"><input type="checkbox" id="chAll"><span><b>Для всех</b> — все пользователи портала, в том числе новые, попадают в группу сами</span></label>
+        <div class="f" id="chPeopleBox"><span id="chPeopleH">Участники</span>
+          <input type="search" id="chPq" placeholder="Найти человека" aria-label="Найти человека" autocomplete="off">
+          <div class="ch-people pick" id="chPeople"></div></div>
+      </div>
+    </div>
+    <div class="ch-dlg-f"><button type="button" class="btn danger" id="chDel" hidden>Удалить группу</button><span class="ch-sp"></span>
+      <button type="button" class="btn" data-close>Отмена</button><button type="submit" class="btn primary" id="chSave">Сохранить</button></div>
+  </form>
+</dialog>
+
+<!-- о группе (нажатие на название в шапке): только посмотреть -->
+<dialog class="ch-dlg narrow" id="infoDlg" aria-label="О группе"><div id="info"></div></dialog>
+
+<!-- человек -->
+<dialog class="ch-dlg narrow" id="cardDlg" aria-label="О человеке"><div id="card"></div></dialog>
+
+<!-- удалить сообщение -->
+<dialog class="ch-dlg narrow" id="delDlg" aria-labelledby="delTitle">
+  <div class="ch-dlg-h"><h2 id="delTitle">Удалить сообщение?</h2></div>
+  <div class="ch-dlg-b"><p class="muted" id="delText">Сообщение и его файлы удалятся у всех участников переписки.</p></div>
+  <div class="ch-dlg-f"><span class="ch-sp"></span><button type="button" class="btn" data-close>Отмена</button><button type="button" class="btn danger" id="delOk">Удалить</button></div>
+</dialog>
+
+<!-- фон переписки: выбор хранится только в этом браузере (chat.js, «фон»); общие фоны добавляет главный администратор -->
+<dialog class="ch-dlg" id="bgDlg" aria-labelledby="bgTitle">
+  <div class="ch-dlg-h"><h2 id="bgTitle">Фон чата</h2><button type="button" class="ch-x" data-close aria-label="Закрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="ch-dlg-b">
+    <div class="ch-bgs" id="bgList" role="radiogroup" aria-label="Фон"></div>
+    <div class="ch-bg-sh" id="bgSharedBox" hidden>
+      <div class="ch-bg-h"><b>Общие фоны</b><span class="ch-sp"></span><label class="btn sm ch-upl" id="bgAddBox" hidden title="Картинки увидят и смогут выбрать все">Добавить для всех<input type="file" id="bgAdd" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp" multiple></label></div>
+      <div class="ch-bgs" id="bgShared" role="radiogroup" aria-label="Общие фоны"></div>
+    </div>
+    <div class="ch-bg-own">
+      <label class="btn sm ch-upl">Загрузить картинку<input type="file" id="bgFile" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp"></label>
+      <label class="btn sm ch-upl">Свой цвет<input type="color" id="bgColor" value="#cfe3e6" aria-label="Свой цвет фона"></label>
+      <button type="button" class="btn sm ghost" id="bgImgDel" hidden>Удалить картинку</button>
+    </div>
+    <label class="f" id="bgDimBox" hidden><span>Затемнение картинки</span><input type="range" id="bgDim" min="0" max="70" step="5" value="0"></label>
+    <small class="muted">Выбранный фон видите только вы. Своя картинка хранится только в этом браузере и никуда не отправляется.</small>
+  </div>
+  <div class="ch-dlg-f"><span class="ch-sp"></span><button type="button" class="btn primary" data-close>Готово</button></div>
+</dialog>
+
+<!-- просмотр картинки -->
+<div class="ch-view" id="viewer" hidden><div class="ch-view-bar"><span id="viewName"></span><a class="btn sm" id="viewDl" href="#">Скачать</a><button type="button" class="btn sm" id="viewClose">Закрыть</button></div><img id="viewImg" alt=""></div>
+
+<div class="ch-toast" id="toast" role="status" hidden></div>
+<script type="application/json" id="chState">{{ state|tojson }}</script>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='emoji.js') }}?v=4"></script>
+<script src="{{ url_for('static', filename='crop.js') }}?v=2"></script>
+<script src="{{ url_for('static', filename='chat.js') }}?v=10"></script>{% endblock %}

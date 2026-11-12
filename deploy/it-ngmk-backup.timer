@@ -1,0 +1,12 @@
+# Каждую ночь в 02:30 — резервная копия IT-NGMK (it-ngmk-backup.service). Persistent: сервер был выключен —
+# копия сделается сразу после включения. Проверить: systemctl list-timers it-ngmk-backup
+[Unit]
+Description=IT-NGMK — резервная копия каждую ночь
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

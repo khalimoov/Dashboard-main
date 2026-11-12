@@ -1,0 +1,20 @@
+<!-- Массовые действия: панель внизу экрана и окно «Изменить…» (bulk.js) -->
+<div id="bulkBar" class="bulkbar" hidden role="region" aria-label="Выбранные строки">
+  <b id="bulkN"></b>
+  <button id="btnBulkEdit">Изменить…</button>
+  <button id="btnBulkDel" class="btn-danger">Удалить</button>
+  <button id="btnBulkOff" class="ic" title="Снять выделение">✕</button>
+</div>
+<dialog id="dlgBulk">
+  <div class="dlg-head" id="bkTitle">Изменить выбранное</div>
+  <div class="dlg-body">
+    <div class="field"><label for="bk_field">Что меняем</label><select id="bk_field"></select></div>
+    <div class="field" style="margin-top:12px"><label for="bk_val">Новое значение</label><select id="bk_val"></select></div>
+    <div class="note" id="bk_note"></div>
+    <div class="err" id="bk_err"></div>
+  </div>
+  <div class="dlg-foot">
+    <button id="btnBkCancel">Отмена</button>
+    <button id="btnBkOk" class="btn-primary">Применить</button>
+  </div>
+</dialog>

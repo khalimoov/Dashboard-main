@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Портал{% endblock %} · IT-NGMK</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}?v=24">
+<link rel="stylesheet" href="{{ url_for('static', filename='shell.css') }}?v=2">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='portal.svg') }}">
+<script>/* тема до отрисовки страницы: выбранная вручную или как в системе */
+try { const t = localStorage.getItem('theme'); document.documentElement.dataset.theme = t === 'light' || t === 'dark' ? t : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); }
+catch (e) { document.documentElement.dataset.theme = 'light'; }</script>
+</head>
+<body>
+{{ portal_top(active=active_app or '') }}
+{% set admin_nav = user and user.is_admin and request.blueprint == 'admin' %}
+{% macro messages() %}{% with msgs = get_flashed_messages(with_categories=true) %}{% for kind, m in msgs %}<div class="flash {{ kind }}">{{ m }}</div>{% endfor %}{% endwith %}{% endmacro %}
+{% block layout %}
+{% if admin_nav %}
+{# администрирование — как приложение: слева меню разделов (каркас — portal/shell.py) #}
+<div class="ps-body">
+  <aside class="ps-side" aria-label="Администрирование">
+    <a class="ps-brand" href="/"><img src="{{ url_for('static', filename='portal.svg') }}" alt=""><span>IT-NGMK<small>Администрирование</small></span></a>
+    <div class="ps-grp">Разделы</div>
+    {% for it in admin_menu %}<a class="ps-ni{{ ' on' if request.path.startswith(it.url) }}" href="{{ it.url }}"><span class="ps-nm">{{ it.title }}</span></a>{% endfor %}
+  </aside>
+  <main class="ps-main"><div class="wrap">{{ messages() }}{% block body %}{% endblock %}</div></main>
+</div>
+{% else %}
+<main class="wrap">
+  {{ messages() }}
+  {{ self.body() }}
+</main>
+{% endif %}
+{% endblock %}
+<script src="{{ url_for('static', filename='portal.js') }}?v=3"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

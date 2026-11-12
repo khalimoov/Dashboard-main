@@ -1,0 +1,99 @@
+<!-- Окна: dlgPlanBld, dlgPlanRoom, dlgPlanRooms, dlgPlanMove, dlgPlanSeat -->
+<dialog id="dlgPlanBld">
+  <div class="dlg-head" id="pbTitle">Здание</div>
+  <div class="dlg-body">
+    <div class="grid2">
+      <div class="field"><label for="pb_name">Название</label><input id="pb_name" placeholder="Корпус А, Главный корпус, ГМЗ-6"></div>
+      <div class="field"><label for="pb_floors">Сколько этажей</label><input id="pb_floors" type="number" min="1" max="60" value="1"></div>
+    </div>
+    <div class="grid2" style="margin-top:12px">
+      <div class="field"><label for="pb_note">Подпись</label><input id="pb_note" placeholder="Адрес, назначение — необязательно"></div>
+      <div class="field"><label for="pb_div">Подразделение</label><select id="pb_div"></select></div>
+    </div>
+    <div class="note" id="pb_hint"></div>
+  </div>
+  <div class="dlg-foot">
+    <button id="btnPbCancel">Отмена</button>
+    <button id="btnPbSave" class="btn-primary">Сохранить</button>
+  </div>
+</dialog>
+
+<dialog id="dlgPlanRoom">
+  <div class="dlg-head" id="prTitle">Помещение на плане</div>
+  <div class="dlg-body">
+    <div class="field" id="prPickWrap"><label for="pr_pick">Место из справочника</label><select id="pr_pick"></select></div>
+    <div class="grid2" style="margin-top:12px">
+      <div class="field"><label for="pr_name">Название</label><input id="pr_name" placeholder="Каб. 214, Серверная, Склад ИТ"></div>
+      <div class="field"><label for="pr_note">Подпись</label><input id="pr_note" placeholder="Бухгалтерия, IT-отдел"></div>
+    </div>
+    <div class="note" id="prNote"></div>
+  </div>
+  <div class="dlg-foot">
+    <button id="btnPrCancel">Отмена</button>
+    <button id="btnPrSave" class="btn-primary">Сохранить</button>
+  </div>
+</dialog>
+
+<dialog id="dlgPlanRooms">
+  <div class="dlg-head">Помещения списком</div>
+  <div class="dlg-body">
+    <div class="field"><label for="prs_list">Названия — по одному в строке</label>
+      <textarea id="prs_list" rows="9" placeholder="Каб. 101&#10;Каб. 102&#10;Серверная"></textarea></div>
+    <div class="prs-tools">
+      <span class="lbl">Номера</span>
+      <input id="prs_pre" value="Каб. " title="Приставка перед номером" style="width:76px">
+      <span class="lbl">с</span><input id="prs_from" type="number" placeholder="101" style="width:76px">
+      <span class="lbl">по</span><input id="prs_to" type="number" placeholder="130" style="width:76px">
+      <button id="btnPrsRange" class="btn-sm">Вписать</button>
+      <button id="prsFree" class="btn-sm">+ Все места без плана</button>
+    </div>
+    <div class="prs-tools">
+      <span class="lbl">Размер помещения, точек:</span>
+      <input id="prs_w" type="number" min="40" max="800" step="10" value="120" title="По ширине" style="width:76px">
+      <span class="lbl">×</span>
+      <input id="prs_h" type="number" min="30" max="800" step="10" value="80" title="По высоте" style="width:76px">
+    </div>
+    <div class="note" id="prs_note"></div>
+  </div>
+  <div class="dlg-foot">
+    <button id="btnPrsCancel">Отмена</button>
+    <button id="btnPrsSave" class="btn-primary">Добавить на этаж</button>
+  </div>
+</dialog>
+
+<dialog id="dlgPlanMove">
+  <div class="dlg-head">Переместить технику</div>
+  <div class="dlg-body">
+    <div class="pm-what" id="pm_what"></div>
+    <div class="grid2" style="margin-top:12px">
+      <div class="field"><label for="pm_room">Куда</label><select id="pm_room"></select></div>
+      <div class="field"><label for="pm_owner">Ответственный</label><select id="pm_owner"></select></div>
+    </div>
+    <div class="note" id="pm_note"></div>
+  </div>
+  <div class="dlg-foot">
+    <button id="btnPmCancel">Отмена</button>
+    <button id="btnPmSave" class="btn-primary">Переместить</button>
+  </div>
+</dialog>
+
+<dialog id="dlgPlanSeat" class="wide">
+  <div class="dlg-head" id="seatTitle">Кто сидит в кабинете</div>
+  <div class="dlg-body">
+    <div class="seat-tools">
+      <input id="seat_q" placeholder="ФИО или должность">
+      <select id="seat_div" title="Подразделение"></select>
+      <select id="seat_dep" title="Отдел"></select>
+    </div>
+    <div class="seat-bar">
+      <label class="chk"><input type="checkbox" id="seat_all"> Отметить всех в списке</label>
+      <span id="seat_cnt"></span>
+    </div>
+    <div class="seat-list" id="seat_list"></div>
+    <div class="note" id="seat_note"></div>
+  </div>
+  <div class="dlg-foot">
+    <button id="btnSeatCancel">Отмена</button>
+    <button id="btnSeatSave" class="btn-primary">Сохранить</button>
+  </div>
+</dialog>

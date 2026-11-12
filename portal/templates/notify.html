@@ -1,0 +1,58 @@
+{% extends 'base.html' %}{% block title %}Уведомления на компьютер{% endblock %}
+{# Программа уведомлений для Windows — views/notify.py; файл и полная инструкция — «Администрирование → Программы» (portal/tools) #}
+{% block body %}
+<div class="news-page">
+  <div class="page-h news-page-h">
+    <a class="back-btn" href="/" title="На главную" aria-label="На главную"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></a>
+    <h1>Уведомления на компьютер</h1>
+  </div>
+
+  <div class="panel nt-hero">
+    <div class="nt-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg></div>
+    <div class="nt-b">
+      <h2>Сообщения чата — даже когда браузер закрыт</h2>
+      <p>Маленькая программа для Windows живёт значком возле часов и показывает уведомление о каждом новом сообщении, со звуком. Щелчок по уведомлению открывает переписку. Пароль вводить не нужно.</p>
+      {% if have_exe %}
+      <a class="btn primary nt-dl" href="{{ url_for('notify.download') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg>Скачать программу</a>
+      <small class="muted">Windows 10 и 11 · 30 КБ · без установки</small>
+      {% else %}
+      <div class="flash error">Программа ещё не собрана. Администратору: запустить <code>portal\tools\notify\build.bat</code> на любом компьютере с Windows.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-h"><h2>Как подключить</h2></div>
+    <ol class="nt-steps">
+      <li><b>Скачайте и запустите</b> программу. Если Windows спросит «Защитник Windows предотвратил запуск» — «Подробнее» → «Выполнить в любом случае»: программа своя, просто без цифровой подписи.</li>
+      <li>Откроется эта страница портала в браузере — нажмите <b>«Подключить»</b>. Всё: возле часов появится значок <span class="nt-mini"></span>.</li>
+      <li>Программа сама запускается вместе с Windows. Значок может спрятаться под стрелку <b>^</b> возле часов — его можно перетащить на панель.</li>
+    </ol>
+    <div class="panel-b nt-note muted">Пока программа работает, страницы портала в браузере не звенят сами — одно сообщение не прозвучит дважды. Если вы смотрите переписку в браузере, уведомления о ней не будет.</div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-h"><h2>Мои компьютеры</h2></div>
+    {% if devices %}
+    <table class="t">
+      <thead><tr><th>Компьютер</th><th>Подключён</th><th>На связи</th><th></th></tr></thead>
+      <tbody>{% for d in devices %}<tr>
+        <td><b>{{ d.pc or 'без имени' }}</b><div class="small muted mono">{{ d.ip }}</div></td>
+        <td class="nowrap small">{{ d.created_at|dt }}</td>
+        <td class="nowrap small">{% if d.online %}<span class="tag st-done">сейчас</span>{% else %}{{ d.seen_at|dt }}{% endif %}</td>
+        <td class="nowrap"><form method="post" action="{{ url_for('notify.delete', did=d.id) }}" data-confirm="Отключить «{{ d.pc or 'без имени' }}»? Уведомления на него больше не придут."><button class="btn sm danger">Отключить</button></form></td>
+      </tr>{% endfor %}</tbody>
+    </table>
+    {% else %}
+    <div class="empty">Ни один компьютер ещё не подключён</div>
+    {% endif %}
+  </div>
+
+  {% if user.is_admin %}
+  <div class="panel panel-b nt-note">Администратору: все программы для компьютеров с инструкциями — установка, проверка, удаление, раздача всем групповой политикой — в <a href="{{ url_for('admin.tools_page') }}#notify">«Администрирование → Программы»</a>.</div>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script>
+document.querySelectorAll('form[data-confirm]').forEach(f => f.addEventListener('submit', e => { if (!confirm(f.dataset.confirm)) e.preventDefault(); }));
+</script>{% endblock %}

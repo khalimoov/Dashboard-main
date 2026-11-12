@@ -1,0 +1,27 @@
+{# Панель «Сканы и файлы» карточки заявки — общая для заявок ПК и на камеры #}
+{% macro files_panel(r, files, hint, default_kind='scan') %}
+{% set VIEWABLE = ('docx', 'pdf', 'jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp') %}
+{% set edit = can(cat_page(r.category_id), true) %}
+    <div class="panel">
+      <div class="panel-h"><h2>Сканы и файлы</h2><span class="muted small">{{ files|length }}</span></div>
+      <div class="panel-b">
+        <div class="files">
+          {% for f in files %}
+          <div class="file">
+            <div class="fi">{{ (f.filename.rsplit('.', 1)[-1] if '.' in f.filename else 'file')[:4] }}</div>
+            <div class="meta">{% set ext = f.filename.rsplit('.', 1)[-1].lower() if '.' in f.filename else '' %}<a href="{{ B }}/files/{{ f.id }}{{ '/view' if ext in VIEWABLE else '?dl=1' }}" {{ 'target=_blank' if ext in VIEWABLE }} title="{{ 'Открыть' if ext in VIEWABLE else 'Скачать' }} {{ f.filename }}">{{ f.filename }}</a><div class="small muted">{{ FILE_KINDS.get(f.kind, f.kind) }} · {{ (f.size / 1024)|round|int }} КБ · {{ f.who or '' }}</div></div>
+            <a class="btn sm ghost icon" href="{{ B }}/files/{{ f.id }}?dl=1" title="Скачать">⭳</a>
+            {% if edit %}<form method="post" action="{{ B }}/files/{{ f.id }}/delete" onsubmit="return confirm('Удалить файл?')"><button class="btn sm ghost icon danger" title="Удалить">✕</button></form>{% endif %}
+          </div>
+          {% else %}<div class="file-none">Файлов нет</div>{% endfor %}
+        </div>
+        {% if edit %}<form method="post" action="{{ B }}/requests/{{ r.id }}/files" enctype="multipart/form-data" class="upload">
+          <label class="f"><span>Что загружаете</span>
+            <select name="kind">{% for k, v in FILE_KINDS.items() %}<option value="{{ k }}" {{ 'selected' if k == default_kind }}>{{ v }}</option>{% endfor %}</select></label>
+          <div class="drop">Перетащите файлы сюда
+            <button type="button" class="btn primary sm" data-pick>Выбрать файлы</button>
+            <input type="file" name="files" multiple aria-label="Файлы для загрузки"></div>
+        </form>{% endif %}
+      </div>
+    </div>
+{% endmacro %}

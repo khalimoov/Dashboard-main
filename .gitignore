@@ -1,0 +1,8 @@
+config.ini
+data/
+__pycache__/
+*.pyc
+.venv/
+venv/
+lib/
+backup/

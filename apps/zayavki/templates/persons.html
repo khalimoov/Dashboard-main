@@ -1,0 +1,103 @@
+{% extends 'base.html' %}{% block title %}Сотрудники{% endblock %}
+{% block body %}
+<div class="head">
+  <div><h1>Сотрудники</h1><div class="sub">{{ found }} из {{ total }}</div></div>
+  {% if ident and ident.is_admin %}<div class="btns">
+    <form method="post" action="/admin/ad"><button class="btn primary" name="act" value="sync" title="Загрузка — в оба приложения; настройки — в портале">⟳ Загрузить из AD</button></form>
+    <a class="btn" href="/admin/ad">Настройки AD</a>
+  </div>{% endif %}
+</div>
+<div class="panel">
+  <form class="filters" method="get" id="ff">
+    <input type="search" name="q" value="{{ q }}" placeholder="Поиск: ФИО, логин, должность, отдел…" autofocus>
+    <select name="sub" onchange="ff.submit()">
+      <option value="">Все подразделения</option>
+      {% for s in subs %}<option {{ 'selected' if sub == s }}>{{ s }}</option>{% endfor %}
+    </select>
+    <input type="hidden" name="state" value="{{ state }}">
+    <div class="chips" style="margin-left:auto">
+      {% set base = '?q=' ~ (q|urlencode) ~ '&sub=' ~ (sub|urlencode) %}
+      <a class="chip {{ 'on' if not state }}" href="{{ base }}">Все</a>
+      <a class="chip {{ 'on' if state == 'active' }}" href="{{ base }}&state=active">В AD <i>{{ counts.get('active', 0) }}</i></a>
+      <a class="chip {{ 'on' if state == 'removed' }}" href="{{ base }}&state=removed">Удалены из AD <i>{{ counts.get('removed', 0) }}</i></a>
+      <a class="chip {{ 'on' if state == 'pending' }} {{ 'hot' if counts['pending'] }}" href="{{ base }}&state=pending">Нужна заявка на удаление <i>{{ counts['pending'] }}</i></a>
+      <a class="chip {{ 'on' if state == 'manual' }}" href="{{ base }}&state=manual">Вписаны вручную <i>{{ counts.get('manual', 0) }}</i></a>
+    </div>
+  </form>
+  {% if rows %}
+  {# выбор — для заявки на удаление (кто ведёт заявки ПК) и удаления карточек (администратор) #}
+  {% set pc_new = default_category('pc', true) %}
+  {% set pick = pc_new or can('persons', true) %}
+  <div class="selbar" id="selbar" hidden><span id="selN"></span>{% if pc_new %} <a class="btn sm primary" id="selRevoke" href="#">Заявка на удаление полномочий для выбранных</a>{% endif %}
+    {% if can('persons', true) %}<form method="post" action="{{ B }}/persons/delete" id="selDelForm"><input type="hidden" name="back" value="{{ request.full_path }}"><button class="btn sm ghost danger" id="selDel">Удалить выбранных</button></form>{% endif %}
+    <button class="btn sm ghost" type="button" id="selClear">Снять выбор</button></div>
+  <table class="t hover" id="ptbl">
+    <thead><tr>{% if pick %}<th class="chk"><input type="checkbox" id="chkAll" title="Выбрать всех на странице"></th>{% endif %}<th>Ф.И.О.</th><th>Логин</th><th>Должность</th><th>Отдел</th><th>Телефон</th><th>Заявок</th><th>Состояние</th></tr></thead>
+    <tbody>
+    {% set ns = namespace(sub=None) %}
+    {% for p in rows %}
+    {% if p.subdivision != ns.sub %}{% set ns.sub = p.subdivision %}<tr class="grp-row"><td colspan="{{ 8 if pick else 7 }}">{{ p.subdivision or 'Без подразделения' }}</td></tr>{% endif %}
+    <tr data-href="{{ B }}/persons/{{ p.id }}" data-ad="{{ 1 if p.ad_state == 'active' else '' }}" class="{{ 'gone' if p.ad_state == 'removed' }}">
+      {% if pick %}<td class="chk"><input type="checkbox" value="{{ p.id }}"></td>{% endif %}
+      <td><b>{{ p.fio }}</b></td>
+      <td class="mono">{{ p.login }}</td>
+      <td>{{ p.position }}</td>
+      <td class="small">{{ p.department }}</td>
+      <td class="mono">{{ p.phone }}</td>
+      <td class="mono">{{ p.nreq or '' }}</td>
+      <td>{% if p.revoke_pending %}<span class="tag st-rejected">Нужна заявка на удаление</span>
+        {% elif p.ad_state == 'removed' %}<span class="tag st-sent">Удалён из AD {{ p.removed_at|date }}</span>
+        {% elif p.ad_state == 'active' %}<span class="tag st-done">В AD</span>
+        {% else %}<span class="tag">Вручную</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if pages > 1 %}
+  {% set args = request.args.to_dict() %}
+  <nav class="pager" aria-label="Страницы списка">
+    <span class="muted small">{{ first + 1 }}–{{ first + rows|length }} из {{ found }}</span>
+    <div class="btns">
+      {% if page > 1 %}<a class="btn sm" href="{{ url_for('persons.index', **dict(args, page=page - 1)) }}">← Назад</a>{% else %}<span class="btn sm" aria-disabled="true">← Назад</span>{% endif %}
+      {% for n in range(1, pages + 1) %}
+        {% if n == 1 or n == pages or (n - page)|abs <= 2 %}
+          <a class="btn sm {{ 'primary' if n == page }}" href="{{ url_for('persons.index', **dict(args, page=n)) }}"{% if n == page %} aria-current="page"{% endif %}>{{ n }}</a>
+        {% elif (n - page)|abs == 3 %}<span class="muted">…</span>{% endif %}
+      {% endfor %}
+      {% if page < pages %}<a class="btn sm" href="{{ url_for('persons.index', **dict(args, page=page + 1)) }}">Вперёд →</a>{% else %}<span class="btn sm" aria-disabled="true">Вперёд →</span>{% endif %}
+    </div>
+  </nav>
+  {% endif %}
+  {% else %}
+  <div class="empty">{% if total %}Никого не найдено{% else %}Сотрудников пока нет. {% if ident and ident.is_admin %}Укажите папку AD учреждения в <a href="/admin/ad">настройках AD портала</a> и запустите загрузку.{% else %}Попросите администратора портала настроить загрузку из AD.{% endif %}{% endif %}</div>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const tbl = document.getElementById('ptbl');
+if (tbl) {
+  const boxes = () => [...tbl.querySelectorAll('tbody input[type=checkbox]')];
+  const upd = () => {
+    const ids = boxes().filter(b => b.checked).map(b => b.value);
+    selbar.hidden = !ids.length;
+    selN.textContent = 'Выбрано: ' + ids.length;
+    if (window.selRevoke) selRevoke.href = '{{ B }}/requests/new?cat={{ pc_new.id if pc_new }}&revoke=' + ids.join(',');
+  };
+  tbl.addEventListener('click', e => {
+    if (e.target.closest('.chk')) { if (e.target.id === 'chkAll') boxes().forEach(b => b.checked = e.target.checked); upd(); return; }
+    const tr = e.target.closest('tr[data-href]'); if (tr) location = tr.dataset.href;
+  });
+  if (window.selDelForm) selDelForm.onsubmit = () => {
+    const sel = boxes().filter(b => b.checked);
+    const ad = sel.filter(b => b.closest('tr').dataset.ad).length;
+    if (!confirm(`Удалить выбранных сотрудников: ${sel.length}?` +
+      (ad ? `\n\nИз них в AD: ${ad} — их учётки добавятся в исключения и больше не загрузятся при синхронизации.` : '') +
+      '\n\nЗаявки останутся.')) return false;
+    selDelForm.querySelectorAll('input[name=id]').forEach(i => i.remove());
+    sel.forEach(b => selDelForm.insertAdjacentHTML('beforeend', `<input type="hidden" name="id" value="${b.value}">`));
+  };
+  if (window.selClear) selClear.onclick = () => { boxes().forEach(b => b.checked = false); chkAll.checked = false; upd(); };
+}
+</script>
+{% endblock %}

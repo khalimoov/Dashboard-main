@@ -1,0 +1,230 @@
+{% extends 'base.html' %}{% block title %}Ресурсы и шаблоны{% endblock %}
+{% block body %}
+<div class="head">
+  <div><h1>Ресурсы и шаблоны</h1><div class="sub">Справочник ресурсов</div></div>
+  {% if can('resources', true) %}<div class="btns">
+    <button class="btn" onclick="impDlg.showModal()">Импорт из старых заявок</button>
+    <button class="btn" onclick="editRes()">+ Ресурс</button>
+    <button class="btn primary" onclick="editTpl()">+ Шаблон</button>
+  </div>{% endif %}
+</div>
+
+<div class="grid2">
+  <div class="panel" style="margin:0">
+    <div class="panel-h"><h2>Справочник ресурсов</h2><input type="search" id="rq" placeholder="Поиск…" style="max-width:220px;height:30px"></div>
+    <table class="t" id="resTbl"></table>
+  </div>
+  <div class="panel" style="margin:0">
+    <div class="panel-h"><h2>Шаблоны</h2></div>
+    <div id="tplBox"></div>
+  </div>
+</div>
+
+<!-- ресурс -->
+<dialog id="resDlg">
+  <div class="dh"><h2 style="margin:0" id="resDlgT">Ресурс</h2><button class="btn sm ghost icon" onclick="resDlg.close()">✕</button></div>
+  <div class="db form-stack">
+    <label class="f"><span>Входит в систему</span><select id="r_parent"></select></label>
+    <label class="f"><span>Наименование (как в бланке)</span><textarea id="r_name" rows="2"></textarea></label>
+    <label class="f" id="r_short_row"><span>Короткое имя для названия файла</span><input type="text" id="r_short" placeholder="напр. инфопро, интернет, lotus"></label>
+    <div class="form-grid cols-2">
+      <label class="f"><span>Информация, связи</span><input type="text" id="r_info"></label>
+      <label class="f"><span>Полномочия</span><input type="text" id="r_perm" list="permList"></label>
+    </div>
+  </div>
+  <div class="df"><button class="btn danger" id="r_del" style="margin-right:auto">Удалить</button><button class="btn" onclick="resDlg.close()">Отмена</button><button class="btn primary" id="r_save">Сохранить</button></div>
+</dialog>
+
+<!-- шаблон -->
+<dialog id="tplDlg" style="width:min(1100px,96vw)">
+  <div class="dh"><h2 style="margin:0">Шаблон</h2><button class="btn sm ghost icon" onclick="tplDlg.close()">✕</button></div>
+  <div class="db">
+    <div class="form-grid cols-2">
+      <label class="f"><span>Название</span><input type="text" id="t_name" placeholder="напр. Кладовщик — ИНФОПРО"></label>
+      <label class="f"><span>Описание</span><input type="text" id="t_desc"></label>
+    </div>
+    <div class="grid-side">
+      <div>
+        <h3>Ресурсы в шаблоне</h3>
+        <table class="t edit" id="t_items"></table>
+      </div>
+      <div>
+        <h3>Добавить из справочника</h3>
+        <input type="search" id="t_q" placeholder="Найти…" style="margin-bottom:8px">
+        <div class="picker" id="t_picker"></div>
+      </div>
+    </div>
+  </div>
+  <div class="df"><button class="btn danger" id="t_del" style="margin-right:auto">Удалить шаблон</button><button class="btn" onclick="tplDlg.close()">Отмена</button><button class="btn primary" id="t_save">Сохранить</button></div>
+</dialog>
+
+<!-- импорт -->
+<dialog id="impDlg" style="width:min(900px,96vw)">
+  <div class="dh"><h2 style="margin:0">Импорт ресурсов из старых заявок</h2><button class="btn sm ghost icon" onclick="impDlg.close()">✕</button></div>
+  <div class="db">
+    <input type="file" id="impFiles" multiple accept=".docx">
+    <div id="impList"></div>
+  </div>
+  <div class="df"><button class="btn" onclick="impDlg.close()">Закрыть</button><button class="btn primary" id="impApply" disabled>Добавить в справочник</button></div>
+</dialog>
+
+<datalist id="permList"><option value="Чтение"><option value="Запись"><option value="Пользователь"><option value="Чтение, запись"><option value="Администратор"></datalist>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let RES = [], TPL = [], byId = {};
+const EDIT = {{ can('resources', true)|tojson }};  // без права менять — только просмотр, без кнопок
+const $ = id => document.getElementById(id);
+const kidsOf = id => RES.filter(r => r.parent_id === id);
+
+async function load() {
+  const d = await api('GET', '/api/catalog');
+  RES = d.resources; TPL = d.templates; byId = Object.fromEntries(RES.map(r => [r.id, r]));
+  renderRes(); renderTpl();
+}
+
+// ---------- ресурсы ----------
+function renderRes() {
+  const q = $('rq').value.trim().toLowerCase();
+  const m = r => !q || r.name.toLowerCase().includes(q) || (r.short || '').toLowerCase().includes(q);
+  let h = '<thead><tr><th class="num">№</th><th>Ресурс</th><th>Инфо / полномочия</th><th></th></tr></thead><tbody>';
+  let n = 0;
+  RES.filter(r => !r.parent_id).forEach(r => {
+    const kids = kidsOf(r.id);
+    const shownKids = kids.filter(k => m(k) || m(r));
+    if (!m(r) && !shownKids.length) return;
+    n++;
+    h += `<tr${kids.length ? ' style="background:var(--panel-2)"' : ''}><td class="num">${n}.</td><td><b>${esc(r.name)}</b>${r.short ? ` <span class="tag">${esc(r.short)}</span>` : ''}</td>` +
+      `<td class="small">${kids.length ? `<span class="muted">${kids.length} подпункт(ов)</span>` : esc([r.default_info, r.default_perm].filter(Boolean).join(' · '))}</td>` +
+      `<td class="act">${EDIT ? `<button class="btn sm ghost" onclick="editRes(null, ${r.id})" title="Добавить подпункт">+ пункт</button><button class="btn sm ghost" onclick="editRes(${r.id})">Изм.</button>` : ''}</td></tr>`;
+    shownKids.forEach((k, j) => {
+      h += `<tr><td class="num">${n}.${j + 1}</td><td style="padding-left:24px">${esc(k.name)}</td><td class="small">${esc([k.default_info, k.default_perm].filter(Boolean).join(' · '))}</td><td class="act">${EDIT ? `<button class="btn sm ghost" onclick="editRes(${k.id})">Изм.</button>` : ''}</td></tr>`;
+    });
+  });
+  if (!n) h += '<tr><td colspan="4" class="empty">Ресурсов нет</td></tr>';
+  $('resTbl').innerHTML = h + '</tbody>';
+}
+$('rq').addEventListener('input', renderRes);
+
+let resEditing = null;
+function editRes(id, parentId) {
+  resEditing = id ? byId[id] : null;
+  const r = resEditing || { parent_id: parentId || null, name: '', short: '', default_info: '', default_perm: '' };
+  $('resDlgT').textContent = id ? 'Ресурс' : (parentId ? 'Новый подпункт' : 'Новый ресурс');
+  const hasKids = id && kidsOf(id).length;
+  $('r_parent').innerHTML = '<option value="">— верхний уровень (отдельный ресурс или система)</option>' +
+    (hasKids ? '' : RES.filter(x => !x.parent_id && x.id !== id).map(x => `<option value="${x.id}">${esc(x.name.slice(0, 90))}</option>`).join(''));
+  $('r_parent').value = r.parent_id || '';
+  $('r_name').value = r.name; $('r_short').value = r.short; $('r_info').value = r.default_info; $('r_perm').value = r.default_perm;
+  $('r_del').style.display = id ? '' : 'none';
+  toggleShort();
+  resDlg.showModal(); $('r_name').focus();
+}
+function toggleShort() { $('r_short_row').style.display = $('r_parent').value ? 'none' : ''; }
+$('r_parent').onchange = toggleShort;
+$('r_save').onclick = async () => {
+  const body = { parent_id: $('r_parent').value || null, name: $('r_name').value, short: $('r_short').value, default_info: $('r_info').value, default_perm: $('r_perm').value, sort: resEditing ? resEditing.sort : 0 };
+  if (resEditing) await api('PUT', '/api/resources/' + resEditing.id, body); else await api('POST', '/api/resources', body);
+  resDlg.close(); toast('Сохранено'); load();
+};
+$('r_del').onclick = async () => {
+  const kids = kidsOf(resEditing.id).length;
+  if (!confirm(kids ? `Удалить систему вместе с ${kids} подпунктами? Они пропадут и из шаблонов (в уже созданных заявках останутся).` : 'Удалить ресурс? Он пропадёт и из шаблонов (в уже созданных заявках останется).')) return;
+  await api('DELETE', '/api/resources/' + resEditing.id); resDlg.close(); load();
+};
+
+// ---------- шаблоны ----------
+function resPath(id) { const r = byId[id]; if (!r) return '?'; return r.parent_id && byId[r.parent_id] ? `<span class="muted">${esc(shorten(byId[r.parent_id]))} ›</span> ${esc(r.name)}` : esc(r.name); }
+function shorten(r) { return r.short || (r.name.length > 40 ? r.name.slice(0, 40) + '…' : r.name); }
+function renderTpl() {
+  if (!TPL.length) { $('tplBox').innerHTML = '<div class="empty">Шаблонов нет. Шаблон — это набор ресурсов с полномочиями, который добавляется в заявку одной кнопкой.</div>'; return; }
+  $('tplBox').innerHTML = '<table class="t' + (EDIT ? ' hover' : '') + '"><tbody>' + TPL.map((t, i) =>
+    `<tr${EDIT ? ` onclick="editTpl(${i})"` : ''}><td><b>${esc(t.name)}</b>${t.description ? `<div class="small muted">${esc(t.description)}</div>` : ''}<div class="small" style="margin-top:4px">${t.items.map(it => resPath(it.resource_id)).join('<br>')}</div></td><td class="act mono small">${t.items.length}</td></tr>`).join('') + '</tbody></table>';
+}
+
+let T = null;
+function editTpl(i) {
+  const t = i == null ? { id: null, name: '', description: '', items: [] } : TPL[i];
+  T = { id: t.id, name: t.name, description: t.description, items: t.items.map(x => ({ resource_id: x.resource_id, info: x.info, perm: x.perm })) };
+  $('t_name').value = T.name; $('t_desc').value = T.description; $('t_q').value = '';
+  $('t_del').style.display = T.id ? '' : 'none';
+  renderTItems(); renderTPicker(); tplDlg.showModal();
+}
+function renderTItems() {
+  let h = '<thead><tr><th>Ресурс</th><th style="width:26%">Информация</th><th style="width:20%">Полномочия</th><th></th></tr></thead><tbody>';
+  T.items.forEach((it, i) => {
+    h += `<tr><td class="small">${resPath(it.resource_id)}</td><td><input type="text" data-i="${i}" data-k="info" value="${esc(it.info)}"></td><td><input type="text" data-i="${i}" data-k="perm" value="${esc(it.perm)}" list="permList"></td>` +
+      `<td class="act"><button class="btn sm ghost icon" data-up="${i}">↑</button><button class="btn sm ghost icon danger" data-del="${i}">✕</button></td></tr>`;
+  });
+  if (!T.items.length) h += '<tr><td colspan="4" class="empty">Выберите ресурсы справа</td></tr>';
+  $('t_items').innerHTML = h + '</tbody>';
+}
+$('t_items').addEventListener('input', e => { const t = e.target; if (t.dataset.k) T.items[+t.dataset.i][t.dataset.k] = t.value; });
+$('t_items').addEventListener('click', e => {
+  const d = e.target.dataset;
+  if (d.del !== undefined) T.items.splice(+d.del, 1);
+  else if (d.up !== undefined && +d.up > 0) { const i = +d.up; [T.items[i - 1], T.items[i]] = [T.items[i], T.items[i - 1]]; }
+  else return;
+  renderTItems();
+});
+function tAdd(id) {
+  const r = byId[id];
+  const kids = kidsOf(id);
+  if (kids.length) { kids.forEach(k => tAdd(k.id)); return; }
+  if (T.items.some(x => x.resource_id === id)) return;
+  T.items.push({ resource_id: id, info: r.default_info, perm: r.default_perm });
+}
+function renderTPicker() {
+  const q = $('t_q').value.trim().toLowerCase();
+  const m = r => !q || r.name.toLowerCase().includes(q) || (r.short || '').toLowerCase().includes(q);
+  let h = '';
+  RES.filter(r => !r.parent_id).forEach(r => {
+    const kids = kidsOf(r.id);
+    if (kids.length) {
+      const shown = kids.filter(k => m(k) || m(r)); if (!shown.length) return;
+      h += `<div class="pg" data-id="${r.id}" style="cursor:pointer"><span>${esc(r.name)}</span><span class="muted">+ все</span></div>`;
+      shown.forEach(k => { h += `<div class="pi" data-id="${k.id}" style="cursor:pointer">${esc(k.name)}</div>`; });
+    } else if (m(r)) h += `<div class="pi root" data-id="${r.id}" style="cursor:pointer">${esc(r.name)}</div>`;
+  });
+  $('t_picker').innerHTML = h || '<div class="empty">Нет ресурсов</div>';
+}
+$('t_q').addEventListener('input', renderTPicker);
+$('t_picker').addEventListener('click', e => { const el = e.target.closest('[data-id]'); if (el) { tAdd(+el.dataset.id); renderTItems(); } });
+$('t_save').onclick = async () => {
+  T.name = $('t_name').value; T.description = $('t_desc').value;
+  if (T.id) await api('PUT', '/api/templates/' + T.id, T); else await api('POST', '/api/templates', T);
+  tplDlg.close(); toast('Шаблон сохранён'); load();
+};
+$('t_del').onclick = async () => { if (!confirm('Удалить шаблон?')) return; await api('DELETE', '/api/templates/' + T.id); tplDlg.close(); load(); };
+
+// ---------- импорт ----------
+let IMP = [];
+$('impFiles').onchange = async () => {
+  const fd = new FormData();
+  [...$('impFiles').files].forEach(f => fd.append('files', f));
+  $('impList').innerHTML = '<div class="muted">Читаю файлы…</div>';
+  IMP = await api('POST', '/api/import/parse', fd);
+  IMP.forEach(f => { f.make_template = false; f.template_name = f.label; });
+  renderImp();
+};
+function renderImp() {
+  $('impList').innerHTML = IMP.map((f, i) => {
+    if (f.error) return `<div class="file"><div class="fi">doc</div><div class="meta"><b>${esc(f.file)}</b><div class="small" style="color:var(--danger)">${esc(f.error)}</div></div></div>`;
+    const cnt = f.tree.reduce((a, n) => a + (n.children.length || 1), 0);
+    const list = f.tree.map(n => n.children.length ? `<b>${esc(n.name.slice(0, 70))}</b>: ${n.children.map(c => esc(c.name)).join('; ')}` : esc(n.name) + (n.perm ? ` <span class="muted">(${esc(n.perm)})</span>` : '')).join('<br>');
+    return `<div class="file" style="align-items:flex-start"><div class="fi">docx</div><div class="meta"><b>${esc(f.file)}</b> <span class="muted small">— ${cnt} ресурс(ов)</span><div class="small" style="margin:4px 0 8px">${list}</div>` +
+      `<div class="row" style="align-items:center"><label class="check" style="flex:none"><input type="checkbox" data-i="${i}" data-k="make_template" ${f.make_template ? 'checked' : ''}> создать шаблон</label><input type="text" data-i="${i}" data-k="template_name" value="${esc(f.template_name)}" placeholder="название шаблона"></div></div></div>`;
+  }).join('');
+  $('impApply').disabled = !IMP.some(f => f.tree);
+}
+$('impList').addEventListener('input', e => { const t = e.target; if (!t.dataset.k) return; IMP[+t.dataset.i][t.dataset.k] = t.type === 'checkbox' ? t.checked : t.value; });
+$('impApply').onclick = async () => {
+  const r = await api('POST', '/api/import/apply', { files: IMP.filter(f => f.tree) });
+  toast(`Новых ресурсов: ${r.added}, шаблонов: ${r.templates}`);
+  impDlg.close(); IMP = []; $('impFiles').value = ''; $('impList').innerHTML = ''; load();
+};
+
+load();
+</script>
+{% endblock %}

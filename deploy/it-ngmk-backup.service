@@ -1,0 +1,15 @@
+# systemd: резервная копия IT-NGMK (python manage.py backup). Запускает таймер it-ngmk-backup.timer каждую ночь.
+# Ставит deploy/install.sh. Итог последней копии виден в портале: «Администрирование → Обслуживание».
+[Unit]
+Description=IT-NGMK — резервная копия базы и файлов
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=itngmk
+Group=itngmk
+WorkingDirectory=/opt/it-ngmk
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/it-ngmk/.venv/bin/python manage.py backup
+Nice=10
+IOSchedulingClass=idle

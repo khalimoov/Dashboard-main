@@ -1,0 +1,181 @@
+{% extends 'base.html' %}{% block title %}Справочники{% endblock %}
+{% block body %}
+<div class="head"><div><h1>Справочники</h1><div class="sub">Общие списки</div></div></div>
+<div class="tabs">
+  <a href="?tab=sub" class="{{ 'on' if tab == 'sub' }}">Подразделения</a>
+  <a href="?tab=appr" class="{{ 'on' if tab == 'appr' }}">Согласующие</a>
+  <a href="?tab=cat" class="{{ 'on' if tab == 'cat' }}">Категории заявок</a>
+</div>
+
+{% set edit = can('directories', true) %}
+{% set def_set = sets|selectattr('is_default')|first %}
+{% macro set_select(fid, cur) %}<select name="approver_set_id" form="{{ fid }}" aria-label="Набор согласующих">
+  <option value="">{{ '«' ~ def_set.name ~ '» (по умолч.)' if def_set else '— не задан —' }}</option>
+  {% for x in sets if not x.is_default or x.id == cur %}<option value="{{ x.id }}" {{ 'selected' if x.id == cur }}>{{ x.name }}</option>{% endfor %}</select>{% endmacro %}
+{% if tab == 'sub' %}
+<fieldset class="panel{{ ' ro' if not edit }}" {{ 'disabled' if not edit }}>
+  <div class="panel-h"><h2>Подразделения</h2></div>
+  <table class="t edit">
+    <thead><tr><th>Подразделение</th><th>Должность руководителя (как в бланке)</th><th>Ф.И.О. руководителя</th><th style="width:190px">Согласующие</th><th style="text-align:right">Сотр.</th><th></th></tr></thead>
+    <tbody>
+    {% for s in subs %}
+    {% set fid = 'fs' ~ s.id %}
+    <tr>
+      <td><form method="post" id="{{ fid }}"><input type="hidden" name="what" value="sub"><input type="hidden" name="tab" value="sub"><input type="hidden" name="id" value="{{ s.id }}"></form><input type="text" name="name" value="{{ s.name }}" form="{{ fid }}"></td>
+      <td><input type="text" name="head_position" value="{{ s.head_position }}" form="{{ fid }}"></td>
+      <td><input type="text" name="head_name" value="{{ s.head_name }}" form="{{ fid }}"></td>
+      <td>{{ set_select(fid, s.approver_set_id) }}</td>
+      <td class="mono muted" style="text-align:right">{{ s.npersons or '' }}</td>
+      <td class="act"><button class="btn sm" name="act" value="save" form="{{ fid }}">Сохранить</button> <button class="btn sm ghost danger" name="act" value="delete" form="{{ fid }}" onclick="return confirm('Удалить?')">✕</button></td>
+    </tr>
+    {% endfor %}
+    <tr class="new-row">
+      <td><form method="post" id="fsnew"><input type="hidden" name="what" value="sub"><input type="hidden" name="tab" value="sub"></form><input type="text" name="name" placeholder="Новое подразделение" form="fsnew"></td>
+      <td><input type="text" name="head_position" placeholder="Начальник …" form="fsnew"></td>
+      <td><input type="text" name="head_name" placeholder="Фамилия И.О." form="fsnew"></td>
+      <td>{{ set_select('fsnew', None) }}</td>
+      <td></td>
+      <td class="act"><button class="btn sm primary" name="act" value="add" form="fsnew">Добавить</button></td>
+    </tr>
+    </tbody>
+  </table>
+</fieldset>
+{% elif tab == 'cat' %}
+<fieldset class="panel{{ ' ro' if not edit }}" {{ 'disabled' if not edit }}>
+  <div class="panel-h"><h2>Категории заявок</h2></div>
+  <table class="t edit cats-t">
+    <thead><tr><th style="width:80px">Порядок</th><th>Название</th><th style="width:170px">Тип</th><th>Объекты называются</th><th class="num">Заявок</th><th>Показ</th><th></th></tr></thead>
+    <tbody>
+    {% for k in cat_list %}
+    {% set fid = 'fc' ~ k.id %}
+    <tr class="{{ 'gone' if not k.active }}">
+      <td><form method="post" id="{{ fid }}"><input type="hidden" name="what" value="cat"><input type="hidden" name="tab" value="cat"><input type="hidden" name="id" value="{{ k.id }}"></form><input type="number" name="sort" value="{{ k.sort }}" form="{{ fid }}" aria-label="Порядок"></td>
+      <td><input type="text" name="name" value="{{ k.name }}" form="{{ fid }}" required aria-label="Название"></td>
+      <td>{% set locked = k.nreq and k.type not in STORE_TYPES %}
+        <select name="type" form="{{ fid }}" aria-label="Тип" {{ 'disabled title="В категории есть заявки — тип не меняется"' if locked }}>{% for t, v in CATEGORY_TYPES.items() if not k.nreq or t in STORE_TYPES or t == k.type %}<option value="{{ t }}" {{ 'selected' if k.type == t }}>{{ v }}</option>{% endfor %}</select>
+        {% if locked %}<input type="hidden" name="type" value="{{ k.type }}" form="{{ fid }}">{% endif %}</td>
+      <td>{% if k.type in STORE_TYPES %}<input type="text" name="objects_label" value="{{ k.objects_label }}" form="{{ fid }}" placeholder="Объекты" aria-label="Как называются объекты">{% if k.type == 'form' %}<a class="small" href="{{ B }}/c/{{ k.id }}/blank">Бланк — настроить</a>{% endif %}{% else %}<span class="muted small">ресурсы — «Ресурсы»</span>{% endif %}</td>
+      <td class="num">{% if k.nreq %}<a href="{{ B }}/c/{{ k.id }}">{{ k.nreq }}</a>{% else %}<span class="muted">0</span>{% endif %}</td>
+      <td>{% if k.active %}<span class="tag st-done">в строке</span>{% else %}<span class="tag">скрыта</span>{% endif %}</td>
+      <td class="act"><button class="btn sm" name="act" value="save" form="{{ fid }}">Сохранить</button>
+        <button class="btn sm ghost" name="act" value="toggle" form="{{ fid }}" title="{{ 'Убрать из строки категорий (заявки останутся)' if k.active else 'Снова показывать' }}">{{ 'Скрыть' if k.active else 'Показать' }}</button>
+        {% if not k.nreq %}<button class="btn sm ghost danger" name="act" value="delete" form="{{ fid }}" onclick='return confirm({{ ("Удалить категорию «" ~ k.name ~ "»?")|tojson }})'>✕</button>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    <tr class="new-row">
+      <td><form method="post" id="fcnew"><input type="hidden" name="what" value="cat"><input type="hidden" name="tab" value="cat"></form><input type="number" name="sort" placeholder="авто" form="fcnew" aria-label="Порядок"></td>
+      <td><input type="text" name="name" placeholder="Новая категория, напр. Пропуска" form="fcnew" aria-label="Название"></td>
+      <td><select name="type" form="fcnew" aria-label="Тип">{% for t, v in CATEGORY_TYPES.items() %}<option value="{{ t }}" {{ 'selected' if t == 'store' }}>{{ v }}</option>{% endfor %}</select></td>
+      <td><input type="text" name="objects_label" placeholder="Объекты (для хранения и своего бланка)" form="fcnew" aria-label="Как называются объекты"></td>
+      <td></td><td></td>
+      <td class="act"><button class="btn sm primary" name="act" value="add" form="fcnew">Добавить</button></td>
+    </tr>
+    </tbody>
+  </table>
+</fieldset>
+{% else %}
+<form class="panel" method="post"><fieldset class="{{ 'ro' if not edit }}" {{ 'disabled' if not edit }}>
+  <input type="hidden" name="what" value="revoke_signer"><input type="hidden" name="tab" value="appr">
+  <div class="panel-h"><h2>Заявка на удаление полномочий</h2></div>
+  <div class="panel-b form-grid with-btn">
+    <label class="f"><span>Подразделение (отдел)</span><input type="text" name="position" value="{{ revoke_signer[0] }}"></label>
+    <label class="f"><span>Ф.И.О. руководителя</span><input type="text" name="name" value="{{ revoke_signer[1] }}"></label>
+    <button class="btn primary">Сохранить</button>
+  </div>
+</fieldset></form>
+<fieldset class="panel{{ ' ro' if not edit }}" {{ 'disabled' if not edit }}>
+  <div class="panel-h"><h2>Согласующие</h2></div>
+  <table class="t edit">
+    <thead><tr><th style="width:90px">Порядок</th><th>Должность</th><th>Ф.И.О.</th><th></th></tr></thead>
+    <tbody>
+    {% for a in appr %}
+    {% set fid = 'fa' ~ a.id %}
+    <tr>
+      <td><form method="post" id="{{ fid }}"><input type="hidden" name="what" value="appr"><input type="hidden" name="tab" value="appr"><input type="hidden" name="id" value="{{ a.id }}"></form><input type="number" name="sort" value="{{ a.sort }}" form="{{ fid }}"></td>
+      <td><input type="text" name="position" value="{{ a.position }}" form="{{ fid }}"></td>
+      <td><input type="text" name="name" value="{{ a.name }}" form="{{ fid }}"></td>
+      <td class="act"><button class="btn sm" name="act" value="save" form="{{ fid }}">Сохранить</button> <button class="btn sm ghost danger" name="act" value="delete" form="{{ fid }}" onclick="return confirm('Удалить?')">✕</button></td>
+    </tr>
+    {% endfor %}
+    <tr class="new-row">
+      <td><form method="post" id="fanew"><input type="hidden" name="what" value="appr"><input type="hidden" name="tab" value="appr"></form><input type="number" name="sort" value="{{ (appr|length + 1) }}" form="fanew"></td>
+      <td><input type="text" name="position" placeholder="Должность" form="fanew"></td>
+      <td><input type="text" name="name" placeholder="Фамилия И.О." form="fanew"></td>
+      <td class="act"><button class="btn sm primary" name="act" value="add" form="fanew">Добавить</button></td>
+    </tr>
+    </tbody>
+  </table>
+</fieldset>
+
+<fieldset class="panel{{ ' ro' if not edit }}" id="asets" {{ 'disabled' if not edit }}>
+  <div class="panel-h"><h2>Наборы согласующих</h2></div>
+  {% if not def_set %}<div class="panel-b" style="padding-bottom:0"><div class="alert static">Нет набора «по умолчанию»</div></div>{% endif %}
+  <div class="panel-b aset-grid">
+  {% for s in sets %}
+  <form method="post" class="aset{{ ' def' if s.is_default }}">
+    <input type="hidden" name="what" value="aset"><input type="hidden" name="tab" value="appr"><input type="hidden" name="id" value="{{ s.id }}">
+    <input type="hidden" name="items_shown" value="1"><input type="hidden" name="subs_shown" value="1"><input type="hidden" name="is_default_shown" value="1">
+    <div class="aset-h">
+      <input type="text" name="name" value="{{ s.name }}" required aria-label="Название набора">
+      <label class="check" title="Для подразделений без своего набора и для сотрудников, вписанных вручную"><input type="checkbox" name="is_default" {{ 'checked' if s.is_default }}> по умолчанию</label>
+    </div>
+    <div class="aset-b">
+      <div>
+        <div class="aset-lbl">Согласующие — по порядку, как в бланке</div>
+        <ol class="aset-list">{% for a in s['items'] %}<li><input type="hidden" name="appr" value="{{ a.id }}"><span>{{ a.name }}<small>{{ a.position }}</small></span><button type="button" class="btn sm ghost icon" data-up title="Выше" aria-label="Выше">↑</button><button type="button" class="btn sm ghost icon danger" data-del title="Убрать из набора" aria-label="Убрать из набора">✕</button></li>{% endfor %}</ol>
+        <div class="muted small aset-empty" {{ 'hidden' if s['items'] }}>Пока никого — добавьте согласующих</div>
+        <select data-add aria-label="Добавить согласующего"><option value="">+ Добавить согласующего…</option>{% for a in appr %}<option value="{{ a.id }}" data-name="{{ a.name }}" data-pos="{{ a.position }}">{{ a.name }} — {{ a.position }}</option>{% endfor %}</select>
+      </div>
+      <div>
+        <div class="aset-lbl">Для подразделений{% if s.is_default %} <span class="muted">(и всех остальных)</span>{% endif %}</div>
+        {% for sd in subs %}<label class="check aset-sub"><input type="checkbox" name="sub" value="{{ sd.id }}" {{ 'checked' if sd.approver_set_id == s.id }}> {{ sd.name }}
+          {%- for x in sets if sd.approver_set_id and x.id == sd.approver_set_id and x.id != s.id %}<span class="muted small"> — сейчас «{{ x.name }}»</span>{% endfor %}</label>
+        {% else %}<div class="muted small">Подразделений нет — они появятся после синхронизации с AD или на вкладке «Подразделения»</div>{% endfor %}
+      </div>
+    </div>
+    <div class="aset-f">
+      <button class="btn sm primary" name="act" value="save">Сохранить</button>
+      <button class="btn sm ghost danger" name="act" value="delete" onclick='return confirm({{ ("Удалить набор «" ~ s.name ~ "»? Его подразделения получат набор по умолчанию")|tojson }})'>Удалить набор</button>
+    </div>
+  </form>
+  {% endfor %}
+  <form method="post" class="aset aset-new">
+    <input type="hidden" name="what" value="aset"><input type="hidden" name="tab" value="appr">
+    <div class="aset-lbl">Новый набор</div>
+    <div class="aset-h"><input type="text" name="name" placeholder="Напр. Рудник Пистали" required aria-label="Название нового набора">
+      <button class="btn sm primary" name="act" value="add">Создать</button></div>
+    <div class="muted small">Потом отметьте в нём согласующих и подразделения</div>
+  </form>
+  </div>
+</fieldset>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if tab == 'appr' %}
+<script>
+// набор: порядок согласующих — порядок строк; ↑ — выше, ✕ — убрать, список внизу — добавить
+document.getElementById('asets').addEventListener('click', e => {
+  const b = e.target.closest('[data-up], [data-del]'); if (!b) return;
+  const li = b.closest('li'), ol = li.parentElement;
+  if (b.hasAttribute('data-del')) li.remove();
+  else if (li.previousElementSibling) ol.insertBefore(li, li.previousElementSibling);
+  ol.closest('form').querySelector('.aset-empty').hidden = ol.children.length > 0;
+});
+document.getElementById('asets').addEventListener('change', e => {
+  const sel = e.target; if (!sel.hasAttribute('data-add') || !sel.value) return;
+  const ol = sel.closest('form').querySelector('.aset-list'), o = sel.selectedOptions[0];
+  if (ol.querySelector(`input[value="${sel.value}"]`)) toast('Этот согласующий уже в наборе');
+  else {
+    const li = document.createElement('li');
+    li.innerHTML = `<input type="hidden" name="appr" value="${esc(sel.value)}"><span>${esc(o.dataset.name)}<small>${esc(o.dataset.pos)}</small></span>` +
+      '<button type="button" class="btn sm ghost icon" data-up title="Выше" aria-label="Выше">↑</button>' +
+      '<button type="button" class="btn sm ghost icon danger" data-del title="Убрать из набора" aria-label="Убрать из набора">✕</button>';
+    ol.appendChild(li);
+    ol.closest('form').querySelector('.aset-empty').hidden = true;
+  }
+  sel.value = '';
+});
+</script>
+{% endif %}
+{% endblock %}

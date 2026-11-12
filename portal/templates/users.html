@@ -1,0 +1,24 @@
+{% extends 'base.html' %}{% block title %}Пользователи{% endblock %}
+{% block body %}
+<div class="head"><div class="page-h"><a class="back-btn" href="/" title="Назад" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a><div><h1>Пользователи</h1><div class="sub">Учётные записи</div></div></div>
+  <div class="btns"><a class="btn primary" href="{{ url_for('admin.user_edit') }}">+ Новый пользователь</a></div></div>
+<div class="panel" style="margin:0">
+  <table class="t mid hover">
+    <thead><tr><th class="num">№</th><th>Логин</th><th>Имя</th><th>Вход</th><th>Учреждение</th>{% for a in apps_all %}<th>{{ a.title }}</th>{% endfor %}<th>Статус</th><th>Последний вход</th></tr></thead>
+    <tbody>
+    {% for u in users %}
+    <tr onclick="location.href='{{ url_for('admin.user_edit', uid=u.id) }}'">
+      <td class="num">{{ loop.index }}.</td>
+      <td class="mono"><a href="{{ url_for('admin.user_edit', uid=u.id) }}">{{ u.login }}</a></td>
+      <td>{{ u.name }}{% if u.is_owner %} <span class="tag access" title="Всё администрирование, «Переписка», «Вид главного экрана», «Обслуживание»">главный администратор</span>{% elif u.is_admin %} <span class="tag access" title="Пользователи, учреждения, AD">админ портала</span>{% endif %}</td>
+      <td>{% if u.source == 'ad' %}<span class="tag access" title="Доменный логин и пароль">AD</span>{% else %}<span class="tag">Пароль</span>{% endif %}</td>
+      <td>{{ u.org_name or '—' }}</td>
+      {% for a in apps_all %}{% set r = access[(u.id, a.key)] %}<td>{% if r %}<span class="tag st-done">{{ r }}</span>{% else %}<span class="muted small">нет доступа</span>{% endif %}</td>{% endfor %}
+      <td>{% if u.active %}<span class="tag st-done">Активен</span>{% else %}<span class="tag st-rejected">Отключён</span>{% endif %}</td>
+      <td class="small muted">{{ u.last_login_at|dt or '—' }}</td>
+    </tr>
+    {% else %}<tr><td colspan="9" class="empty">Пользователей нет</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

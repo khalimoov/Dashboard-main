@@ -1,0 +1,43 @@
+{% extends 'base.html' %}{% block title %}Настройки{% endblock %}
+{% block body %}
+<div class="head"><div><h1>Настройки «Заявок»</h1><div class="sub">Префиксы и ключи</div></div></div>
+
+<div class="panel" style="margin:0 0 16px">
+  <div class="panel-h"><h2>Префикс в имени файла Word</h2><span class="muted small">«ГМЗ-6_заявка на Иванов И.И. ( лотус ).docx»</span></div>
+  <table class="t mid">
+    <thead><tr><th class="num">№</th><th>Учреждение</th><th>Префикс</th></tr></thead>
+    <tbody>
+    {% for o in orgs_list %}
+    <tr><td class="num">{{ loop.index }}.</td><td><b>{{ o.name }}</b></td>
+      <td><form method="post" class="btns"><input type="hidden" name="id" value="{{ o.id }}"><input type="text" name="prefix" value="{{ o.prefix }}" style="max-width:240px" aria-label="Префикс {{ o.name }}"><button class="btn sm" name="act" value="prefix">Сохранить</button></form></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if user.all_orgs %}
+<div class="panel">
+  <div class="panel-h"><h2>Ключи API</h2><span class="muted small">для других программ</span></div>
+  <table class="t mid">
+    <thead><tr><th class="num">№</th><th>Программа</th><th>Ключ</th><th>Создан</th><th>Последнее обращение</th><th></th></tr></thead>
+    <tbody>
+    {% for t in tokens %}
+    <tr class="{{ 'gone' if t.revoked_at }}">
+      <td class="num">{{ loop.index }}.</td>
+      <td>{{ t.name }}</td>
+      <td class="mono">{{ t.prefix }}…</td>
+      <td class="small">{{ t.created_at|dt }}{% if t.who %} · {{ t.who }}{% endif %}</td>
+      <td class="small">{{ t.last_used_at|dt or '—' }}</td>
+      <td class="act">{% if t.revoked_at %}<span class="tag">Отозван {{ t.revoked_at|date }}</span>
+        {% else %}<form method="post"><input type="hidden" name="id" value="{{ t.id }}"><button class="btn sm ghost danger" name="act" value="token_revoke" onclick='return confirm({{ ("Отозвать ключ «" ~ t.name ~ "»? Программа с этим ключом больше не получит данные.")|tojson }})'>Отозвать</button></form>{% endif %}</td>
+    </tr>
+    {% else %}<tr><td colspan="6" class="muted">Ключей ещё нет</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  <form method="post" class="panel-b form-grid with-btn" style="grid-template-columns:minmax(0,1fr) auto">
+    <label class="f"><span>Новый ключ — для программы</span><input type="text" name="name" placeholder="название программы"></label>
+    <button class="btn primary" name="act" value="token_add">Создать ключ</button>
+  </form>
+</div>
+{% endif %}
+{% endblock %}
