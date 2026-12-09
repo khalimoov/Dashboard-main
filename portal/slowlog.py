@@ -17,7 +17,7 @@ import time
 from datetime import datetime
 
 FILE = os.path.join("logs", "slow.log")
-_log = logging.getLogger("it-ngmk.slow")
+_log = logging.getLogger("it-portal.slow")
 _log.propagate = False
 _state = {"page": 1000, "sql": 300, "path": None}
 _lock = threading.Lock()

@@ -42,7 +42,7 @@
     const places = d.places.length ? d.places : (d.place ? [{ id: d.place, name: d.place_name }] : []);
     opts(f.elements.category, cats, '— без категории —');
     opts(f.elements.place, places, '— не указано —');
-    // всегда — «Заявки подразделений» и «Навои» (так заводят вручную); поменять можно здесь же
+    // всегда — «Заявки подразделений» и «Главный офис» (так заводят вручную); поменять можно здесь же
     f.elements.category.value = d.category ? String(d.category) : '';
     f.elements.place.value = d.place ? String(d.place) : '';
     if (!cats.length || !places.length) toast('GLPI не отдал список ' + (!cats.length ? 'категорий' : 'местоположений') + ' — у профиля GLPI нет права его читать. Номер можно указать в Mercury → Настройки → GLPI', true);

@@ -3,8 +3,8 @@
 Зачем отдельно: основной сервер (waitress) отвечает и сразу освобождает поток, а окно чата ждёт новостей часами.
 Здесь ждущее окно — это просто запись в памяти, а не занятый поток: тысячи окон не мешают порталу.
 
-    браузер  --GET /chat/events (cookie входа)-->  этот сервер  --LISTEN it_ngmk_chat-->  PostgreSQL
-    портал сохранил сообщение -> NOTIFY it_ngmk_chat {"c": переписка} -> участникам: event: chat
+    браузер  --GET /chat/events (cookie входа)-->  этот сервер  --LISTEN it_portal_chat-->  PostgreSQL
+    портал сохранил сообщение -> NOTIFY it_portal_chat {"c": переписка} -> участникам: event: chat
     окно получает событие и спрашивает у портала, что изменилось (/chat/api/sync) — права проверяет портал
 
 Ещё он знает, кто сейчас с открытым порталом (зелёная точка): presence.
@@ -36,7 +36,7 @@ MAX_TOTAL = 3000
 WAIT = 25           # с: сколько программа уведомлений ждёт «есть новое» в одном запросе
 MAX_DEVICES = 2000
 
-log = logging.getLogger("it-ngmk.chat")
+log = logging.getLogger("it-portal.chat")
 _started = {}
 
 
@@ -59,7 +59,7 @@ class Hub:
         d = self.cfg.db_params(schema)
         return await psycopg.AsyncConnection.connect(
             host=d["host"], port=d["port"], dbname=d["database"], user=d["user"], password=d["password"] or None,
-            application_name=f"it-ngmk chat-events {schema}", autocommit=True, connect_timeout=10)
+            application_name=f"it-portal chat-events {schema}", autocommit=True, connect_timeout=10)
 
     async def _query(self, which, sql, params):
         lock = self.core_lock if which == "core" else self.chat_lock
@@ -136,7 +136,7 @@ class Hub:
             self.broadcast("chat", dict(k=p.get("k", "users")))
 
     async def listen(self):
-        """LISTEN it_ngmk_chat; оборвалось — переподключиться и попросить все окна обновиться (могли пропустить)."""
+        """LISTEN it_portal_chat; оборвалось — переподключиться и попросить все окна обновиться (могли пропустить)."""
         from .store import CHANNEL
         delay = 1
         while True:
@@ -380,7 +380,7 @@ def main():
     from portal.config import Config
     cfg = Config()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
-    print(f"Доставка чата IT-NGMK: {cfg.host}:{cfg.chat_events_port}{PATH}")
+    print(f"Доставка чата IT-Portal: {cfg.host}:{cfg.chat_events_port}{PATH}")
     loop = _loop()
     asyncio.set_event_loop(loop)
     try:

@@ -1,0 +1,15 @@
+# systemd: резервная копия IT-Portal (python manage.py backup). Запускает таймер it-portal-backup.timer каждую ночь.
+# Ставит deploy/install.sh. Итог последней копии виден в портале: «Администрирование → Обслуживание».
+[Unit]
+Description=IT-Portal — резервная копия базы и файлов
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=itportal
+Group=itportal
+WorkingDirectory=/opt/it-portal
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/it-portal/.venv/bin/python manage.py backup
+Nice=10
+IOSchedulingClass=idle

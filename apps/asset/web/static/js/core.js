@@ -60,7 +60,7 @@ function cellText(v){ var s = esc(v==null?"":v); return '<td title="'+s+'">'+s+'
 function byId(list,id){ return (cfg[list]||[]).find(function(o){ return o.id===id; }); }
 function nameById(list,id){ var x=byId(list,id); return x?x.name:""; }
 /* Отделы. Одноимённые отделы бывают в разных подразделениях (ООТиЗ есть и в
-   ГМЗ-6, и в ГМЗ-7), поэтому список отделов всегда строится с оглядкой на
+   Филиал-1, и в Филиал-2), поэтому список отделов всегда строится с оглядкой на
    подразделение: выбрано — только его отделы и ещё не размеченные; не выбрано —
    все, сгруппированные по подразделениям, чтобы одинаковые названия не шли подряд. */
 function byName(a, b){ return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : a.name.toLowerCase() > b.name.toLowerCase() ? 1 : 0; }
@@ -468,14 +468,14 @@ var serverBuild = "";   /* приходит в /api/state — для пасха�
     if(++n < 5) return;
     n = 0;
     logo.classList.remove("spin"); void logo.getBoundingClientRect(); logo.classList.add("spin");
-    toast("Athena · IT Department Inventory · IT-NGMK " + (APP_VERSION || "—") +
+    toast("Athena · IT Department Inventory · IT-Portal " + (APP_VERSION || "—") +
           (serverBuild && serverBuild !== UI_BUILD ? " (сервер обновлён — обновите страницу)" : ""));
   });
   logo.addEventListener("animationend", function(){ logo.classList.remove("spin"); });
 })();
 
 /* ================== связь с сервером ================== */
-/* Приложение открыто внутри портала IT-NGMK по /asset: адреса API — от этого корня (APP_BASE задаёт страница). */
+/* Приложение открыто внутри портала IT-Portal по /asset: адреса API — от этого корня (APP_BASE задаёт страница). */
 function api(path, data){
   var opt = {credentials:"same-origin"};
   if(path.charAt(0) === "/" && path.charAt(1) !== "/") path = APP_BASE + path;
@@ -534,7 +534,7 @@ function loadState(){
     document.body.classList.toggle("nodict", !can("models.edit"));
     if(!screenRestored){
       screenRestored = true; restoreScreen();
-      /* портал IT-NGMK: напоминания об увольнениях — что осталось сделать в «Учёте» (общий скрипт портала) */
+      /* портал IT-Portal: напоминания об увольнениях — что осталось сделать в «Учёте» (общий скрипт портала) */
       var obr = document.createElement("script"); obr.src = "/static/offboard-remind.js?v=9"; obr.defer = true; document.head.appendChild(obr);
     }
     renderAll();
@@ -822,7 +822,7 @@ function applyPerms(){
 function systemDark(){
   return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
 }
-/* Тема общая для всего портала IT-NGMK: ключ «theme» (light | dark) — тот же у портала и «Заявок».
+/* Тема общая для всего портала IT-Portal: ключ «theme» (light | dark) — тот же у портала и «Заявок».
    Выбор запоминается только по кнопке; пока его нет — как в системе. */
 function savedTheme(){
   var t = null;

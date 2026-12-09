@@ -1,4 +1,4 @@
-"""Портал IT-NGMK: единый вход, дашборд приложений, пользователи, учреждения, Active Directory.
+"""Портал IT-Portal: единый вход, дашборд приложений, пользователи, учреждения, Active Directory.
 
 Структура:
   config.py     настройки (config.ini / переменные окружения IT_*)
@@ -34,7 +34,7 @@ def secret_key(cfg):
 
 def create_app(cfg, pool):
     app = Flask(__name__)
-    app.config.update(SECRET_KEY=secret_key(cfg), SESSION_COOKIE_NAME="itngmk_flash", IT_CONFIG=cfg)
+    app.config.update(SECRET_KEY=secret_key(cfg), SESSION_COOKIE_NAME="itportal_flash", IT_CONFIG=cfg)
     security.init(app, cfg)
     app.extensions["db_pool"] = pool
     app.teardown_appcontext(dbm.release_db)

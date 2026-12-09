@@ -45,7 +45,7 @@ def _master(data_dir, create):
 
 def _keys(data_dir, create=False):
     m = _master(data_dir, create)
-    return hmac.new(m, b"it-ngmk links enc", hashlib.sha256).digest(), hmac.new(m, b"it-ngmk links mac", hashlib.sha256).digest()
+    return hmac.new(m, b"it-portal links enc", hashlib.sha256).digest(), hmac.new(m, b"it-portal links mac", hashlib.sha256).digest()
 
 
 def _stream(key, nonce, n):

@@ -60,7 +60,7 @@ def _load_pc(rid, guard=True, edit=None):
 
 
 def _docname(r):
-    """Имя файла Word с префиксом учреждения заявки («ГМЗ-6_заявка на …»)."""
+    """Имя файла Word с префиксом учреждения заявки («Филиал-1_заявка на …»)."""
     org = orgs.get(get_db(), r["org_id"]) if r.get("org_id") else current_org()
     return docgen.filename(r, org["prefix"])
 

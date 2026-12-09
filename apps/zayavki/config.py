@@ -1,4 +1,4 @@
-"""Настройки «Mercury» внутри портала IT-NGMK: берутся из общего config.ini (portal.config.Config).
+"""Настройки «Mercury» внутри портала IT-Portal: берутся из общего config.ini (portal.config.Config).
 
 База — общая, своя схема zayavki. Адрес, порт, HTTPS и прокси — у всего сайта (run.py), здесь только то,
 что нужно самому приложению.

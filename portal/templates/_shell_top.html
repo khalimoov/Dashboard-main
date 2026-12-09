@@ -3,7 +3,7 @@
 {%- if me.a %}<img class="ps-av {{ size }}" src="/avatar/{{ me.id }}?v={{ me.a }}" alt="">{% else %}<span class="ps-av {{ size }} ps-c{{ me.id % 8 }}" aria-hidden="true">{{ me.i }}</span>{% endif -%}
 {%- endmacro -%}
 <header class="ps-top">
-  <a class="ps-logo" href="/" title="Главный экран портала · {{ version }}"><img src="/static/portal.svg" width="28" height="28" alt=""><span>IT-NGMK</span></a>
+  <a class="ps-logo" href="/" title="Главный экран портала · {{ version }}"><img src="/static/portal.svg" width="28" height="28" alt=""><span>IT-Portal</span></a>
   <nav class="ps-tabs" aria-label="Приложения">
     {%- for t in tabs %}<a class="ps-tab{{ ' on' if t.key == active }}" href="{{ t.url }}"{% if t.key == active %} aria-current="page"{% endif %} title="{{ t.title }}"><img src="{{ t.icon }}" width="20" height="20" alt=""><span>{{ t.title }}</span>{% if t.key == 'chat' %}<b class="ps-cnt" id="psChatCnt" hidden></b>{% elif t.key == 'tasks' %}<b class="ps-cnt" id="psTasksCnt" hidden></b>{% endif %}</a>{% endfor -%}
   </nav>
@@ -33,7 +33,7 @@
         {%- if user.source != 'ad' %}<a role="menuitem" href="/password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Сменить пароль</a>{% endif %}
         <a role="menuitem" href="/logout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>Выйти</a>
         {#- версия портала (portal/version.py, файл VERSION) — одна на все разделы #}
-        <div class="ps-ver" style="padding:8px 8px 2px;margin-top:4px;border-top:1px solid var(--line, #d9dfe8);color:var(--muted, #5b6880);font-size:11.5px">IT-NGMK {{ version }}</div>
+        <div class="ps-ver" style="padding:8px 8px 2px;margin-top:4px;border-top:1px solid var(--line, #d9dfe8);color:var(--muted, #5b6880);font-size:11.5px">IT-Portal {{ version }}</div>
       </div>
     </div>
     {%- endif %}

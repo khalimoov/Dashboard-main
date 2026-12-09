@@ -39,12 +39,12 @@ VIEW_TIMEOUT = 5
 KEY_URL, KEY_APP, KEY_VERIFY, KEY_CA = "glpi_url", "glpi_app_token", "glpi_verify", "glpi_ca"
 # номера категории и местоположения в GLPI — на случай, если профилю сотрудника не разрешено читать их списки
 KEY_CAT_ID, KEY_LOC_ID = "glpi_category_id", "glpi_location_id"
-CERT_HINT = ("сертификат GLPI выдан внутренним центром сертификации (NMMC), а сервер портала его не знает: "
+CERT_HINT = ("сертификат GLPI выдан внутренним центром сертификации (CORP), а сервер портала его не знает: "
              "вставьте сертификаты центра в «Сертификаты ЦС» (Mercury → Настройки → GLPI) или снимите «проверять сертификат»")
 TICKET_REQUEST = 2        # тип заявки GLPI: 1 — инцидент, 2 — запрос
 # что выбрано в окне сразу (так заводят заявки вручную); человек может поменять
 DEFAULT_CATEGORY = "Заявки подразделений"
-DEFAULT_LOCATION = "Навои"
+DEFAULT_LOCATION = "Главный офис"
 
 
 class GlpiError(Exception):
@@ -152,7 +152,7 @@ class Session:
             self.ctx = ssl._create_unverified_context()  # noqa: S323 — проверка отключена в настройках
         else:
             self.ctx = ssl.create_default_context()
-            if (c.get("ca") or "").strip():  # внутренний центр сертификации (NMMC) — к системным
+            if (c.get("ca") or "").strip():  # внутренний центр сертификации (CORP) — к системным
                 try:
                     self.ctx.load_verify_locations(cadata=c["ca"])
                 except (ssl.SSLError, ValueError):
@@ -335,7 +335,7 @@ def create_ticket(s, title, content, category, location, requesters):
 
 def upload(s, ticket_id, filename, data):
     """Файл — документом GLPI, привязанным к заявке."""
-    boundary = "----itngmk" + uuid.uuid4().hex
+    boundary = "----itportal" + uuid.uuid4().hex
     manifest = json.dumps({"input": {"name": filename, "_filename": [filename], "itemtype": "Ticket",
                                      "items_id": int(ticket_id)}}, ensure_ascii=False)
     mime = mimetypes.guess_type(filename)[0] or "application/octet-stream"

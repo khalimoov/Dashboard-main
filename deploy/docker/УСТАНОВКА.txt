@@ -1,8 +1,8 @@
-IT-NGMK — УСТАНОВКА В DOCKER БЕЗ ИНТЕРНЕТА (Linux)
+IT-Portal — УСТАНОВКА В DOCKER БЕЗ ИНТЕРНЕТА (Linux)
 ==================================================
 
 В пакете:
-  images.tar          образы: портал (it-ngmk) и PostgreSQL 18
+  images.tar          образы: портал (it-portal) и PostgreSQL 18
   docker-compose.yml  два контейнера: db (база) и app (портал), ничего не скачивает
   install.sh          первая установка
   update.sh           ОБНОВЛЕНИЕ до новой версии: данные остаются, перед обновлением — резервная копия
@@ -19,24 +19,24 @@ IT-NGMK — УСТАНОВКА В DOCKER БЕЗ ИНТЕРНЕТА (Linux)
 ОБНОВЛЕНИЕ (портал уже установлен — данные остаются, ничего удалять не нужно)
 -----------------------------------------------------------------------------
 
-  mkdir -p /tmp/new && tar -xzf it-ngmk-docker-offline-*.tar.gz -C /tmp/new
-  sh /tmp/new/it-ngmk-docker-offline/update.sh
+  mkdir -p /tmp/new && tar -xzf it-portal-docker-offline-*.tar.gz -C /tmp/new
+  sh /tmp/new/it-portal-docker-offline/update.sh
   rm -rf /tmp/new
 
-  update.sh сделает резервную копию базы и файлов, положит новый пакет на место прежнего (/opt/it-ngmk/
-  it-ngmk-docker-offline, .env не трогает) и перезапустит портал. Таблицы базы обновятся сами.
+  update.sh сделает резервную копию базы и файлов, положит новый пакет на место прежнего (/opt/it-portal/
+  it-portal-docker-offline, .env не трогает) и перезапустит портал. Таблицы базы обновятся сами.
   reset.sh для обновления НЕ запускать — он удаляет всё, вместе с данными.
 
 
 УСТАНОВКА С НУЛЯ (всё прежнее удалить: и портал, и старый «Учёт»)
 -----------------------------------------------------------------
 
-  mkdir -p /tmp/new && tar -xzf it-ngmk-docker-offline-*.tar.gz -C /tmp/new
-  sh /tmp/new/it-ngmk-docker-offline/reset.sh
-       покажет найденное (контейнеры, базы, образы, папки /opt/it-ngmk, /opt/asset-it, /opt/athena, cron) и удалит
-       после ввода слова УДАЛИТЬ. Резервные копии портала откладываются в /root/it-ngmk-old-backup-<дата>.
-  mkdir -p /opt/it-ngmk && mv /tmp/new/it-ngmk-docker-offline /opt/it-ngmk/ && rm -rf /tmp/new
-  cd /opt/it-ngmk/it-ngmk-docker-offline
+  mkdir -p /tmp/new && tar -xzf it-portal-docker-offline-*.tar.gz -C /tmp/new
+  sh /tmp/new/it-portal-docker-offline/reset.sh
+       покажет найденное (контейнеры, базы, образы, папки /opt/it-portal, /opt/asset-it, /opt/athena, cron) и удалит
+       после ввода слова УДАЛИТЬ. Резервные копии портала откладываются в /root/it-portal-old-backup-<дата>.
+  mkdir -p /opt/it-portal && mv /tmp/new/it-portal-docker-offline /opt/it-portal/ && rm -rf /tmp/new
+  cd /opt/it-portal/it-portal-docker-offline
   sh install.sh
        Работа через Nginx Proxy Manager по имени (https://portal.example.com) включена сама (PROXIES=1 в .env);
        по адресу сервера :8100 портал тоже открывается.
@@ -50,15 +50,15 @@ IT-NGMK — УСТАНОВКА В DOCKER БЕЗ ИНТЕРНЕТА (Linux)
 1. РАСПАКОВАТЬ НА СЕРВЕРЕ
 -------------------------
 
-  sudo mkdir -p /opt/it-ngmk
-  sudo tar -xzf it-ngmk-docker-offline-*.tar.gz -C /opt/it-ngmk
-  cd /opt/it-ngmk/it-ngmk-docker-offline
+  sudo mkdir -p /opt/it-portal
+  sudo tar -xzf it-portal-docker-offline-*.tar.gz -C /opt/it-portal
+  cd /opt/it-portal/it-portal-docker-offline
 
 
 2. УСТАНОВИТЬ
 -------------
 
-  Распаковывайте в свою папку (/opt/it-ngmk), не в папку старого «Учёта». Сайт старого «Учёта» больше не нужен —
+  Распаковывайте в свою папку (/opt/it-portal), не в папку старого «Учёта». Сайт старого «Учёта» больше не нужен —
   остановите его сразу (его БАЗУ не трогать: из неё migrate.sh переносит данные):
 
        docker stop $(docker ps -q --filter ancestor=asset-it:latest)
@@ -66,7 +66,7 @@ IT-NGMK — УСТАНОВКА В DOCKER БЕЗ ИНТЕРНЕТА (Linux)
 
   sudo sh install.sh
 
-  Загрузит образы, создаст .env со случайным паролем базы, папки /opt/it-ngmk/{data,backup,import},
+  Загрузит образы, создаст .env со случайным паролем базы, папки /opt/it-portal/{data,backup,import},
   поднимет контейнеры и ночную копию (cron, 02:30). В конце напишет адрес.
   Сейчас портал пустой: вход admin / admin. Данные — шаг 3.
 
@@ -76,33 +76,33 @@ IT-NGMK — УСТАНОВКА В DOCKER БЕЗ ИНТЕРНЕТА (Linux)
 3. ПЕРЕНЕСТИ ДАННЫЕ
 -------------------
 
-  а) На КОМПЬЮТЕРЕ, где сейчас работает портал (C:\Projects\it-ngmk), сделать свежую копию:
+  а) На КОМПЬЮТЕРЕ, где сейчас работает портал (C:\Projects\it-portal), сделать свежую копию:
 
        .venv\Scripts\python.exe manage.py backup
 
-     В папке C:\Projects\it-ngmk\backup появятся it-ngmk-ГГГГММДД-ЧЧММСС.zip и папка store\.
+     В папке C:\Projects\it-portal\backup появятся it-portal-ГГГГММДД-ЧЧММСС.zip и папка store\.
 
-  б) Скопировать на сервер в /opt/it-ngmk/import/ (флешка, WinSCP):
-       - самый новый it-ngmk-….zip
+  б) Скопировать на сервер в /opt/it-portal/import/ (флешка, WinSCP):
+       - самый новый it-portal-….zip
        - папку store целиком
-       - файл C:\Projects\it-ngmk\data\vault.key (ключ скрытых заметок «Ссылок»)
+       - файл C:\Projects\it-portal\data\vault.key (ключ скрытых заметок «Ссылок»)
 
   в) На сервере:
 
-       cd /opt/it-ngmk/it-ngmk-docker-offline
+       cd /opt/it-portal/it-portal-docker-offline
        sudo sh migrate.sh
 
      Спросит подтверждение и сделает:
        - копию базы старого «Учёта» прямо из его контейнера (полная копия на всякий случай остаётся в
-         /opt/it-ngmk/import/asset_it-full-….dump);
+         /opt/it-portal/import/asset_it-full-….dump);
        - базу портала — из копии с компьютера: заявки, сотрудники, сканы, чат, новости, база знаний, ссылки,
          пользователи (заменяется целиком);
        - «Athena» — из старой базы (тестовый «Учёт» с компьютера не переносится);
        - пользователи «Учёта» связываются с пользователями портала по логину, их старые пароли подходят.
 
-     Если учреждение в старом «Учёте» называется иначе, чем в «Заявках» (например «Основное», а надо «ГМЗ-6»):
+     Если учреждение в старом «Учёте» называется иначе, чем в «Заявках» (например «Основное», а надо «Филиал-1»):
 
-       sudo sh migrate.sh --map-org "Основное=ГМЗ-6"
+       sudo sh migrate.sh --map-org "Основное=Филиал-1"
 
      Базу старого «Учёта» migrate.sh находит сам (контейнер PostgreSQL с базой asset_it), его сайт для этого
      не нужен — можно остановить заранее. Если найдёт не тот контейнер — укажите свой:
@@ -125,8 +125,8 @@ IT-NGMK — УСТАНОВКА В DOCKER БЕЗ ИНТЕРНЕТА (Linux)
 ОБНОВЛЕНИЕ НА НОВУЮ ВЕРСИЮ
 --------------------------
 
-  sudo tar -xzf it-ngmk-docker-offline-<новая>.tar.gz -C /opt/it-ngmk
-  cd /opt/it-ngmk/it-ngmk-docker-offline && sudo sh install.sh
+  sudo tar -xzf it-portal-docker-offline-<новая>.tar.gz -C /opt/it-portal
+  cd /opt/it-portal/it-portal-docker-offline && sudo sh install.sh
 
   .env, база и файлы остаются; схема базы доводится до новой версии сама при старте.
 
@@ -134,15 +134,15 @@ IT-NGMK — УСТАНОВКА В DOCKER БЕЗ ИНТЕРНЕТА (Linux)
 ЧТО ГДЕ ЛЕЖИТ
 -------------
 
-  том docker «it-ngmk_pgdata»       база PostgreSQL 18
-  /opt/it-ngmk/data                 ключи (secret.key, vault.key), файлы чата, журналы
-  /opt/it-ngmk/backup               ночные копии (it-ngmk-….zip) и хранилище файлов store/ — копируйте на другой диск
-  /opt/it-ngmk/import               файлы для переноса (migrate.sh)
+  том docker «it-portal_pgdata»       база PostgreSQL 18
+  /opt/it-portal/data                 ключи (secret.key, vault.key), файлы чата, журналы
+  /opt/it-portal/backup               ночные копии (it-portal-….zip) и хранилище файлов store/ — копируйте на другой диск
+  /opt/it-portal/import               файлы для переноса (migrate.sh)
   /opt/asset-it/documents           архив накладных «Учёта» (та же папка, что у старого «Учёта»)
-  /opt/it-ngmk/it-ngmk-docker-offline/.env   пароль базы — не пересылать
+  /opt/it-portal/it-portal-docker-offline/.env   пароль базы — не пересылать
 
 
-ПОВСЕДНЕВНОЕ (из /opt/it-ngmk/it-ngmk-docker-offline)
+ПОВСЕДНЕВНОЕ (из /opt/it-portal/it-portal-docker-offline)
 -----------------------------------------------------
 
   состояние                 docker compose ps

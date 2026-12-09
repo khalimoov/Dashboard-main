@@ -1,6 +1,6 @@
-# IT-NGMK — образ портала (портал + «Заявки ИТ» + «Учёт ИТ» + чат + база знаний), сервер waitress.
-# База — отдельный контейнер PostgreSQL 18 (docker-compose.yml). Собирается из корня it-ngmk:
-#     docker build -f deploy/docker/Dockerfile -t it-ngmk:latest .
+# IT-Portal — образ портала (портал + «Заявки ИТ» + «Учёт ИТ» + чат + база знаний), сервер waitress.
+# База — отдельный контейнер PostgreSQL 18 (docker-compose.yml). Собирается из корня it-portal:
+#     docker build -f deploy/docker/Dockerfile -t it-portal:latest .
 FROM python:3.13-slim
 
 ENV PYTHONUNBUFFERED=1 \

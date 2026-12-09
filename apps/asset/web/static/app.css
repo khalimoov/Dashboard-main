@@ -48,7 +48,7 @@ h2{font-size:15px;margin:0 0 10px;font-weight:650}
 .sub{color:var(--muted);font-size:12.5px;margin-top:2px}
 
 /* ---------- каркас: боковая панель + рабочая область ----------
-   Общий каркас портала IT-NGMK (portal/shell.py): сверху — шапка портала (/static/shell.css, высота --ps-h),
+   Общий каркас портала IT-Portal (portal/shell.py): сверху — шапка портала (/static/shell.css, высота --ps-h),
    слева — светлое меню, как у всех приложений портала. Цвета меню — переменные --side-* (тут — светлые;
    тёмные значения в :root остаются для выбора учреждения, он в тёмной шапке) */
 .app{display:flex;align-items:flex-start;min-height:calc(100vh - var(--ps-h,0px))}
@@ -897,7 +897,7 @@ header.top .plan-tools + .scopepick{margin-left:0}
 .pm-what{padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2)}
 .pm-what .mono{font-family:ui-monospace,Consolas,"Courier New",monospace;font-size:12.5px;color:var(--muted)}
 
-/* портал IT-NGMK: строка над названием программы — назад на главный экран портала */
+/* портал IT-Portal: строка над названием программы — назад на главный экран портала */
 .side-portal{display:flex;align-items:center;gap:7px;margin:-4px 0 10px;padding:6px 10px 10px;
   border-bottom:1px solid var(--side-line);color:var(--side-muted);font-size:12px;font-weight:600;
   letter-spacing:.03em;text-decoration:none}
@@ -906,7 +906,7 @@ header.top .plan-tools + .scopepick{margin-left:0}
 .side-portal:hover .sp-back{transform:translateX(-2px)}
 .side-portal .pc-logo{width:18px;height:18px;flex:none}
 
-/* портал IT-NGMK: без поясняющих подсказок (предупреждения и итоги действий остаются) */
+/* портал IT-Portal: без поясняющих подсказок (предупреждения и итоги действий остаются) */
 #at_hint,#rg_kindHint,#specHint,#applyHint,#prNote{display:none !important}
 /* история: подробности события («Добавлено в учёт» — все поля) свёрнуты */
 .hist-more{display:inline}

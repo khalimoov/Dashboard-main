@@ -24,7 +24,7 @@ def _need_right():
 
 
 def _title(db, r):
-    """«ГМЗ-6 Рамазонов У.О.» — префикс учреждения (как в имени файла Word) и сотрудники заявки."""
+    """«Филиал-1 Рамазонов У.О.» — префикс учреждения (как в имени файла Word) и сотрудники заявки."""
     org = orgs.get(db, r["org_id"]) or {}
     who = ", ".join(e["short_fio"] or e["fio"] for e in r["employees"])
     return " ".join(x for x in ((org.get("prefix") or org.get("name") or "").strip(), who) if x)[:TITLE_MAX]

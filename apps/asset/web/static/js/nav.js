@@ -91,7 +91,7 @@ var NAV_PERM = {staff:"staff.view", roles:"staff.view", dels:"deletions.view", a
   acttpl:"acttpl.view"};
 function navAllowed(v){
   /* пользователи ИТ, их права (галочки по разделам — в карточке пользователя портала), подключение к AD и сами
-     учреждения — в портале IT-NGMK; своих ролей внутри «Athena» нет */
+     учреждения — в портале IT-Portal; своих ролей внутри «Athena» нет */
   if(v === "staff" || v === "roles" || v === "ad" || v === "orgs") return false;
   /* сводка по всем учреждениям — начальнику отдела, а не только администратору */
   if(v === "all") return !!(me && me.seesAllOrgs);

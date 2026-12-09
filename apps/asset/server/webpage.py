@@ -34,7 +34,7 @@ def _part(rel, depth=0):
 
 
 def render(build="", inline=False, base="", version=""):
-    """base — корень приложения на сайте («/asset» внутри портала IT-NGMK): к нему ведут /static/ и API."""
+    """base — корень приложения на сайте («/asset» внутри портала IT-Portal): к нему ведут /static/ и API."""
     html = _part("index.html")
     if base and not inline:
         html = html.replace('"/static/', '"' + base + '/static/')

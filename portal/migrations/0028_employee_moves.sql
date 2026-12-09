@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS employee_moves (
     to_department    text NOT NULL DEFAULT '',
     to_position      text NOT NULL DEFAULT '',
     source           text NOT NULL DEFAULT 'ad' CHECK (source IN ('ad', 'transfer', 'manual')),
-    case_ident       text NOT NULL DEFAULT '',   -- заявка «Перевод» в «TO DO» (GMZ6-12)
+    case_ident       text NOT NULL DEFAULT '',   -- заявка «Перевод» в «TO DO» (FIL1-12)
     who              text NOT NULL DEFAULT ''    -- кто перевёл (по заявке или вручную)
 );
 CREATE INDEX IF NOT EXISTS employee_moves_emp ON employee_moves (employee_id, at DESC);

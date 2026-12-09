@@ -281,7 +281,7 @@ _SSL = ssl._create_unverified_context()  # noqa: S323 — внутренние �
 
 
 def _get(url, limit):
-    req = urllib.request.Request(url, headers={"User-Agent": "IT-NGMK links", "Accept": "*/*"})
+    req = urllib.request.Request(url, headers={"User-Agent": "IT-Portal links", "Accept": "*/*"})
     with urllib.request.urlopen(req, timeout=TIMEOUT, context=_SSL) as r:  # noqa: S310 — только http(s), см. norm_url
         return r.read(limit + 1), r.headers.get_content_type()
 

@@ -1,8 +1,8 @@
-"""Запуск IT-NGMK: портал + «Mercury» (/zayavki/) + «Athena» (/asset/) — один процесс, один порт (waitress).
+"""Запуск IT-Portal: портал + «Mercury» (/zayavki/) + «Athena» (/asset/) — один процесс, один порт (waitress).
 
     python run.py            адрес и порт — из config.ini (по умолчанию http://0.0.0.0:8000)
 
-На Linux-сервере — служба systemd (deploy/it-ngmk.service), перед ней nginx с HTTPS (deploy/nginx-*.conf).
+На Linux-сервере — служба systemd (deploy/it-portal.service), перед ней nginx с HTTPS (deploy/nginx-*.conf).
 """
 import os
 import sys
@@ -83,27 +83,27 @@ def build(cfg=None, background=True, log=print, first_admin=True):
     os.environ["ASSET_DSN"] = cfg.dsn("asset")
     os.environ.setdefault("DOCS_PATH", cfg.asset_docs)
 
-    pool = pdb.Pool(cfg.db_params("core"), schema="core", app_name="it-ngmk core")
+    pool = pdb.Pool(cfg.db_params("core"), schema="core", app_name="it-portal core")
     with pool.connection() as db:
         for name in pdb.migrate(db):
             log(f"  портал: миграция {name}")
     # «Ссылки» — своя схема links и своё подключение (portal/links.py)
-    links_pool = pdb.Pool(cfg.db_params("links"), schema="links", app_name="it-ngmk links")
+    links_pool = pdb.Pool(cfg.db_params("links"), schema="links", app_name="it-portal links")
     with links_pool.connection() as db:
         for name in pdb.migrate(db, schema="links", folder=pdb.LINKS_MIGRATIONS_DIR):
             log(f"  «Ссылки»: миграция {name}")
     # чат — своя схема chat и своё подключение (portal/chat)
-    chat_pool = pdb.Pool(cfg.db_params("chat"), schema="chat", app_name="it-ngmk chat")
+    chat_pool = pdb.Pool(cfg.db_params("chat"), schema="chat", app_name="it-portal chat")
     with chat_pool.connection() as db:
         for name in pdb.migrate(db, schema="chat", folder=pdb.CHAT_MIGRATIONS_DIR):
             log(f"  чат: миграция {name}")
     # база знаний — своя схема kb и своё подключение (portal/kb)
-    kb_pool = pdb.Pool(cfg.db_params("kb"), schema="kb", app_name="it-ngmk kb")
+    kb_pool = pdb.Pool(cfg.db_params("kb"), schema="kb", app_name="it-portal kb")
     with kb_pool.connection() as db:
         for name in pdb.migrate(db, schema="kb", folder=pdb.KB_MIGRATIONS_DIR):
             log(f"  база знаний: миграция {name}")
     # «TO DO» — своя схема tasks и своё подключение (portal/tasks)
-    tasks_pool = pdb.Pool(cfg.db_params("tasks"), schema="tasks", app_name="it-ngmk tasks")
+    tasks_pool = pdb.Pool(cfg.db_params("tasks"), schema="tasks", app_name="it-portal tasks")
     with tasks_pool.connection() as db:
         for name in pdb.migrate(db, schema="tasks", folder=pdb.TASKS_MIGRATIONS_DIR):
             log(f"  «TO DO»: миграция {name}")
@@ -169,7 +169,7 @@ def main():
         sys.exit(1)
     shown = "localhost" if cfg.host in ("0.0.0.0", "") else cfg.host
     print()
-    print("  IT-NGMK — портал ИТ: «Mercury», «Athena-отдела», «Ссылки», чат, база знаний")
+    print("  IT-Portal — портал ИТ: «Mercury», «Athena-отдела», «Ссылки», чат, база знаний")
     print(f"  адрес:   http://{shown}:{cfg.port}" + ("   (сайт — по HTTPS через nginx)" if cfg.https else ""))
     print(f"  база:    {cfg.describe_db()}" + ("   (у приложений — свои пользователи)" if cfg.schema_users["core"][0] else ""))
     if cfg.chat_events_port and cfg.chat_events_inline:
@@ -178,7 +178,7 @@ def main():
     print()
     # за прокси X-Forwarded-* разбирает ProxyFix (security.wrap_site, ровно cfg.proxies прокси); сам waitress
     # по умолчанию эти заголовки вычищает — тогда сайт за https-прокси считал бы себя http и отклонял вход как CSRF
-    serve(site, host=cfg.host, port=cfg.port, threads=cfg.threads, ident="IT-NGMK",
+    serve(site, host=cfg.host, port=cfg.port, threads=cfg.threads, ident="IT-Portal",
           max_request_body_size=200 * 1024 * 1024, clear_untrusted_proxy_headers=not cfg.proxies)
 
 

@@ -1,6 +1,6 @@
-// IT-NGMK уведомления — значок возле часов: новые сообщения чата портала как уведомления Windows,
+// IT-Portal уведомления — значок возле часов: новые сообщения чата портала как уведомления Windows,
 // даже когда браузер закрыт. Сборка — build.bat рядом (компилятор C#, который есть в каждой Windows), результат —
-// itngmk-notify.exe рядом же; портал отдаёт его в «Администрирование → Программы» (portal/tools/__init__.py)
+// itportal-notify.exe рядом же; портал отдаёт его в «Администрирование → Программы» (portal/tools/__init__.py)
 // и сотрудникам — в меню «Уведомления на компьютер» (/notify/).
 //
 // Как работает:
@@ -8,12 +8,12 @@
 //     или спрашивает при первом запуске;
 //   * подключение без пароля: программа открывает в браузере /notify/link?code=…, человек (уже вошедший в портал)
 //     нажимает «Подключить», программа забирает свой ключ (/notify/api/device/claim). Ключ хранится в
-//     %LOCALAPPDATA%\IT-NGMK\notify.ini, зашифрованный для этого пользователя Windows (DPAPI);
+//     %LOCALAPPDATA%\IT-CORP\notify.ini, зашифрованный для этого пользователя Windows (DPAPI);
 //   * ждёт «есть новое» у доставки чата (долгий запрос /chat/events/wait, до 25 с), затем спрашивает
 //     /notify/api/device/state — счётчик и самое новое непрочитанное — и показывает уведомление;
-//   * копирует себя в %LOCALAPPDATA%\IT-NGMK и ставит в автозапуск (меню значка — «Запускать вместе с Windows»);
-//     лежит в папке программ комбината C:\ngmk (на неё — исключение Kaspersky) — работает прямо оттуда, не копируясь;
-//   * itngmk-notify.exe /allusers (от администратора, например задачей Kaspersky Security Center) — автозапуск
+//   * копирует себя в %LOCALAPPDATA%\IT-Portal и ставит в автозапуск (меню значка — «Запускать вместе с Windows»);
+//     лежит в папке программ комбината C:\ItPortal (на неё — исключение Kaspersky) — работает прямо оттуда, не копируясь;
+//   * itportal-notify.exe /allusers (от администратора, например задачей Kaspersky Security Center) — автозапуск
 //     для всех пользователей компьютера (HKLM\...\Run), /allusers-off — убрать его. Окно при этом не открывается.
 using System;
 using System.Collections.Generic;
@@ -32,14 +32,14 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyTitle("IT-NGMK уведомления")]
-[assembly: AssemblyDescription("Уведомления о сообщениях чата портала IT-NGMK")]
-[assembly: AssemblyProduct("IT-NGMK")]
-[assembly: AssemblyCompany("IT-NGMK")]
+[assembly: AssemblyTitle("IT-Portal уведомления")]
+[assembly: AssemblyDescription("Уведомления о сообщениях чата портала IT-Portal")]
+[assembly: AssemblyProduct("IT-Portal")]
+[assembly: AssemblyCompany("IT-Portal")]
 [assembly: AssemblyVersion("1.0.0.0")]
 [assembly: AssemblyFileVersion("1.0.0.0")]
 
-namespace ItNgmk.Notify
+namespace ItPortal.Notify
 {
     static class Program
     {
@@ -64,7 +64,7 @@ namespace ItNgmk.Notify
             try
             {
                 bool created;
-                using (var mutex = new Mutex(true, @"Local\ITNGMK-Notify", out created))
+                using (var mutex = new Mutex(true, @"Local\ITPORTAL-Notify", out created))
                 {
                     if (!created)
                     {
@@ -105,7 +105,7 @@ namespace ItNgmk.Notify
 
         // сигнал «выйти» работающей копии (Tray слушает его); копия старой версии сигнала не знает —
         // тогда подсказка закрыть её через меню значка
-        public const string QuitEvent = @"Local\ITNGMK-Notify-Quit";
+        public const string QuitEvent = @"Local\ITPORTAL-Notify-Quit";
         static void AskOtherToQuit()
         {
             try { using (var ev = EventWaitHandle.OpenExisting(QuitEvent)) ev.Set(); }
@@ -113,7 +113,7 @@ namespace ItNgmk.Notify
         }
     }
 
-    // ------------------------------------------------------------------ журнал запуска: %LOCALAPPDATA%\IT-NGMK\notify.log
+    // ------------------------------------------------------------------ журнал запуска: %LOCALAPPDATA%\IT-CORP\notify.log
     // Последние запуски и ошибки — чтобы понять, почему программа не появилась возле часов.
     static class Log
     {
@@ -155,7 +155,7 @@ namespace ItNgmk.Notify
         }
     }
 
-    // ------------------------------------------------------------------ настройки (%LOCALAPPDATA%\IT-NGMK\notify.ini)
+    // ------------------------------------------------------------------ настройки (%LOCALAPPDATA%\IT-CORP\notify.ini)
     class Settings
     {
         public string Server = "", Token = "", Name = "";
@@ -163,11 +163,11 @@ namespace ItNgmk.Notify
         public bool Autostart = true;
         public bool Existed;   // настройки уже были — программа запускалась у этого пользователя раньше
         static readonly object Lock = new object();
-        static readonly byte[] Entropy = Encoding.UTF8.GetBytes("IT-NGMK notify");
+        static readonly byte[] Entropy = Encoding.UTF8.GetBytes("IT-Portal notify");
 
         public static string Dir
         {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IT-NGMK"); }
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IT-Portal"); }
         }
         static string FilePath { get { return Path.Combine(Dir, "notify.ini"); } }
 
@@ -223,8 +223,8 @@ namespace ItNgmk.Notify
     // ------------------------------------------------------------------ значок возле часов
     class Tray : ApplicationContext
     {
-        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "IT-NGMK уведомления";
-        public const string Title = "IT-NGMK уведомления";
+        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "IT-Portal уведомления";
+        public const string Title = "IT-Portal уведомления";
         readonly Settings s;
         readonly NotifyIcon icon;
         readonly Control ui;
@@ -313,7 +313,7 @@ namespace ItNgmk.Notify
 
         static string ServerFromFile()
         {
-            // портал дописывает в конец скачиваемого файла: \r\nITNGMK-SERVER:<адрес>\r\n
+            // портал дописывает в конец скачиваемого файла: \r\nITPORTAL-SERVER:<адрес>\r\n
             try
             {
                 using (var f = new FileStream(Application.ExecutablePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
@@ -323,7 +323,7 @@ namespace ItNgmk.Notify
                     f.Seek(-n, SeekOrigin.End);
                     f.Read(buf, 0, n);
                     string tail = Encoding.UTF8.GetString(buf);
-                    int i = tail.LastIndexOf("ITNGMK-SERVER:", StringComparison.Ordinal);
+                    int i = tail.LastIndexOf("ITPORTAL-SERVER:", StringComparison.Ordinal);
                     if (i < 0) return "";
                     string v = tail.Substring(i + 14);
                     int e = v.IndexOfAny(new[] { '\r', '\n', '\0' });
@@ -338,7 +338,7 @@ namespace ItNgmk.Notify
             using (var f = new Form { Text = Title, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
                                       StartPosition = FormStartPosition.CenterScreen, ClientSize = new Size(420, 130), TopMost = true })
             {
-                var l = new Label { Text = "Адрес портала IT-NGMK (как в браузере), например http://192.168.0.10:8100", Left = 12, Top = 12, Width = 396, Height = 34 };
+                var l = new Label { Text = "Адрес портала IT-Portal (как в браузере), например http://192.168.0.10:8100", Left = 12, Top = 12, Width = 396, Height = 34 };
                 var tb = new TextBox { Left = 12, Top = 50, Width = 396 };
                 var ok = new Button { Text = "Готово", Left = 252, Top = 88, Width = 75, DialogResult = DialogResult.OK };
                 var no = new Button { Text = "Отмена", Left = 333, Top = 88, Width = 75, DialogResult = DialogResult.Cancel };
@@ -348,10 +348,10 @@ namespace ItNgmk.Notify
             }
         }
 
-        // ---- установка: копия в %LOCALAPPDATA%\IT-NGMK и автозапуск.
-        // Из папки программ комбината (C:\ngmk, D:\ngmk… — в корне диска) не копируется: работает прямо оттуда,
+        // ---- установка: копия в %LOCALAPPDATA%\IT-Portal и автозапуск.
+        // Из папки программ комбината (C:\ItPortal, D:\ItPortal… — в корне диска) не копируется: работает прямо оттуда,
         // там её видит исключение Kaspersky; прежняя копия в профиле тогда удаляется.
-        static string InstalledPath { get { return Path.Combine(Settings.Dir, "itngmk-notify.exe"); } }
+        static string InstalledPath { get { return Path.Combine(Settings.Dir, "itportal-notify.exe"); } }
         static string Me { get { return Path.GetFullPath(Application.ExecutablePath); } }
 
         static bool InCompanyDir
@@ -361,7 +361,7 @@ namespace ItNgmk.Notify
                 try
                 {
                     string dir = Path.GetDirectoryName(Me).TrimEnd('\\');
-                    return string.Equals(dir, Path.Combine(Path.GetPathRoot(Me), "ngmk"), StringComparison.OrdinalIgnoreCase);
+                    return string.Equals(dir, Path.Combine(Path.GetPathRoot(Me), "ItPortal"), StringComparison.OrdinalIgnoreCase);
                 }
                 catch { return false; }
             }
@@ -407,7 +407,7 @@ namespace ItNgmk.Notify
             catch { }
         }
 
-        // itngmk-notify.exe /allusers | /allusers-off — от администратора; код выхода 0 — готово, 1 — нет прав или ошибка
+        // itportal-notify.exe /allusers | /allusers-off — от администратора; код выхода 0 — готово, 1 — нет прав или ошибка
         public static int SetMachineAutostart(bool on)
         {
             try
@@ -454,7 +454,7 @@ namespace ItNgmk.Notify
             rq.Method = method;
             rq.Timeout = timeoutMs;
             rq.ReadWriteTimeout = timeoutMs;
-            rq.UserAgent = "IT-NGMK-Notify/1.0";
+            rq.UserAgent = "IT-Portal-Notify/1.0";
             rq.KeepAlive = true;
             if (!string.IsNullOrEmpty(token)) rq.Headers["Authorization"] = "Bearer " + token;
             if (body != null)
@@ -701,7 +701,7 @@ namespace ItNgmk.Notify
                 : unread + unreadTasks == 0 ? "нового нет"
                 : (unread > 0 ? "сообщений: " + unread : "") + (unread > 0 && unreadTasks > 0 ? ", " : "") +
                   (unreadTasks > 0 ? "TO DO: " + unreadTasks : "");
-            icon.Text = Cut("IT-NGMK — " + tip, 63);
+            icon.Text = Cut("IT-Portal — " + tip, 63);
         }
 
         void Open(string path)

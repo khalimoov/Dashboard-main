@@ -135,7 +135,7 @@ _pool = {}
 def _db(cfg):
     """Подключение хозяина базы (все схемы)."""
     if "p" not in _pool:
-        _pool["p"] = Pool(cfg.database, schema="core", size=1, app_name="it-ngmk org-merge")
+        _pool["p"] = Pool(cfg.database, schema="core", size=1, app_name="it-portal org-merge")
     return _pool["p"]
 
 

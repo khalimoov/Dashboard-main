@@ -7,7 +7,7 @@
 Если учётка пропала из папки (удалена или отключена), сотрудник помечается «удалён из AD»,
 а программа напоминает сделать заявку на удаление его полномочий.
 
-Подключение к домену одно на всех, а папка (OU) и исключения — свои у каждого учреждения. В портале IT-NGMK
+Подключение к домену одно на всех, а папка (OU) и исключения — свои у каждого учреждения. В портале IT-Portal
 всё это настраивается в портале (схема core: core.settings, core.org_settings) — отсюда только читается;
 загрузку запускает портал (по кнопке и по расписанию) через run_sync(items=...).
 Учётка, переехавшая в папку другого учреждения, переходит туда вместе с карточкой, а не «увольняется».
@@ -28,7 +28,7 @@ DEFAULTS = dict(
     ad_tls="none",             # none | ldaps | starttls
     ad_user="",                # DOMAIN\user или user@domain
     ad_password="",
-    ad_base="",                # OU=ГМЗ-6,DC=ngmk,DC=local
+    ad_base="",                # OU=Филиал-1,DC=corp,DC=local
     ad_fio_attr="description",  # description | displayName | cn | parts (sn + givenName + middleName)
     ad_disabled_removed="1",   # отключённая учётка = сотрудник уволен
     ad_interval="60",          # минут между автосинхронизациями; 0 — только вручную
@@ -144,7 +144,7 @@ def lines(text):
 
 
 def login_key(login):
-    """'NGMK\\ivanov', 'ivanov@ngmk.local', 'Ivanov' -> 'ivanov'"""
+    """'CORP\\ivanov', 'ivanov@corp.local', 'Ivanov' -> 'ivanov'"""
     return login.strip().split("\\")[-1].split("@")[0].lower()
 
 
@@ -290,9 +290,9 @@ def _escape(v):
 
 
 def domain_root(db):
-    """Корень домена (DC=ngmk,DC=uz): из настроек портала или из папки любого учреждения."""
+    """Корень домена (DC=corp,DC=local): из настроек портала или из папки любого учреждения."""
     root = db.value("SELECT value FROM core.settings WHERE key = 'ad_root'") or ""
-    # «DC=ngmk, DC=uz» -> «DC=ngmk,DC=uz»: пробелы вокруг «,» и «=» ldap3 не принимает
+    # «DC=corp, DC=local» -> «DC=corp,DC=local»: пробелы вокруг «,» и «=» ldap3 не принимает
     root = ",".join("=".join(x.strip() for x in p.split("=", 1)) for p in split_dn(root) if p)
     if root:
         return root

@@ -96,7 +96,7 @@ class Database:
 class Pool:
     """Простой пул: подключение по SCRAM на чистом Python небыстрое, поэтому переиспользуем."""
 
-    def __init__(self, params, schema="core", size=8, app_name="it-ngmk"):
+    def __init__(self, params, schema="core", size=8, app_name="it-portal"):
         self.params = params
         self.schema = schema
         self.size = size

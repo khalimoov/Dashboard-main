@@ -1,4 +1,4 @@
-# в образ — только код программы (deploy/docker/Dockerfile, контекст — корень it-ngmk)
+# в образ — только код программы (deploy/docker/Dockerfile, контекст — корень it-portal)
 .venv/
 venv/
 data/

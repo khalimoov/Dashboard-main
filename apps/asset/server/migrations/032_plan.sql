@@ -22,7 +22,7 @@ create table if not exists building (
 );
 create index if not exists building_org_idx on building(org_id);
 
--- здание внутри здания: завод ГМЗ-6 → Управляющий корпус, цеха. Вложенное лежит
+-- здание внутри здания: завод Филиал-1 → Управляющий корпус, цеха. Вложенное лежит
 -- на своей схеме родителя; cols × rows — размер этой схемы в точках
 alter table building add column if not exists parent_id text references building(id) on delete cascade;
 alter table building add column if not exists cols int not null default 960;
@@ -34,8 +34,8 @@ alter table building alter column cols set default 960;
 alter table building alter column rows set default 560;
 create index if not exists building_parent_idx on building(parent_id);
 
--- здание подразделения: при загрузке из AD «Каб. 101» человека из ГМЗ-6 ищется
--- в зданиях ГМЗ-6. Не задано — берётся у здания выше
+-- здание подразделения: при загрузке из AD «Каб. 101» человека из Филиал-1 ищется
+-- в зданиях Филиал-1. Не задано — берётся у здания выше
 alter table building add column if not exists division_id text references division(id) on delete set null;
 
 -- надписи на своей схеме здания (дорога, ворота, проезд) — как у этажа.

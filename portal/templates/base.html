@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}Портал{% endblock %} · IT-NGMK</title>
+<title>{% block title %}Портал{% endblock %} · IT-Portal</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}?v=7">
 <link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}?v=44">
 <link rel="stylesheet" href="{{ url_for('static', filename='shell.css') }}?v=12">
@@ -22,7 +22,7 @@ catch (e) { document.documentElement.dataset.theme = 'light'; }</script>
 {# администрирование — как приложение: слева меню разделов (каркас — portal/shell.py) #}
 <div class="ps-body">
   <aside class="ps-side" aria-label="Администрирование">
-    <a class="ps-brand" href="/"><img src="{{ url_for('static', filename='portal.svg') }}" alt=""><span>IT-NGMK<small>Администрирование</small></span></a>
+    <a class="ps-brand" href="/"><img src="{{ url_for('static', filename='portal.svg') }}" alt=""><span>IT-Portal<small>Администрирование</small></span></a>
     <div class="ps-grp">Разделы</div>
     {% for it in admin_menu %}<a class="ps-ni{{ ' on' if request.path.startswith(it.url) }}" href="{{ it.url }}"><span class="ps-nm">{{ it.title }}</span></a>{% endfor %}
   </aside>

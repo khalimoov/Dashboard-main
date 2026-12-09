@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Сервер «Athena-отдела» внутри портала IT-NGMK: открывается по /asset/.
+Сервер «Athena-отдела» внутри портала IT-Portal: открывается по /asset/.
 
 Вход, пароли, пользователи, учреждения и подключение к AD — в портале (пакет portal): здесь пользователь —
 это профиль (staff) с ролью, а кто вошёл, узнаём по общей cookie единого входа (portal.sso).
@@ -67,7 +67,7 @@ APP_BUILD = version.NUMBER + "-" + _static_key()
 # ------------------------------------------------------------------ настройки
 
 # подключение к общей базе портала со схемой asset — задаёт run.py (portal.config.Config.dsn("asset"))
-DSN = os.environ.get("ASSET_DSN") or "dbname=it_ngmk options='-c search_path=asset'"
+DSN = os.environ.get("ASSET_DSN") or "dbname=it_portal options='-c search_path=asset'"
 SESSION_DAYS = 30
 COOKIE = "asset_it_session"   # прежняя сессия «Учёта» — больше не выдаётся, вход общий (portal.sso)
 
@@ -80,7 +80,7 @@ MOVED_API = ("/api/login", "/api/logout", "/api/setup", "/api/staff", "/api/ldap
 @app.before_request
 def portal_guard():
     if request.path.startswith(MOVED_API) and not (request.method == "GET" and request.path == "/api/orgs/access"):
-        return jsonify({"error": "moved", "message": "Это теперь в портале IT-NGMK (/admin)"}), 410
+        return jsonify({"error": "moved", "message": "Это теперь в портале IT-Portal (/admin)"}), 410
     # изменяющий запрос — только со страниц самого сайта (Origin/Referer); чужая страница его не подделает
     if request.method in ("POST", "PUT", "PATCH", "DELETE") and not same_origin():
         return jsonify({"error": "csrf", "message": "Запрос отклонён: он пришёл не со страницы сайта. "
@@ -435,7 +435,7 @@ def current_org(user, orgs=None):
     """
     orgs = orgs if orgs is not None else orgs_of(user)
     ids = [o["id"] for o in orgs]
-    # учреждение — общее для портала IT-NGMK (portal/orgpref.py: выбрали в шапке любого раздела), иначе своё
+    # учреждение — общее для портала IT-Portal (portal/orgpref.py: выбрали в шапке любого раздела), иначе своё
     try:
         from portal import orgpref
         pref = orgpref.app_id(request, "asset")
@@ -1954,7 +1954,7 @@ def api_login():
         cur.execute("select * from staff where lower(login) = lower(%s)", (login,))
         row = cur.fetchone()
         if row is None and ("@" in login or "\\" in login):
-            # доменный логин набрали целиком: NGMK\i.ivanov или i.ivanov@ngmk.uz
+            # доменный логин набрали целиком: CORP\i.ivanov или i.ivanov@corp.local
             cur.execute("select * from staff where lower(login) = lower(%s)",
                         (login.split("@")[0].split("\\")[-1],))
             row = cur.fetchone()
@@ -4493,7 +4493,7 @@ def api_writeoff_act(act):
 SPA_ROUTES = {"overview", "notices", "repairs", "deletions", "transfer-history", "ips",
               "invoices", "transfers", "employees", "warehouses", "roles",
               "divisions", "departments", "places", "models", "act-templates", "plan"}
-# пользователи ИТ, LDAP и учреждения переехали в портал IT-NGMK
+# пользователи ИТ, LDAP и учреждения переехали в портал IT-Portal
 PORTAL_ROUTES = {"it-staff": "/admin/users", "ldap": "/admin/ad", "orgs": "/admin/orgs", "ad": "/admin/ad"}
 
 

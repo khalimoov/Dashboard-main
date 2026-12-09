@@ -52,12 +52,12 @@
     {% if glpi.has_app %}<label class="small"><input type="checkbox" name="app_clear" value="1"> убрать App-Token</label>{% endif %}
     <label class="small"><input type="checkbox" name="verify" value="1" {{ 'checked' if glpi.verify }}> проверять сертификат HTTPS</label>
     <label class="f"><span>Сертификаты ЦС (PEM)</span><textarea name="ca" rows="4" spellcheck="false" style="font:12px var(--mono, monospace)" placeholder="-----BEGIN CERTIFICATE-----&#10;…&#10;-----END CERTIFICATE-----">{{ glpi.ca }}</textarea>
-      <small>Сертификат GLPI выдан внутренним центром сертификации комбината (NMMC) — Windows ему доверяет, а сервер портала
-        (Linux) нет. Вставьте сюда сертификаты центра — «NMMC Issuing» и «NMMC Root» (файл nmmc-ca.pem целиком), тогда
+      <small>Сертификат GLPI выдан внутренним центром сертификации комбината (CORP) — Windows ему доверяет, а сервер портала
+        (Linux) нет. Вставьте сюда сертификаты центра — «CORP Issuing» и «CORP Root» (файл corp-ca.pem целиком), тогда
         проверку сертификата можно не выключать. Это открытые сертификаты, не секрет.</small></label>
     <div class="form-grid" style="grid-template-columns:1fr 1fr;gap:12px">
       <label class="f"><span>Номер категории «Заявки подразделений»</span><input type="text" name="cat_id" inputmode="numeric" value="{{ glpi.cat_id }}" placeholder="напр. 12"></label>
-      <label class="f"><span>Номер местоположения «Навои»</span><input type="text" name="loc_id" inputmode="numeric" value="{{ glpi.loc_id }}" placeholder="напр. 3"></label>
+      <label class="f"><span>Номер местоположения «Главный офис»</span><input type="text" name="loc_id" inputmode="numeric" value="{{ glpi.loc_id }}" placeholder="напр. 3"></label>
     </div>
     <div class="btns"><button class="btn primary" name="act" value="glpi_save">Сохранить и проверить</button><button class="btn" name="act" value="glpi_check">Проверить связь</button></div>
   </form>

@@ -5,9 +5,9 @@ set -e
 i=0
 until python - <<'EOF' 2>/dev/null
 import os, pg8000.native as pg
-pg.Connection(user=os.environ.get("IT_DB_USER", "it_ngmk"), password=os.environ.get("IT_DB_PASSWORD", ""),
+pg.Connection(user=os.environ.get("IT_DB_USER", "it_portal"), password=os.environ.get("IT_DB_PASSWORD", ""),
               host=os.environ.get("IT_DB_HOST", "127.0.0.1"), port=int(os.environ.get("IT_DB_PORT", "5432")),
-              database=os.environ.get("IT_DB_NAME", "it_ngmk"), timeout=3).close()
+              database=os.environ.get("IT_DB_NAME", "it_portal"), timeout=3).close()
 EOF
 do
   i=$((i + 1))

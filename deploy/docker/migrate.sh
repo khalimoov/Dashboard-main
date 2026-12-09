@@ -1,12 +1,12 @@
 #!/bin/sh
-# Перенос данных в IT-NGMK на сервере (Docker):
+# Перенос данных в IT-Portal на сервере (Docker):
 #   1) всё, кроме «Учёта», — из резервной копии портала с компьютера (manage.py backup):
-#      положите в /opt/it-ngmk/import/  it-ngmk-ГГГГММДД-ЧЧММСС.zip, папку store/ и (если есть) vault.key;
+#      положите в /opt/it-portal/import/  it-portal-ГГГГММДД-ЧЧММСС.zip, папку store/ и (если есть) vault.key;
 #   2) «Athena» — из базы старого «Учёта» в Docker (берётся прямо из его контейнера, старая база только читается)
 #      и его архив накладных /opt/asset-it/documents (портал смотрит в ту же папку).
 #
 #     sudo sh migrate.sh                       всё сразу
-#     sudo sh migrate.sh --map-org "Основное=ГМЗ-6"
+#     sudo sh migrate.sh --map-org "Основное=Филиал-1"
 #                                              если учреждение в старом «Учёте» названо иначе, чем в «Заявках»
 #     ASSET_DB=<имя контейнера> sudo sh migrate.sh
 #                                              база старого «Учёта» — этот контейнер (обычно находится сам:
@@ -18,12 +18,12 @@ cd "$(dirname "$0")"
 [ "$(id -u)" = 0 ] || { echo "Запустите через sudo: sudo sh migrate.sh"; exit 1; }
 [ -f .env ] || { echo "Сначала установка: sudo sh install.sh"; exit 1; }
 set -a; . ./.env; set +a
-DATA_DIR=${DATA_DIR:-/opt/it-ngmk}
+DATA_DIR=${DATA_DIR:-/opt/it-portal}
 IMP="$DATA_DIR/import"
 STAMP=$(date +%Y%m%d-%H%M%S)
 
-ZIP=$(ls -1 "$IMP"/it-ngmk-*.zip 2>/dev/null | sort | tail -1)
-[ -n "$ZIP" ] || { echo "Нет копии портала: положите it-ngmk-….zip и папку store/ в $IMP"; exit 1; }
+ZIP=$(ls -1 "$IMP"/it-portal-*.zip 2>/dev/null | sort | tail -1)
+[ -n "$ZIP" ] || { echo "Нет копии портала: положите it-portal-….zip и папку store/ в $IMP"; exit 1; }
 [ -d "$IMP/store" ] || { echo "Нет папки $IMP/store (хранилище файлов копии) — скопируйте её рядом с архивом"; exit 1; }
 # база старого «Учёта»: контейнер PostgreSQL с POSTGRES_DB=asset_it (папка его docker-compose не важна — её могли
 # перезаписать, распаковав пакет портала туда же)
@@ -56,16 +56,16 @@ echo "   полная копия на всякий случай: $IMP/asset_it-f
 
 echo "== 2. Портал остановлен, база создаётся заново"
 docker compose stop app
-docker compose exec -T db psql -q -U it_ngmk -d postgres -c "DROP DATABASE IF EXISTS it_ngmk WITH (FORCE)" \
-    -c "CREATE DATABASE it_ngmk"
+docker compose exec -T db psql -q -U it_portal -d postgres -c "DROP DATABASE IF EXISTS it_portal WITH (FORCE)" \
+    -c "CREATE DATABASE it_portal"
 
 RUN="docker compose run --rm --no-deps -T app"
 echo "== 3. База из копии портала"
-$RUN python -c "import zipfile; zipfile.ZipFile('/import/$ZIPN').extract('it-ngmk.dump', '/import')"
+$RUN python -c "import zipfile; zipfile.ZipFile('/import/$ZIPN').extract('it-portal.dump', '/import')"
 # --no-owner/--no-acl: на компьютере у приложений могли быть свои пользователи базы, здесь все работают под одним
 $RUN sh -c 'PGPASSWORD="$IT_DB_PASSWORD" pg_restore -h "$IT_DB_HOST" -p "$IT_DB_PORT" -U "$IT_DB_USER" -d "$IT_DB_NAME" \
-    --no-owner --no-acl /import/it-ngmk.dump' || echo "   (pg_restore сообщил о предупреждениях — выше; обычно это права пользователей, их здесь нет)"
-rm -f "$IMP/it-ngmk.dump"
+    --no-owner --no-acl /import/it-portal.dump' || echo "   (pg_restore сообщил о предупреждениях — выше; обычно это права пользователей, их здесь нет)"
+rm -f "$IMP/it-portal.dump"
 
 echo "== 4. Сканы, вложения, файлы чата — из хранилища копии"
 $RUN python manage.py restore-files "/import/$ZIPN" --store /import/store

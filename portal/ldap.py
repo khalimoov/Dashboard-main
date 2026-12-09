@@ -33,7 +33,7 @@ class ADError(Exception):
 
 
 def login_key(login):
-    """'NGMK\\ivanov', 'ivanov@ngmk.local', 'Ivanov' -> 'ivanov'"""
+    """'CORP\\ivanov', 'ivanov@corp.local', 'Ivanov' -> 'ivanov'"""
     return str(login or "").strip().split("\\")[-1].split("@")[0].lower()
 
 
@@ -62,7 +62,7 @@ def split_dn(dn):
 
 def norm_dn(dn):
     """Адрес папки как его понимает ldap3: без пробелов вокруг «,» и «=» и по краям.
-    'OU=ГМЗ-6, DC=ngmk , DC = uz' -> 'OU=ГМЗ-6,DC=ngmk,DC=uz' (иначе «character ' ' not allowed in attribute type»)."""
+    'OU=Филиал-1, DC=corp , DC = uz' -> 'OU=Филиал-1,DC=corp,DC=local' (иначе «character ' ' not allowed in attribute type»)."""
     out = []
     for p in split_dn(str(dn or "")):
         k, eq, v = p.partition("=")
@@ -71,7 +71,7 @@ def norm_dn(dn):
 
 
 def dc_root(dn):
-    """Корень домена из DN: OU=ГМЗ-6,DC=ngmk,DC=uz -> DC=ngmk,DC=uz"""
+    """Корень домена из DN: OU=Филиал-1,DC=corp,DC=local -> DC=corp,DC=local"""
     return ",".join(p for p in split_dn(dn or "") if p.upper().startswith("DC="))
 
 
@@ -164,7 +164,7 @@ def connect(cfg, user=None, password=None, write=False):
 def _root(cfg):
     root = norm_dn(cfg.get("ad_root"))
     if not root:
-        raise ADError("Не указан корень домена (например, DC=ngmk,DC=uz) — страница «Active Directory»")
+        raise ADError("Не указан корень домена (например, DC=corp,DC=local) — страница «Active Directory»")
     return root
 
 

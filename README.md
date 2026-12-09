@@ -1,4 +1,4 @@
-# IT-NGMK — портал ИТ
+# IT-Portal — портал ИТ
 
 Одна система вместо двух программ: **«Заявки ИТ»** (Mercury) и **«Учёт ИТ-отдела»** (Athena).
 
@@ -32,7 +32,7 @@
 Всё по шагам — [deploy/docker/УСТАНОВКА.txt](deploy/docker/УСТАНОВКА.txt).
 
 Сборка пакета (где есть Docker и интернет): `sh deploy/docker/build-offline.sh` (через прокси — `PROXY=http://… sh …`),
-результат — `dist/it-ngmk-docker-offline-<дата>.tar.gz`.
+результат — `dist/it-portal-docker-offline-<дата>.tar.gz`.
 
 ## Установка на Linux (рабочий сервер)
 
@@ -43,13 +43,13 @@ sudo bash deploy/install.sh
 ```
 
 Скрипт ставит PostgreSQL, nginx, Python, LibreOffice (для PDF бланков) и Tesseract (для распознавания накладных).
-Программа копируется в `/opt/it-ngmk`. Скрипт заводит базу `it_ngmk` и `config.ini`, ставит службу `it-ngmk`
+Программа копируется в `/opt/it-portal`. Скрипт заводит базу `it_portal` и `config.ini`, ставит службу `it-portal`
 и nginx на 80-м порту.
 
 Дальше откройте `http://<IP сервера>/` и войдите как `admin` / `admin` — портал сразу попросит придумать свой пароль.
 Если перед этим перенести данные (см. ниже), входите своим прежним логином.
 
-Журнал службы: `journalctl -u it-ngmk -f`. Перезапуск: `systemctl restart it-ngmk`.
+Журнал службы: `journalctl -u it-portal -f`. Перезапуск: `systemctl restart it-portal`.
 
 ## Проверка на Windows
 
@@ -61,7 +61,7 @@ sudo bash deploy/install.sh
 ```
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
-.venv\Scripts\python manage.py setup-db        # база it_ngmk и config.ini
+.venv\Scripts\python manage.py setup-db        # база it_portal и config.ini
 .venv\Scripts\python run.py                    # http://localhost:8000 (порт — config.ini, [app] port)
 ```
 
@@ -72,14 +72,14 @@ python -m venv .venv
 ```
 python manage.py import --zayavki-config C:\Projects\zayavki\config.ini ^
                         --asset-env "C:\Projects\Asset IT\server\.env" ^
-                        --map-org "Основное=ГМЗ-6"
+                        --map-org "Основное=Филиал-1"
 ```
 
 Что делает перенос:
 
 - **Учреждения** связываются по названию. Если в программах одно и то же учреждение названо по-разному,
   укажите `--map-org СТАРОЕ=НОВОЕ`. Например, в «Учёте» единственное учреждение осталось «Основное» —
-  а это ГМЗ-6 (его папка AD — `OU=ГИТ,OU=ГМЗ-6,…`).
+  а это Филиал-1 (его папка AD — `OU=ГИТ,OU=Филиал-1,…`).
 - **Пользователи** объединяются по логину. Права в каждом приложении сохраняются. Пароль берётся из «Заявок»,
   но пароль из «Учёта» тоже подходит: после первого входа любым из них остаётся один.
   Администратором портала становится главный администратор «Заявок» и администратор «Учёта».
@@ -101,15 +101,15 @@ python manage.py import --zayavki-config C:\Projects\zayavki\config.ini ^
 1. Сертификат. Лучше всего — от внутреннего центра сертификации домена: тогда компьютеры домена доверяют ему
    без вопросов. Для проверки подойдёт самоподписанный:
    ```
-   sudo mkdir -p /etc/ssl/it-ngmk
-   sudo openssl req -x509 -newkey rsa:2048 -nodes -days 825 -subj "/CN=it.ngmk.local" \
-        -addext "subjectAltName=DNS:it.ngmk.local,IP:10.0.0.5" \
-        -keyout /etc/ssl/it-ngmk/it-ngmk.key -out /etc/ssl/it-ngmk/it-ngmk.crt
+   sudo mkdir -p /etc/ssl/it-portal
+   sudo openssl req -x509 -newkey rsa:2048 -nodes -days 825 -subj "/CN=it.corp.local" \
+        -addext "subjectAltName=DNS:it.corp.local,IP:10.0.0.5" \
+        -keyout /etc/ssl/it-portal/it-portal.key -out /etc/ssl/it-portal/it-portal.crt
    ```
-2. `deploy/nginx-https.conf` → `/etc/nginx/sites-available/it-ngmk`. В нём поправьте `server_name` и пути
+2. `deploy/nginx-https.conf` → `/etc/nginx/sites-available/it-portal`. В нём поправьте `server_name` и пути
    к сертификату, затем выполните `nginx -t && systemctl reload nginx`.
 3. В `config.ini`: `https = 1` (`host = 127.0.0.1` и `proxies = 1` ставит `install.sh`).
-   Затем `systemctl restart it-ngmk`.
+   Затем `systemctl restart it-portal`.
 
 После этого `http://` перенаправляется на `https://`, а cookie входа отправляются только по HTTPS. Без HTTPS (как сейчас) —
 `deploy/nginx-http.conf` и `https = 0`.
@@ -162,7 +162,7 @@ python manage.py import --zayavki-config C:\Projects\zayavki\config.ini ^
   второй увидит предупреждение и не затрёт чужую правку молча.
 - «Закрепить» — статья первой в разделе и в «Важном» на главной базы; там же «Недавно обновлены» и «Чаще всего читают».
 
-Своя схема `kb` и свой пользователь базы `it_ngmk_kb` (`python manage.py setup-roles`); картинки и файлы — в
+Своя схема `kb` и свой пользователь базы `it_portal_kb` (`python manage.py setup-roles`); картинки и файлы — в
 `kb.file_data`, в резервную копию попадают один раз (хранилище копий, вид `kb`).
 
 ## Общий поиск (Ctrl+K)
@@ -238,7 +238,7 @@ Ctrl+Enter — в новой вкладке. Без запроса окно по
 доставки `portal/chat/events.py` (asyncio, порт `[chat] events_port`, 8101) держит открытые окна чата и сразу
 говорит им «есть новое» (Server-Sent Events). Он запускается вместе с порталом. За nginx адрес `/chat/events`
 проксируется на него (`deploy/nginx-*.conf`), порт 8101 снаружи не открывают; **без nginx** браузеры ходят на порт 8101 напрямую — `run_windows.bat`, запущенный от администратора, сам откроет его
-и порт сайта в брандмауэре (правило «IT-NGMK …», только сеть домена и частная). Не работает доставка — окна чата сами спрашивают раз в 5 секунд (видно в «Обслуживании»).
+и порт сайта в брандмауэре (правило «IT-Portal …», только сеть домена и частная). Не работает доставка — окна чата сами спрашивают раз в 5 секунд (видно в «Обслуживании»).
 
 Переписку видят только её участники; администратор базы технически может прочитать всё — как в любом чате без
 шифрования. Уведомления Windows браузер разрешает только сайту на `https://`; на `http://` — звук и счётчик.
@@ -268,7 +268,7 @@ python manage.py restore-files АРХИВ.zip  после pg_restore: сканы
 
 Папка `[backup] dir` (по умолчанию `backup/` рядом с программой):
 
-- `it-ngmk-ГГГГММДД-ЧЧММСС.zip` — ночная копия: вся база (все схемы) **без содержимого файлов**, список файлов
+- `it-portal-ГГГГММДД-ЧЧММСС.zip` — ночная копия: вся база (все схемы) **без содержимого файлов**, список файлов
   этой копии (`store.json`) и ключи cookie. Копия сразу проверяется (`pg_restore --list`). Весит единицы МБ.
 - `store/` — хранилище файлов: сканы и файлы «Заявок», вложения новостей, файлы чата, общие фоны чата, архив накладных «Учёта».
   **Каждый файл лежит один раз**: файлы после загрузки не меняются, и за ночь дописываются только новые.
@@ -278,9 +278,9 @@ python manage.py restore-files АРХИВ.zip  после pg_restore: сканы
 Копия на том же сервере не спасёт, если умрёт диск или сервер зашифрует вирус, — поэтому второй сервер каждую ночь
 забирает всю папку себе (см. «Копия на втором сервере»).
 
-- **Сервер:** каждую ночь в 02:30 (`it-ngmk-backup.timer`, ставит `install.sh`). Проверить: `systemctl list-timers it-ngmk-backup`.
+- **Сервер:** каждую ночь в 02:30 (`it-portal-backup.timer`, ставит `install.sh`). Проверить: `systemctl list-timers it-portal-backup`.
 - **Windows (проверка):** вручную `python manage.py backup` или по расписанию:
-  `schtasks /Create /TN "IT-NGMK backup" /SC DAILY /ST 02:30 /TR "C:\Projects\it-ngmk\.venv\Scripts\python.exe C:\Projects\it-ngmk\manage.py backup"`
+  `schtasks /Create /TN "IT-Portal backup" /SC DAILY /ST 02:30 /TR "C:\Projects\it-portal\.venv\Scripts\python.exe C:\Projects\it-portal\manage.py backup"`
 - **Видно в портале:** «Администрирование → Обслуживание» — когда была последняя копия и удалась ли; если копии нет больше
   полутора суток или она не удалась, администратор видит предупреждение на главном экране.
 
@@ -290,14 +290,14 @@ python manage.py restore-files АРХИВ.zip  после pg_restore: сканы
 
 Восстановление (на новом сервере — сначала `install.sh`):
 
-1. `systemctl stop it-ngmk`; сохранённый `vault.key` — в `data/` программы;
-2. из нужного архива достаньте `it-ngmk.dump` и восстановите базу:
-   `sudo -u postgres pg_restore --clean --if-exists -d it_ngmk it-ngmk.dump`
+1. `systemctl stop it-portal`; сохранённый `vault.key` — в `data/` программы;
+2. из нужного архива достаньте `it-portal.dump` и восстановите базу:
+   `sudo -u postgres pg_restore --clean --if-exists -d it_portal it-portal.dump`
 3. `python manage.py setup-roles` (вернёт свои пользователи и права приложений);
-4. `python manage.py restore-files /путь/к/backup/it-ngmk-ГГГГММДД-ЧЧММСС.zip` — сканы, вложения, файлы чата и
+4. `python manage.py restore-files /путь/к/backup/it-portal-ГГГГММДД-ЧЧММСС.zip` — сканы, вложения, файлы чата и
    накладные из `store/` (рядом с архивом) — обратно в базу и в `data/`, ключи cookie — в `data/`. Повторять можно:
    что уже на месте, не трогает. В конце пишет, сколько вернул и не пропало ли что-то;
-5. `systemctl start it-ngmk`.
+5. `systemctl start it-portal`.
 
 Копии старого вида (до хранилища, внутри архива `files/…`) восстанавливаются как раньше: распаковать `files/asset-docs/`
 и `files/chat-files/` в `data/`, затем шаги 2–3 и 5.
@@ -315,7 +315,7 @@ python manage.py restore-files АРХИВ.zip  после pg_restore: сканы
 
 ## Как хранить данные (правила для новых проектов)
 
-База одна (`it_ngmk`), у каждого проекта — своя схема. Так у всех общие пользователи и учреждения, одна резервная копия,
+База одна (`it_portal`), у каждого проекта — своя схема. Так у всех общие пользователи и учреждения, одна резервная копия,
 а проекты друг другу не мешают. Отдельная база нужна, только если проект живёт отдельно (другой сервер, другая команда).
 
 1. Своя схема с именем проекта и своя папка миграций (учёт — `<схема>.schema_migrations`).
@@ -329,14 +329,14 @@ python manage.py restore-files АРХИВ.zip  после pg_restore: сканы
 
 | Пользователь | Приложение | Пишет в | Читает чужое |
 |---|---|---|---|
-| `it_ngmk_core` | портал | `core` | историю «Заявок» и «Учёта» — для «Журналов» |
-| `it_ngmk_zayavki` | «Заявки ИТ» | `zayavki` (+ папки и исключения AD учреждений в `core`) | пользователи, учреждения, настройки AD |
-| `it_ngmk_asset` | «Учёт ИТ» | `asset` | пользователи, учреждения |
-| `it_ngmk_links` | «Ссылки» | `links` | — |
-| `it_ngmk_chat` | чат | `chat` | только id и «активен» пользователей (без паролей) |
-| `it_ngmk_kb` | база знаний | `kb` | — (имена авторов берёт портал) |
+| `it_portal_core` | портал | `core` | историю «Заявок» и «Учёта» — для «Журналов» |
+| `it_portal_zayavki` | «Заявки ИТ» | `zayavki` (+ папки и исключения AD учреждений в `core`) | пользователи, учреждения, настройки AD |
+| `it_portal_asset` | «Учёт ИТ» | `asset` | пользователи, учреждения |
+| `it_portal_links` | «Ссылки» | `links` | — |
+| `it_portal_chat` | чат | `chat` | только id и «активен» пользователей (без паролей) |
+| `it_portal_kb` | база знаний | `kb` | — (имена авторов берёт портал) |
 
-Общий `it_ngmk` остаётся хозяином базы (резервные копии, перенос данных); приложения под ним не работают.
+Общий `it_portal` остаётся хозяином базы (резервные копии, перенос данных); приложения под ним не работают.
 Новый проект: схема — в `portal/config.py` (`SCHEMAS`), что ему нужно из чужих схем — в `portal/roles.py` (`GRANTS`),
 затем `python manage.py setup-roles`.
 
@@ -363,7 +363,7 @@ portal/             портал: вход и сессии (sso.py), AD (ldap.py
                     уведомления на компьютер (views/notify.py, /notify/ — подключение и «мои компьютеры»),
                     программы для ПК — все установочные файлы в одном месте, с инструкциями (tools/ —
                     «Администрирование → Программы»): tools/notify — уведомления о сообщениях (Notify.cs,
-                    собирается tools\notify\build.bat в itngmk-notify.exe рядом), tools/lotus — помощник Lotus Notes
+                    собирается tools\notify\build.bat в itportal-notify.exe рядом), tools/lotus — помощник Lotus Notes
 apps/zayavki/       «Заявки ИТ» (пакет zayavki) — прежний код: вход, пользователи и AD отданы порталу
 apps/asset/         «Учёт ИТ-отдела»: server/asset_app.py и web/ — то же
 deploy/             install.sh, служба systemd, nginx (HTTP / HTTPS); offsite/ — забор копий вторым сервером
@@ -372,7 +372,7 @@ data/               ключи (secret.key, vault.key), кеш PDF, архив �
 backup/             резервные копии (manage.py backup)
 ```
 
-База одна (`it_ngmk`), в ней схемы (подробнее — «Как хранить данные»):
+База одна (`it_portal`), в ней схемы (подробнее — «Как хранить данные»):
 
 - `core` — портал: пользователи, сессии, учреждения, настройки AD, журналы;
 - `zayavki` — «Заявки ИТ»;
@@ -386,7 +386,7 @@ backup/             резервные копии (manage.py backup)
 
 Единый вход устроен так:
 
-- портал кладёт в cookie `itngmk_sid` случайный токен, а в `core.sessions` хранит только его хеш;
+- портал кладёт в cookie `itportal_sid` случайный токен, а в `core.sessions` хранит только его хеш;
 - каждое приложение по этой cookie узнаёт, кто вошёл (`portal.sso.identity`), и смотрит свой профиль;
 - сессия заканчивается через 12 часов без работы, но не позже чем через 14 дней после входа.
 

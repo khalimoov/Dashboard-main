@@ -563,9 +563,9 @@
     main.innerHTML = `<h1 class="ad-h1">Настройки</h1>
       <form class="ad-set" id="setForm">
         <label class="f"><span>Папки (OU), с которыми работает раздел — по одной в строке</span>
-          <textarea id="sBases" rows="4" class="mono" spellcheck="false" placeholder="${esc(d.default || 'OU=Площадка,DC=ngmk,DC=uz')}">${esc(d.bases)}</textarea>
+          <textarea id="sBases" rows="4" class="mono" spellcheck="false" placeholder="${esc(d.default || 'OU=Площадка,DC=corp,DC=local')}">${esc(d.bases)}</textarea>
           <small>Пусто — папки учреждений из «Active Directory»${d.default ? ': ' + esc(d.default.replace(/\n/g, '; ')) : ''}. За их пределами портал ничего не ищет и не меняет — даже если служебной учётке AD разрешает больше.</small></label>
-        <label class="f"><span>Папка для отключённых учёток</span><input type="text" id="sDis" class="mono" value="${esc(d.disabled_ou)}" placeholder="OU=Уволенные,OU=Площадка Пистали,OU=Qizilqum,DC=ngmk,DC=uz" spellcheck="false">
+        <label class="f"><span>Папка для отключённых учёток</span><input type="text" id="sDis" class="mono" value="${esc(d.disabled_ou)}" placeholder="OU=Уволенные,OU=Площадка Северный,OU=Company,DC=corp,DC=local" spellcheck="false">
           <small>Необязательно. Если задана — при отключении учётку можно сразу убрать туда, а при включении вернуть на место. Папку создайте в оснастке AD, служебной учётке нужны права и на неё.</small></label>
         <div class="f"><span>Признаки «Athena» — какое слово какому учреждению</span>
           <div class="ad-marks" id="sMarks"></div>

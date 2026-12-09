@@ -1,4 +1,4 @@
-"""Настройки всей системы: файл config.ini в корне it-ngmk; переменные окружения IT_* важнее файла.
+"""Настройки всей системы: файл config.ini в корне it-portal; переменные окружения IT_* важнее файла.
 
 Одна база PostgreSQL, в ней схемы: core (портал: пользователи, учреждения, AD, сессии), zayavki («Mercury»),
 asset («Athena-отдела»), links («Ссылки»), chat (чат), kb (база знаний). У каждой схемы может быть свой пользователь базы (manage.py setup-roles):
@@ -38,8 +38,8 @@ class Config:
         self.database = dict(
             host=get("database", "host", "IT_DB_HOST", "127.0.0.1"),
             port=int(get("database", "port", "IT_DB_PORT", "5432")),
-            database=get("database", "name", "IT_DB_NAME", "it_ngmk"),
-            user=get("database", "user", "IT_DB_USER", "it_ngmk"),
+            database=get("database", "name", "IT_DB_NAME", "it_portal"),
+            user=get("database", "user", "IT_DB_USER", "it_portal"),
             password=get("database", "password", "IT_DB_PASSWORD"),
         )
         # свой пользователь базы у каждого приложения (manage.py setup-roles): пишет только в свою схему
@@ -57,7 +57,7 @@ class Config:
         # предупреждать ли на главном экране, что копии давно не было (на тестовом компьютере можно выключить)
         self.backup_warn = get("backup", "warn", "IT_BACKUP_WARN", "1").strip().lower() in TRUE
         # отчёт второго сервера, который забирает копии (deploy/offsite) — показывается в «Обслуживании»
-        self.offsite_report = get("backup", "offsite_report", "IT_OFFSITE_REPORT", "/var/lib/itngmk-pull/report.json")
+        self.offsite_report = get("backup", "offsite_report", "IT_OFFSITE_REPORT", "/var/lib/itportal-pull/report.json")
         # чат: файлы до max_mb за одно сообщение, хранятся files_days дней (0 — всегда);
         # доставка сообщений — свой маленький сервер на events_port (portal/chat/events.py)
         self.chat_max_mb = int(get("chat", "max_mb", "IT_CHAT_MAX_MB", "50") or 50)
@@ -91,4 +91,4 @@ class Config:
             return "'" + str(v).replace("\\", "\\\\").replace("'", "\\'") + "'"
         return (f"host={q(d['host'])} port={d['port']} dbname={q(d['database'])} user={q(d['user'])} "
                 f"password={q(d['password'])} options={q('-c search_path=' + schema)} "
-                f"application_name={q('it-ngmk ' + schema)}")
+                f"application_name={q('it-portal ' + schema)}")

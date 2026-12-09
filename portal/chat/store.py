@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 
 from flask import current_app, g
 
-CHANNEL = "it_ngmk_chat"       # NOTIFY/LISTEN: портал -> events.py
+CHANNEL = "it_portal_chat"       # NOTIFY/LISTEN: портал -> events.py
 LOCK = 0x43484154              # pg_advisory_xact_lock: изменения чата — по одному («CHAT»)
 FILES_DIR = "chat-files"
 MAX_BODY = 4000

@@ -1,7 +1,7 @@
-"""Обслуживание IT-NGMK.
+"""Обслуживание IT-Portal.
 
     python manage.py setup-db
-        завести в PostgreSQL пользователя и базу it_ngmk (спросит пароль суперпользователя postgres)
+        завести в PostgreSQL пользователя и базу it_portal (спросит пароль суперпользователя postgres)
         и записать подключение в config.ini — один раз при установке
 
     python manage.py migrate
@@ -19,7 +19,7 @@
     python manage.py backup [ПАПКА]
         резервная копия (папка — [backup] dir): база и ключи cookie — в .zip, сканы и файлы (заявки, новости, чат,
         накладные) — в хранилище store/ рядом, каждый файл один раз; старые копии сверх [backup] keep удаляются.
-        На сервере запускается каждую ночь (it-ngmk-backup.timer)
+        На сервере запускается каждую ночь (it-portal-backup.timer)
 
     python manage.py restore-files АРХИВ.zip [--store ПАПКА]
         после pg_restore базы из этой копии: сканы и файлы из хранилища — обратно в базу и в data/ (README)
@@ -56,8 +56,8 @@ def cmd_setup_db(args):
         ini.add_section("database")
     host = args.host or ini.get("database", "host", fallback="127.0.0.1")
     port = int(args.port or ini.get("database", "port", fallback="5432"))
-    name = args.db or ini.get("database", "name", fallback="it_ngmk")
-    user = args.user or ini.get("database", "user", fallback="it_ngmk")
+    name = args.db or ini.get("database", "name", fallback="it_portal")
+    user = args.user or ini.get("database", "user", fallback="it_portal")
     if not (re.fullmatch(r"[a-z_][a-z0-9_]*", name) and re.fullmatch(r"[a-z_][a-z0-9_]*", user)):
         sys.exit("Имя базы и пользователя — строчная латиница, цифры и подчёркивание")
     supass = os.environ.get("PGSUPERPASS") or getpass.getpass(f"Пароль суперпользователя PostgreSQL «{args.superuser}»: ")
@@ -108,7 +108,7 @@ def cmd_import(args):
                 sys.exit(f"В схеме {schema} уже есть данные. Перенести заново, заменив их: --replace")
             # профили пользователей приложения ссылаются на core.users — при замене схемы связи пропадают
             importer.restore_schema(db, cfg.database, params, schema, pg_bin=args.pg_bin, dump_file=params.get("dump"))
-        # одно и то же учреждение в программах названо по-разному: «Учёт» — «Основное», «Заявки» — «ГМЗ-6»
+        # одно и то же учреждение в программах названо по-разному: «Учёт» — «Основное», «Заявки» — «Филиал-1»
         for m in args.map_org or []:
             old, _, new = m.partition("=")
             for schema, table in (("asset", "org"), ("zayavki", "orgs")):
@@ -197,8 +197,8 @@ def cmd_setup_roles(args):
     ini.read(path, encoding="utf-8")
     if not ini.has_section("database"):
         sys.exit("Нет раздела [database] в config.ini — сначала python manage.py setup-db")
-    admin = ini.get("database", "user", fallback="it_ngmk")
-    dbname = ini.get("database", "name", fallback="it_ngmk")
+    admin = ini.get("database", "user", fallback="it_portal")
+    dbname = ini.get("database", "name", fallback="it_portal")
     host = ini.get("database", "host", fallback="127.0.0.1")
     port = ini.get("database", "port", fallback="5432")
     passwords = {s: ini.get("database", f"password_{s}", fallback="") or secrets.token_urlsafe(18) for s in SCHEMAS}
@@ -225,7 +225,7 @@ def cmd_setup_roles(args):
         os.chmod(path, 0o600)
     print("Готово: у каждого приложения свой пользователь базы — " +
           ", ".join(f"{s}: {roles.role(admin, s)}" for s in SCHEMAS))
-    print(f"Пароли записаны в {path}. Перезапустите программу (на сервере: systemctl restart it-ngmk)")
+    print(f"Пароли записаны в {path}. Перезапустите программу (на сервере: systemctl restart it-portal)")
 
 
 def cmd_restore_files(args):
@@ -260,7 +260,7 @@ def cmd_asset_recover(args):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Обслуживание IT-NGMK")
+    ap = argparse.ArgumentParser(description="Обслуживание IT-Portal")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("setup-db", help="завести пользователя и базу PostgreSQL, записать config.ini")
     p.add_argument("--host")
@@ -280,7 +280,7 @@ def main():
     p.add_argument("--replace", action="store_true", help="заменить уже перенесённые данные")
     p.add_argument("--map-org", action="append", metavar="СТАРОЕ=НОВОЕ",
                    help="переименовать учреждение при переносе, чтобы оно совпало с другим приложением "
-                        "(напр. «Основное=ГМЗ-6»); можно несколько раз")
+                        "(напр. «Основное=Филиал-1»); можно несколько раз")
     p.add_argument("--pg-bin", help="папка с pg_dump и psql")
     p.set_defaults(fn=cmd_import)
     p = sub.add_parser("create-admin")
@@ -302,12 +302,12 @@ def main():
     p.add_argument("--pg-bin")
     p.set_defaults(fn=cmd_backup)
     p = sub.add_parser("asset-recover", help="«Athena»: вернуть из копии стёртые типы, модели, категории")
-    p.add_argument("archive", help="архив копии it-ngmk-….zip (сделанный ДО того, как пропали)")
+    p.add_argument("archive", help="архив копии it-portal-….zip (сделанный ДО того, как пропали)")
     p.add_argument("--apply", action="store_true", help="записать (без него — только показать, что вернётся)")
     p.add_argument("--pg-bin")
     p.set_defaults(fn=cmd_asset_recover)
     p = sub.add_parser("restore-files", help="после pg_restore: сканы и файлы из хранилища копий — обратно")
-    p.add_argument("archive", help="архив копии it-ngmk-….zip")
+    p.add_argument("archive", help="архив копии it-portal-….zip")
     p.add_argument("--store", help="папка хранилища (по умолчанию — store рядом с архивом)")
     p.set_defaults(fn=cmd_restore_files)
     args = ap.parse_args()

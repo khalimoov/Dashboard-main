@@ -22,7 +22,7 @@ RIGHT_STATES = {"active": "Действует", "requested": "Заявка со�
 
 # Вызов из «Athena» внутри того же процесса портала (без HTTP и ключа): метку в окружении запроса из сети
 # не поставить — заголовки попадают в environ только как HTTP_*.
-INTERNAL = "itngmk.internal"
+INTERNAL = "itportal.internal"
 
 
 def token_required(fn):

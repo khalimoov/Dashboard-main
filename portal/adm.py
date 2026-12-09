@@ -92,7 +92,7 @@ def save_settings(db, bases, disabled_ou, marks=None, mark_attr=None):
 
 
 def mark_label(cfg, v):
-    """'udf' -> 'udf · ГМЗ-6'; слово не из списка — как есть."""
+    """'udf' -> 'udf · Филиал-1'; слово не из списка — как есть."""
     m = next((m for m in cfg.get("marks", []) if m["v"].lower() == (v or "").lower()), None)
     return f"{m['v']} · {m['name']}" if m and m["name"] else (v or "")
 
@@ -147,7 +147,7 @@ def _rdn_value(part):
 
 
 def path(cfg, dn):
-    """Папка человеку: «ГМЗ-6 › Цех 2» — от управляемой папки, без DC."""
+    """Папка человеку: «Филиал-1 › Цех 2» — от управляемой папки, без DC."""
     parts = [p for p in ldap.split_dn(dn) if p.upper().startswith("OU=")]
     base = next((b for b in search_bases(cfg) if _under(dn, b)), "")
     if base and len(cfg["bases"]) == 1 and _low(base) == _low(cfg["bases"][0]):
@@ -685,7 +685,7 @@ def enable(cfg, db, guid, groups=True, pcs=True, move_back=True, info=True):
 
 ATTR_FIELDS = {"department": "Отдел", "title": "Должность", "division": "Подразделение", "company": "Организация"}
 # «Организация» (company) у всех одна — ставится новой учётке, если не вписали другую; подразделение — в division
-COMPANY_DEFAULT = 'РУ "Кызылкум"'
+COMPANY_DEFAULT = '"Компания"'
 
 
 def transfer(cfg, guid, target, pcs=(), attrs=None):

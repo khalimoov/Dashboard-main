@@ -1,8 +1,8 @@
 @echo off
 chcp 65001 >nul
 setlocal EnableExtensions
-title IT-NGMK
-rem Запуск IT-NGMK на Windows (для проверки; рабочий сервер — Linux, см. deploy\install.sh).
+title IT-Portal
+rem Запуск IT-Portal на Windows (для проверки; рабочий сервер — Linux, см. deploy\install.sh).
 rem Первый раз: создаёт .venv и ставит библиотеки, затем — база (manage.py setup-db). Окно не закрывается при ошибке.
 pushd "%~dp0" || (echo Не удалось перейти в папку %~dp0 & goto :fail)
 
@@ -33,14 +33,14 @@ rem (оба — из config.ini). Правило — только входящи
 set "PORTS="
 for /f "usebackq delims=" %%p in (`%VPY% -c "from portal.config import Config as C; c=C(); print(','.join(str(p) for p in (c.port, c.chat_events_port) if p) if c.host not in ('127.0.0.1','localhost') else '')"`) do set "PORTS=%%p"
 if defined PORTS (
-  netsh advfirewall firewall show rule name="IT-NGMK %PORTS%" >nul 2>&1
+  netsh advfirewall firewall show rule name="IT-Portal %PORTS%" >nul 2>&1
   if errorlevel 1 (
     net session >nul 2>&1
     if errorlevel 1 (
       echo [!] Порты %PORTS% закрыты брандмауэром — с других компьютеров сайт и чат не откроются.
       echo     Один раз запустите этот файл правой кнопкой - "Запуск от имени администратора".
     ) else (
-      netsh advfirewall firewall add rule name="IT-NGMK %PORTS%" dir=in action=allow protocol=TCP localport=%PORTS% profile=domain,private >nul ^
+      netsh advfirewall firewall add rule name="IT-Portal %PORTS%" dir=in action=allow protocol=TCP localport=%PORTS% profile=domain,private >nul ^
         && echo Брандмауэр: открыты порты %PORTS% для локальной сети
     )
   )

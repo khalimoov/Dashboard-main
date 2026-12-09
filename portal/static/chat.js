@@ -130,7 +130,7 @@ function renderList() {
   $('list').innerHTML = html;
   const total = [...convs.values()].reduce((s, c) => s + (c.un || 0), 0);
   if (window.psChatCount) window.psChatCount(total);
-  document.title = (total ? `(${total}) ` : '') + 'Чат · IT-NGMK';
+  document.title = (total ? `(${total}) ` : '') + 'Чат · IT-Portal';
 }
 function mark(text, q) {
   const t = String(text || ''), i = t.toLowerCase().indexOf(q);

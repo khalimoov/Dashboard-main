@@ -3,7 +3,7 @@
 "use strict";
 
 /* ================== план зданий ==================
-   Здание лежит на схеме того, внутри чего стоит: верхнее (завод ГМЗ-6) — на
+   Здание лежит на схеме того, внутри чего стоит: верхнее (завод Филиал-1) — на
    территории учреждения, вложенное (Управляющий корпус, цех) — на своей схеме
    родителя (parentId; cols × rows — размер её холста). У здания может быть своя схема
    с зданиями и помещениями и этажи, у каждого этажа — своя схема. Помещение
@@ -134,7 +134,7 @@ function placeWhere(p){
   var f = p.floorId ? byId("floors", p.floorId) : null;
   return bldPath(bid) + (f && f.name ? ", " + f.name : "");
 }
-/* «Каб. 120 · ГМЗ-6 › Корпус А, 1 этаж» — в карточках и в истории */
+/* «Каб. 120 · Филиал-1 › Корпус А, 1 этаж» — в карточках и в истории */
 function placeLabel(id){
   var p = id ? byId("places", id) : null; if(!p) return "";
   var w = placeWhere(p);
@@ -287,9 +287,9 @@ function renderPlan(){
   $("btnPlanEdit").classList.toggle("btn-primary", planEdit);
   $("btnPlanEdit").classList.toggle("btn-accent", !planEdit);
 
-  /* Территория / ГМЗ-6 / Цех № 1 — каждое звено, кроме последнего, открывается */
+  /* Территория / Филиал-1 / Цех № 1 — каждое звено, кроме последнего, открывается */
   var chain = b ? bldChain(b.id) : [];
-  /* путь — на месте заголовка страницы: «План территории / ГМЗ-6 / Цех № 1» */
+  /* путь — на месте заголовка страницы: «План территории / Филиал-1 / Цех № 1» */
   $("planCrumbs").innerHTML = (b ? '<button class="crumb" data-pact="terr">План территории</button>' : 'План территории') +
     chain.map(function(x, i){
       return '<span class="sep">/</span>' + (i < chain.length - 1
@@ -337,7 +337,7 @@ function renderPlan(){
     html = marksHtml(cfg.terrMarks || [], d) + bldBoxes(kidsOf(""), siteRooms(""), d, st, hits);
     if(!kidsOf("").length && !siteRooms("").length && !(cfg.terrMarks || []).length)
       html = '<div class="plan-empty">'+(canPlanEdit()
-        ? 'Пока пусто. Нажмите «Редактировать план» → «+ Здание»: например, завод ГМЗ-6, а внутри — его корпуса и цеха. ' +
+        ? 'Пока пусто. Нажмите «Редактировать план» → «+ Здание»: например, завод Филиал-1, а внутри — его корпуса и цеха. ' +
           'Проходную, склад или пост, которые зданием не назовёшь, — «+ Помещение».'
         : 'Здания пока не заведены.')+'</div>';
   } else if(!f){
@@ -677,7 +677,7 @@ function planBusy(){
 }
 /* ---------- окно здания: название и сколько этажей ----------
    Новое здание встаёт туда, что сейчас открыто: на территорию или на схему
-   здания (ГМЗ-6 → Цех № 1). Этажи заводятся сразу «1 этаж» … «N этаж», у
+   здания (Филиал-1 → Цех № 1). Этажи заводятся сразу «1 этаж» … «N этаж», у
    каждого своя схема; 0 — только своя схема (завод, площадка). Меньше
    этажей — убираются верхние; места с них остаются в здании, без этажа. */
 var FLOORS_MAX = 60;
@@ -687,11 +687,11 @@ function openBldDlg(b){
   var par = b ? bldParent(b) : planBld, sib = kidsOf(par).length;
   $("pbTitle").textContent = b ? "Здание: " + b.name : par ? "Новое здание в «" + bldPath(par) + "»" : "Новое: территория или здание";
   $("pb_name").value = b ? b.name : par ? "Корпус " + (sib + 1) : "";
-  $("pb_name").placeholder = par ? "Управляющий корпус, Цех № 1" : "Завод ГМЗ-6, Площадка Северная, Главный корпус";
+  $("pb_name").placeholder = par ? "Управляющий корпус, Цех № 1" : "Завод Филиал-1, Площадка Северная, Главный корпус";
   /* верхнее — обычно завод или площадка: этажей нет, внутри свои здания */
   $("pb_floors").value = b ? floorsOf(b.id).length : par ? 1 : 0;
   $("pb_note").value = b ? (b.note || "") : "";
-  /* не задано — как у здания выше: так ГМЗ-6 задаёт подразделение всем своим цехам */
+  /* не задано — как у здания выше: так Филиал-1 задаёт подразделение всем своим цехам */
   var up = b ? bldParent(b) : par, upDiv = up ? bldDiv(up) : "";
   $("pb_div").innerHTML = '<option value="">'+esc(upDiv ? "— как у «" + nameById("buildings", up) + "»: " + nameById("divisions", upDiv) + " —" : "— не указано —")+'</option>' +
     cfg.divisions.slice().sort(byName).map(function(d){ return '<option value="'+esc(d.id)+'">'+esc(d.name)+'</option>'; }).join("");
@@ -718,7 +718,7 @@ $("btnPbSave").onclick = function(){
   if(!n){ toast("Введите название"); $("pb_name").focus(); return; }
   if(!(cnt >= 0 && cnt <= FLOORS_MAX)){ toast("Этажей — от 0 до " + FLOORS_MAX); $("pb_floors").focus(); return; }
   var b = byId("buildings", pbEditing), fl = b ? floorsOf(b.id) : [], par = b ? bldParent(b) : planBld;
-  /* «Цех № 1» может быть и в ГМЗ-6, и в ГМЗ-7 — дубль только рядом */
+  /* «Цех № 1» может быть и в Филиал-1, и в Филиал-2 — дубль только рядом */
   if(kidsOf(par).some(function(x){ return x.id !== pbEditing && x.name.trim().toLowerCase() === n.toLowerCase(); })){
     toast("«" + n + "» здесь уже есть"); return; }
   /* схемы верхних этажей пропадут — спрашиваем, если на них что-то нарисовано */

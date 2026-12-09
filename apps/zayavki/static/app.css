@@ -514,7 +514,7 @@ input.bb-num { width: 66px; }
 .aset-new { border-style: dashed; justify-content: center; }
 @media (max-width: 640px) { .aset-grid { grid-template-columns: minmax(0, 1fr); } .aset-b { grid-template-columns: minmax(0, 1fr); } }
 
-/* портал IT-NGMK: «IT-NGMK / Mercury» — первое звено ведёт на главный экран портала */
+/* портал IT-Portal: «IT-Portal / Mercury» — первое звено ведёт на главный экран портала */
 .crumbs { display: flex; align-items: center; gap: 10px; flex: none; }
 .portal-crumb { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 4px; margin-left: -4px; border-radius: 8px; color: #9fb2cd; font-weight: 600; font-size: 13px; letter-spacing: .02em; white-space: nowrap; }
 .portal-crumb:hover { color: #fff; background: rgba(255,255,255,.08); text-decoration: none; }

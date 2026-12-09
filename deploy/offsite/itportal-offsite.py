@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""IT-NGMK: копия резервных копий на ВТОРОМ сервере. Ставит deploy/offsite/setup.sh, запускает таймер
-it-ngmk-offsite.timer каждую ночь (после ночной копии на основном сервере).
+"""IT-Portal: копия резервных копий на ВТОРОМ сервере. Ставит deploy/offsite/setup.sh, запускает таймер
+it-portal-offsite.timer каждую ночь (после ночной копии на основном сервере).
 
 Второй сервер САМ забирает папку копий с основного (rsync по SSH, только чтение) — у основного сервера нет никакого
 доступа сюда. Попади на основной сервер вирус-шифровальщик или злоумышленник — копии здесь он не удалит и не испортит.
@@ -15,7 +15,7 @@ it-ngmk-offsite.timer каждую ночь (после ночной копии 
      старые версии из changed/ — через `changed_days` дней;
   4. отчёт — на основной сервер (ssh … report), его видно в портале: «Администрирование → Обслуживание».
 
-Настройки — /etc/it-ngmk-offsite.conf. Вручную: sudo -u it-ngmk-offsite itngmk-offsite
+Настройки — /etc/it-portal-offsite.conf. Вручную: sudo -u it-portal-offsite itportal-offsite
 Только стандартная библиотека Python 3.8+.
 """
 import configparser
@@ -29,8 +29,8 @@ import time
 import zipfile
 from datetime import date, datetime, timedelta
 
-CONF = os.environ.get("ITNGMK_OFFSITE_CONF", "/etc/it-ngmk-offsite.conf")
-PREFIX = "it-ngmk-"
+CONF = os.environ.get("ITPORTAL_OFFSITE_CONF", "/etc/it-portal-offsite.conf")
+PREFIX = "it-portal-"
 STORE = "store"
 MANIFEST = "store.json"
 CHANGED = "changed"
@@ -43,7 +43,7 @@ def load_conf(path=CONF):
     ini = configparser.ConfigParser()
     ini.read(path, encoding="utf-8")
     g = lambda k, d="": ini.get("offsite", k, fallback=d).strip()
-    return dict(source=g("source"), dir=g("dir", "/srv/it-ngmk-offsite"), key=g("key"),
+    return dict(source=g("source"), dir=g("dir", "/srv/it-portal-offsite"), key=g("key"),
                 days=max(int(g("days", "30") or 30), 15), months=int(g("months", "12") or 12),
                 changed_days=int(g("changed_days", "90") or 90))
 

@@ -13,7 +13,7 @@
 <link rel="stylesheet" href="/static/app.css">
 <script>
   /* тема применяется до отрисовки, чтобы не было вспышки */
-  /* тема — общая для всего портала IT-NGMK (ключ «theme»); прежний выбор «Учёта» переносится один раз */
+  /* тема — общая для всего портала IT-Portal (ключ «theme»); прежний выбор «Учёта» переносится один раз */
   try{ var __t = localStorage.getItem("theme"), __o = localStorage.getItem("it_inv_theme");
        if(__t !== "light" && __t !== "dark" && (__o === "light" || __o === "dark")){ __t = __o; localStorage.setItem("theme", __t); }
        if(__t !== "light" && __t !== "dark") __t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
@@ -35,7 +35,7 @@
         <h1 id="ttl">Общий дашборд</h1>
         <div class="sub" id="subttl"></div>
       </div>
-      <!-- план: «План территории / ГМЗ-6 / Админ. корпус» и этажи — на месте заголовка -->
+      <!-- план: «План территории / Филиал-1 / Админ. корпус» и этажи — на месте заголовка -->
       <div class="plan-path" id="planPath" hidden>
         <h1 class="plan-crumbs" id="planCrumbs"></h1>
         <div class="seg" id="planFloors" hidden></div>

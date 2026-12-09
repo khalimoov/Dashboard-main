@@ -5,8 +5,8 @@
 
 | | Адрес | Что там |
 |---|---|---|
-| Основной сервер | `10.0.0.10` (Linux, контейнер) | портал, ночная копия в 02:30 → `/opt/it-ngmk/backup` |
-| Второй сервер | `10.0.0.20` (Linux) | в 04:30 сам забирает копии → `/srv/it-ngmk-offsite` |
+| Основной сервер | `10.0.0.10` (Linux, контейнер) | портал, ночная копия в 02:30 → `/opt/it-portal/backup` |
+| Второй сервер | `10.0.0.20` (Linux) | в 04:30 сам забирает копии → `/srv/it-portal-offsite` |
 
 Внешний диск пока не используется (можно добавить потом — см. в конце).
 
@@ -14,9 +14,9 @@
 
 - **Забирает второй сервер, основной ничего не отправляет.** У основного нет доступа ко второму: если на основной
   попадёт вирус-шифровальщик или злоумышленник, копии на втором он не удалит и не испортит.
-- Ключ второго сервера на основном может только две вещи (шлюз `/usr/local/bin/itngmk-pull-gate`):
+- Ключ второго сервера на основном может только две вещи (шлюз `/usr/local/bin/itportal-pull-gate`):
   **читать** папку копий (`rrsync -ro`) и оставить отчёт о заборе. Только с адреса `10.0.0.20`,
-  входа в консоль нет. Пользователь `itngmk-pull` на основном читает только папку копий.
+  входа в консоль нет. Пользователь `itportal-pull` на основном читает только папку копий.
 - Забирается **только новое** (rsync): ночной архив базы — единицы МБ, плюс новые сканы за день.
 - **Ничего не удаляется** вслед за основным. Если на основном **изменился** уже сохранённый файл (они не меняются —
   так выглядит шифровальщик), прежняя версия не затирается, а уезжает в `changed/<время>/` (хранится 90 дней).
@@ -30,11 +30,11 @@
 
 ```
 deploy/offsite/
-  setup.sh                  ставится на ВТОРОЙ сервер: rsync, пользователь it-ngmk-offsite, SSH-ключ, папка, таймер
-  allow.sh                  запускается на ОСНОВНОМ: пользователь itngmk-pull, шлюз, ключ второго сервера
-  itngmk-offsite.py         сам забор (Python 3, без зависимостей) -> /usr/local/bin/itngmk-offsite
-  it-ngmk-offsite.service   служба systemd (второй сервер)
-  it-ngmk-offsite.timer     каждую ночь в 04:30
+  setup.sh                  ставится на ВТОРОЙ сервер: rsync, пользователь it-portal-offsite, SSH-ключ, папка, таймер
+  allow.sh                  запускается на ОСНОВНОМ: пользователь itportal-pull, шлюз, ключ второго сервера
+  itportal-offsite.py         сам забор (Python 3, без зависимостей) -> /usr/local/bin/itportal-offsite
+  it-portal-offsite.service   служба systemd (второй сервер)
+  it-portal-offsite.timer     каждую ночь в 04:30
 ```
 
 ## Установка (один раз)
@@ -55,8 +55,8 @@ sudo bash setup.sh 10.0.0.10
 **2. Основной сервер (10.0.0.10)**, в папке программы:
 
 ```bash
-cd /opt/it-ngmk
-sudo bash deploy/offsite/allow.sh 10.0.0.20 'ssh-ed25519 AAAA… it-ngmk-offsite@…'
+cd /opt/it-portal
+sudo bash deploy/offsite/allow.sh 10.0.0.20 'ssh-ed25519 AAAA… it-portal-offsite@…'
 ```
 
 (SSH-сервер и rsync поставит сам, если их нет.)
@@ -64,10 +64,10 @@ sudo bash deploy/offsite/allow.sh 10.0.0.20 'ssh-ed25519 AAAA… it-ngmk-offsite
 **3. Проверка — на втором сервере, не дожидаясь ночи:**
 
 ```bash
-sudo systemctl start it-ngmk-offsite
-journalctl -u it-ngmk-offsite -n 20 --no-pager      # «Готово. Копий: 1, хранилище: … файлов»
-ls /srv/it-ngmk-offsite                              # it-ngmk-….zip, store/
-systemctl list-timers it-ngmk-offsite                # следующий запуск
+sudo systemctl start it-portal-offsite
+journalctl -u it-portal-offsite -n 20 --no-pager      # «Готово. Копий: 1, хранилище: … файлов»
+ls /srv/it-portal-offsite                              # it-portal-….zip, store/
+systemctl list-timers it-portal-offsite                # следующий запуск
 ```
 
 И в портале: «Обслуживание» → «Копия на втором сервере» → «в порядке».
@@ -76,46 +76,46 @@ systemctl list-timers it-ngmk-offsite                # следующий зап
 
 - **LXC (Proxmox и т.п.)** — как обычный сервер: SSH работает внутри контейнера, всё как выше.
 - **Docker** — SSH в контейнер не ставят. Тогда `allow.sh` запускают на **хосте**, где лежит том с папкой копий
-  (поправьте в шлюзе путь к папке), а отчёт `/var/lib/itngmk-pull/report.json` пробрасывают в контейнер томом
+  (поправьте в шлюзе путь к папке), а отчёт `/var/lib/itportal-pull/report.json` пробрасывают в контейнер томом
   и указывают в `config.ini`: `[backup] offsite_report = <путь в контейнере>`.
 
 ## Настройки второго сервера
 
-`/etc/it-ngmk-offsite.conf`:
+`/etc/it-portal-offsite.conf`:
 
 ```ini
 [offsite]
-source = itngmk-pull@10.0.0.10     ; откуда
-dir = /srv/it-ngmk-offsite            ; куда
-key = /var/lib/it-ngmk-offsite/.ssh/id_ed25519
+source = itportal-pull@10.0.0.10     ; откуда
+dir = /srv/it-portal-offsite            ; куда
+key = /var/lib/it-portal-offsite/.ssh/id_ed25519
 days = 30                             ; все копии за столько дней (не меньше 15)
 months = 12                           ; + последняя копия каждого месяца за столько месяцев
 changed_days = 90                     ; сколько хранить старые версии изменившихся файлов
 ```
 
-Время забора — `/etc/systemd/system/it-ngmk-offsite.timer` (`OnCalendar`), после правки `sudo systemctl daemon-reload`.
+Время забора — `/etc/systemd/system/it-portal-offsite.timer` (`OnCalendar`), после правки `sudo systemctl daemon-reload`.
 
 ## Если не работает
 
 | Что видно | Что делать |
 |---|---|
-| `Permission denied (publickey)` | на основном ещё раз `allow.sh` с ключом из `/var/lib/it-ngmk-offsite/.ssh/id_ed25519.pub`; адрес второго сервера должен совпадать с `from=` |
+| `Permission denied (publickey)` | на основном ещё раз `allow.sh` с ключом из `/var/lib/it-portal-offsite/.ssh/id_ed25519.pub`; адрес второго сервера должен совпадать с `from=` |
 | `Connection timed out` / `refused` | SSH на основном: `systemctl status ssh`; брандмауэр: порт 22 с 10.0.0.20 |
-| `Host key verification failed` | основной переустановили — на втором: `sudo -u it-ngmk-offsite ssh-keygen -R 10.0.0.10` |
+| `Host key verification failed` | основной переустановили — на втором: `sudo -u it-portal-offsite ssh-keygen -R 10.0.0.10` |
 | `rrsync: … not found` | на основном `apt-get install rsync` и снова `allow.sh` |
-| `Permission denied` при чтении файлов | на основном: `sudo chmod 750 /opt/it-ngmk/backup && sudo chmod -R g+rX /opt/it-ngmk/backup` |
-| в «Обслуживании» «не настроена», хотя забор идёт | отчёт не доходит: на основном есть ли `/var/lib/itngmk-pull/report.json`; путь в `[backup] offsite_report` |
-| «изменились файлы» | на основном изменились уже сохранённые копии — проверить сервер на вирусы; прежние версии — `/srv/it-ngmk-offsite/changed/<время>/` |
+| `Permission denied` при чтении файлов | на основном: `sudo chmod 750 /opt/it-portal/backup && sudo chmod -R g+rX /opt/it-portal/backup` |
+| в «Обслуживании» «не настроена», хотя забор идёт | отчёт не доходит: на основном есть ли `/var/lib/itportal-pull/report.json`; путь в `[backup] offsite_report` |
+| «изменились файлы» | на основном изменились уже сохранённые копии — проверить сервер на вирусы; прежние версии — `/srv/it-portal-offsite/changed/<время>/` |
 
-Подробный журнал: `journalctl -u it-ngmk-offsite`; последний отчёт — `/srv/it-ngmk-offsite/offsite-last.json`.
+Подробный журнал: `journalctl -u it-portal-offsite`; последний отчёт — `/srv/it-portal-offsite/offsite-last.json`.
 
 ## Восстановление со второго сервера
 
-В `/srv/it-ngmk-offsite` — те же архивы и `store/`, что и на основном.
+В `/srv/it-portal-offsite` — те же архивы и `store/`, что и на основном.
 
-1. Новый сервер: `sudo bash deploy/install.sh`, затем `sudo systemctl stop it-ngmk`.
-2. Скопировать копии: на втором `sudo rsync -a /srv/it-ngmk-offsite/ root@НОВЫЙ:/opt/it-ngmk/backup/ --exclude changed/`.
-3. Дальше — главный README, «Резервные копии», шаги восстановления 1–5 (`pg_restore` из `it-ngmk.dump` нужного
+1. Новый сервер: `sudo bash deploy/install.sh`, затем `sudo systemctl stop it-portal`.
+2. Скопировать копии: на втором `sudo rsync -a /srv/it-portal-offsite/ root@НОВЫЙ:/opt/it-portal/backup/ --exclude changed/`.
+3. Дальше — главный README, «Резервные копии», шаги восстановления 1–5 (`pg_restore` из `it-portal.dump` нужного
    архива, `setup-roles`, `restore-files <архив.zip>`), и не забыть `vault.key`.
 4. Если основной успел испортить файлы — сначала верните прежние версии из `changed/<время>/store/…` поверх `store/`.
 
@@ -123,7 +123,7 @@ changed_days = 90                     ; сколько хранить стары
 
 ## Потом, по желанию
 
-- **Внешний диск раз в месяц** (третья копия, хранить в сейфе): `rsync -a /srv/it-ngmk-offsite/ /media/disk/it-ngmk/`.
+- **Внешний диск раз в месяц** (третья копия, хранить в сейфе): `rsync -a /srv/it-portal-offsite/ /media/disk/it-portal/`.
 - `vault.key` (ключ скрытых заметок «Ссылок») в копии не входит — один раз положить отдельно: флешка в сейфе.
 
 ## Проверено (на тестовом компьютере, вместо rsync — копирование с теми же правилами)

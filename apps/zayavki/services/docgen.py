@@ -221,9 +221,9 @@ def auto_label(req):
     return ", ".join(shorts)
 
 
-def filename(req, prefix="ГМЗ-6"):
-    """Как в общей папке: «ГМЗ-6_заявка на Ахмедов А.А. ( лотус, инфопро ).docx»,
-    для удаления — «ГМЗ-6 Заявка на удаление полномочий ( Юсупов Ю.Ю. Рахимов Р.Р. ).docx»."""
+def filename(req, prefix="Филиал-1"):
+    """Как в общей папке: «Филиал-1_заявка на Ахмедов А.А. ( лотус, инфопро ).docx»,
+    для удаления — «Филиал-1 Заявка на удаление полномочий ( Юсупов Ю.Ю. Рахимов Р.Р. ).docx»."""
     names = [e.get("short_fio") or short_fio(e.get("fio")) for e in req.get("employees", [])]
     if req.get("action") == "revoke":
         name = f"{prefix} Заявка на удаление полномочий ( {' '.join(names) or '—'} )"

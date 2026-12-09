@@ -1,11 +1,11 @@
 #!/bin/sh
-# Обновление уже установленного IT-NGMK новым пакетом. Данные остаются: база (том it-ngmk_pgdata), .env с её паролем,
-# папки /opt/it-ngmk/{data,backup,import}. Ничего не удаляется.
+# Обновление уже установленного IT-Portal новым пакетом. Данные остаются: база (том it-portal_pgdata), .env с её паролем,
+# папки /opt/it-portal/{data,backup,import}. Ничего не удаляется.
 #
-#     mkdir -p /tmp/new && tar -xzf it-ngmk-docker-offline-<версия>.tar.gz -C /tmp/new
-#     sh /tmp/new/it-ngmk-docker-offline/update.sh
+#     mkdir -p /tmp/new && tar -xzf it-portal-docker-offline-<версия>.tar.gz -C /tmp/new
+#     sh /tmp/new/it-portal-docker-offline/update.sh
 #
-# Портал может стоять прямо в /opt/it-ngmk или в /opt/it-ngmk/it-ngmk-docker-offline — папка находится сама.
+# Портал может стоять прямо в /opt/it-portal или в /opt/it-portal/it-portal-docker-offline — папка находится сама.
 # Что делает: находит установленный портал, делает резервную копию базы и файлов (как ночная), кладёт файлы
 # нового пакета на место прежних (кроме .env) и запускает install.sh — он загрузит новый образ и перезапустит
 # контейнеры; таблицы базы доводятся до новой версии сами при старте портала.
@@ -17,11 +17,11 @@ command -v docker >/dev/null 2>&1 || { echo "Docker не найден"; exit 1; 
 
 # Где установлен портал (папка с .env и docker-compose.yml):
 #   1) DEST=... если указали; 2) папка, из которой Docker запускал контейнеры портала; 3) эта же папка, если пакет
-#   распакован прямо поверх установки; 4) /opt/it-ngmk/it-ngmk-docker-offline; 5) /opt/it-ngmk
+#   распакован прямо поверх установки; 4) /opt/it-portal/it-portal-docker-offline; 5) /opt/it-portal
 if [ -z "$DEST" ]; then
-  RUN=$(docker ps -a --filter label=com.docker.compose.project=it-ngmk \
+  RUN=$(docker ps -a --filter label=com.docker.compose.project=it-portal \
           --format '{{.Label "com.docker.compose.project.working_dir"}}' 2>/dev/null | grep . | head -1)
-  for d in "$RUN" "$SRC" /opt/it-ngmk/it-ngmk-docker-offline /opt/it-ngmk; do
+  for d in "$RUN" "$SRC" /opt/it-portal/it-portal-docker-offline /opt/it-portal; do
     if [ -n "$d" ] && [ -f "$d/.env" ] && [ -f "$d/docker-compose.yml" ] && grep -q '^PGPASSWORD=.' "$d/.env"; then
       DEST=$d; break
     fi
@@ -29,7 +29,7 @@ if [ -z "$DEST" ]; then
 fi
 if [ -z "$DEST" ] || [ ! -f "$DEST/.env" ]; then
   echo "Установленный портал не найден${DEST:+: нет $DEST/.env}"
-  echo "  Искал: папку, из которой запущены контейнеры портала, $SRC, /opt/it-ngmk/it-ngmk-docker-offline, /opt/it-ngmk."
+  echo "  Искал: папку, из которой запущены контейнеры портала, $SRC, /opt/it-portal/it-portal-docker-offline, /opt/it-portal."
   echo "  Портал стоит в другой папке (там, где лежит .env) — укажите её:  DEST=/путь/к/папке sh update.sh"
   echo "  Первая установка — не обновление:  sh install.sh  (УСТАНОВКА.txt)"
   exit 1
@@ -39,14 +39,14 @@ DEST=$(cd "$DEST" && pwd)
 
 OLD=$(cat "$DEST/VERSION" 2>/dev/null || echo "?")
 NEW=$(cat "$SRC/VERSION" 2>/dev/null || echo "?")
-echo "Обновление IT-NGMK: $OLD -> $NEW"
+echo "Обновление IT-Portal: $OLD -> $NEW"
 echo "  установлен в: $DEST"
 echo "  база, .env и данные остаются"
 echo
 
 echo "== 1. Резервная копия перед обновлением"
 cd "$DEST"
-BK=$(sed -n 's/^DATA_DIR=//p' .env | tail -1); BK=${BK:-/opt/it-ngmk}/backup
+BK=$(sed -n 's/^DATA_DIR=//p' .env | tail -1); BK=${BK:-/opt/it-portal}/backup
 if docker compose ps --status running --services 2>/dev/null | grep -qx app; then
   if docker compose exec -T app python manage.py backup; then
     echo "   копия сделана: $(ls -t "$BK"/*.zip 2>/dev/null | head -1)"

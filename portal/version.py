@@ -1,7 +1,7 @@
-"""Версия портала IT-NGMK — одна на весь портал и все его разделы (Mercury, Athena, TO DO…).
+"""Версия портала IT-Portal — одна на весь портал и все его разделы (Mercury, Athena, TO DO…).
 
 Номер — в файле VERSION в корне проекта (только он; «1.0.0»). Его же берёт сборка пакета
-(deploy/docker/build-offline.sh): пакет называется it-ngmk-docker-offline-V<номер>.tar.gz.
+(deploy/docker/build-offline.sh): пакет называется it-portal-docker-offline-V<номер>.tar.gz.
 Новая сборка для сервера — новый номер в VERSION."""
 from pathlib import Path
 

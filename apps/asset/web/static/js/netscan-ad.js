@@ -352,6 +352,6 @@ $("btnAaTestGo").onclick = function(){
 };
 
 function loadAd(){
-  /* подключение к AD и загрузка сотрудников — в портале IT-NGMK (/admin/ad) */
+  /* подключение к AD и загрузка сотрудников — в портале IT-Portal (/admin/ad) */
   return Promise.resolve();
 }

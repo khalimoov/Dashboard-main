@@ -100,7 +100,7 @@ class Pool:
 
     def connect(self):
         # своя схема в общей базе портала: таблицы пишутся без схемы, core.* — с ней
-        return Database(pg8000.native.Connection(application_name="it-ngmk zayavki", timeout=30,
+        return Database(pg8000.native.Connection(application_name="it-portal zayavki", timeout=30,
                                                  startup_params={"search_path": SCHEMA}, **self.params))
 
     def get(self):

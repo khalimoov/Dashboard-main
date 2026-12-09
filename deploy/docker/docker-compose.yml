@@ -1,6 +1,6 @@
-# IT-NGMK — офлайн-установка: образы уже загружены (docker load -i images.tar), ничего не скачивается.
+# IT-Portal — офлайн-установка: образы уже загружены (docker load -i images.tar), ничего не скачивается.
 # Настройки — в .env рядом (образец .env.example): пароль базы, порты, часовой пояс.
-name: it-ngmk
+name: it-portal
 
 services:
   db:
@@ -8,8 +8,8 @@ services:
     pull_policy: never
     restart: unless-stopped
     environment:
-      POSTGRES_DB: it_ngmk
-      POSTGRES_USER: it_ngmk
+      POSTGRES_DB: it_portal
+      POSTGRES_USER: it_portal
       POSTGRES_PASSWORD: ${PGPASSWORD:?впишите PGPASSWORD в .env}
       # русский порядок сортировки и регистр (ICU): Ф.И.О. по алфавиту, поиск без учёта регистра
       POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale-provider=icu --icu-locale=ru-RU --locale=C.UTF-8"
@@ -20,13 +20,13 @@ services:
     ports:
       - "127.0.0.1:${DB_PORT:-5433}:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U it_ngmk -d postgres"]   # по TCP: временный запуск при создании базы его не слушает
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U it_portal -d postgres"]   # по TCP: временный запуск при создании базы его не слушает
       interval: 5s
       timeout: 5s
       retries: 30
 
   app:
-    image: it-ngmk:latest
+    image: it-portal:latest
     pull_policy: never
     restart: unless-stopped
     # сеть хоста: опрос адресов «Учёта» (ping, MAC из таблицы ARP) видит настоящую сеть, AD — напрямую,
@@ -35,8 +35,8 @@ services:
     environment:
       IT_DB_HOST: 127.0.0.1
       IT_DB_PORT: ${DB_PORT:-5433}
-      IT_DB_NAME: it_ngmk
-      IT_DB_USER: it_ngmk
+      IT_DB_NAME: it_portal
+      IT_DB_USER: it_portal
       IT_DB_PASSWORD: ${PGPASSWORD}
       IT_HOST: 0.0.0.0
       IT_PORT: ${PORT:-8100}
@@ -49,9 +49,9 @@ services:
       IT_ASSET_DOCS: /opt/asset-it/documents
       TZ: ${TZ:-Asia/Tashkent}
     volumes:
-      - ${DATA_DIR:-/opt/it-ngmk}/data:/app/data          # ключи, файлы чата, журналы
-      - ${DATA_DIR:-/opt/it-ngmk}/backup:/app/backup      # ночные копии + хранилище файлов
-      - ${DATA_DIR:-/opt/it-ngmk}/import:/import          # перенос данных (migrate.sh)
+      - ${DATA_DIR:-/opt/it-portal}/data:/app/data          # ключи, файлы чата, журналы
+      - ${DATA_DIR:-/opt/it-portal}/backup:/app/backup      # ночные копии + хранилище файлов
+      - ${DATA_DIR:-/opt/it-portal}/import:/import          # перенос данных (migrate.sh)
       - ${ASSET_DOCS:-/opt/asset-it/documents}:/opt/asset-it/documents   # архив накладных «Учёта»
     depends_on:
       db:

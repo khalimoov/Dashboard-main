@@ -1,8 +1,8 @@
-"""Резервные копии IT-NGMK (python manage.py backup; на сервере — каждую ночь, deploy/it-ngmk-backup.timer).
+"""Резервные копии IT-Portal (python manage.py backup; на сервере — каждую ночь, deploy/it-portal-backup.timer).
 
 Папка копий ([backup] dir):
-  it-ngmk-ГГГГММДД-ЧЧММСС.zip   ночная копия:
-      it-ngmk.dump              вся база (все схемы) — pg_dump --format=custom, но БЕЗ содержимого файлов (см. store)
+  it-portal-ГГГГММДД-ЧЧММСС.zip   ночная копия:
+      it-portal.dump              вся база (все схемы) — pg_dump --format=custom, но БЕЗ содержимого файлов (см. store)
       store.json                какие файлы из хранилища относятся к этой копии
       data/secret.key, data/zayavki/secret.key   ключи подписи cookie
   store/                        хранилище файлов: каждый файл лежит ОДИН раз, сколько бы копий его ни упоминали
@@ -19,7 +19,7 @@
 копия — только база (единицы МБ), а в хранилище за ночь дописываются лишь новые файлы.
 Хранятся [backup] keep последних копий; файл из хранилища удаляется, когда его не упоминает ни одна оставшаяся копия.
 
-Восстановление — README, «Резервные копии»: база — pg_restore из it-ngmk.dump, затем
+Восстановление — README, «Резервные копии»: база — pg_restore из it-portal.dump, затем
 python manage.py restore-files <архив.zip> — содержимое файлов из store обратно в базу и в data/ (restore_files).
 
 Ключ скрытых заметок data/vault.key в копию НЕ кладётся: иначе тот, у кого окажется копия, прочитает и пароли.
@@ -35,7 +35,7 @@ from datetime import datetime
 from . import importer
 
 STATUS_FILE = "backup-last.json"
-PREFIX = "it-ngmk-"
+PREFIX = "it-portal-"
 STORE = "store"
 MANIFEST = "store.json"
 
@@ -73,8 +73,8 @@ def last_status(cfg):
 
 
 def offsite_status(cfg):
-    """Отчёт второго сервера, который забирает копии (deploy/offsite/itngmk-offsite.py; оставляет его через
-    itngmk-pull-gate). -> dict(at, ok, error, zips, store_files, store_size, changed, missing, free, …) или None —
+    """Отчёт второго сервера, который забирает копии (deploy/offsite/itportal-offsite.py; оставляет его через
+    itportal-pull-gate). -> dict(at, ok, error, zips, store_files, store_size, changed, missing, free, …) или None —
     забор не настроен."""
     try:
         with open(cfg.offsite_report, encoding="utf-8") as f:
@@ -199,13 +199,13 @@ def make(cfg, folder=None, pg_bin=None, log=print):
                            env=env, capture_output=True, text=True)
         if r.returncode:
             raise RuntimeError(f"pg_restore --list: копия не читается: {r.stderr.strip()}")
-        pool = pdb.Pool(cfg.database, schema="core", size=1, app_name="it-ngmk backup")
+        pool = pdb.Pool(cfg.database, schema="core", size=1, app_name="it-portal backup")
         with pool.connection() as db:
             manifest, new_db, bytes_db = _export_db(db, store)
         disk, new_disk, bytes_disk = _export_disk(cfg, store)
         manifest.update(disk)
         with zipfile.ZipFile(tmp_zip, "w", zipfile.ZIP_DEFLATED) as z:
-            z.write(tmp_dump, "it-ngmk.dump")
+            z.write(tmp_dump, "it-portal.dump")
             z.writestr(MANIFEST, json.dumps(dict(made=stamp, store=STORE, files=manifest), ensure_ascii=False))
             for rel in ("secret.key", os.path.join("zayavki", "secret.key")):
                 p = os.path.join(cfg.data_dir, rel)
@@ -311,7 +311,7 @@ def restore_files(cfg, zip_path, store=None, log=print, db=None):
     missing = []
     from contextlib import nullcontext
     ctx = nullcontext(db) if db is not None else \
-        pdb.Pool(cfg.database, schema="core", size=1, app_name="it-ngmk restore").connection()
+        pdb.Pool(cfg.database, schema="core", size=1, app_name="it-portal restore").connection()
     with ctx as db:
         for kind, table, key, cols, parent in DB_FILES:
             names = manifest.get(kind, [])

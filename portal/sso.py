@@ -10,11 +10,11 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
-COOKIE = "itngmk_sid"
+COOKIE = "itportal_sid"
 IDLE = timedelta(hours=12)        # без работы 12 часов — вход заново
 ABSOLUTE = timedelta(days=14)     # и не дольше двух недель с момента входа
 TOUCH_EVERY = timedelta(minutes=1)
-ENV_KEY = "itngmk.identity"
+ENV_KEY = "itportal.identity"
 
 _state = {"pool": None, "https": False}
 

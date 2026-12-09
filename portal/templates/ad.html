@@ -20,14 +20,14 @@
     <div class="panel-h"><h2>Подключение</h2></div>
     <div class="panel-b form-stack">
       <div class="pair-row">
-        <label class="f"><span>Контроллер домена</span><input type="text" name="ad_server" value="{{ cfg.ad_server }}" placeholder="dc01.ngmk.local" class="mono"></label>
+        <label class="f"><span>Контроллер домена</span><input type="text" name="ad_server" value="{{ cfg.ad_server }}" placeholder="dc01.corp.local" class="mono"></label>
         <label class="f"><span>Шифрование</span><select name="ad_tls">{% for k, v in TLS_MODES.items() %}<option value="{{ k }}" {{ 'selected' if cfg.ad_tls == k }}>{{ v }}</option>{% endfor %}</select></label>
       </div>
       <div class="pair-row">
-        <label class="f"><span>Учётка для чтения</span><input type="text" name="ad_user" value="{{ cfg.ad_user }}" placeholder="NGMK\svc_portal" class="mono"></label>
+        <label class="f"><span>Учётка для чтения</span><input type="text" name="ad_user" value="{{ cfg.ad_user }}" placeholder="CORP\svc_portal" class="mono"></label>
         <label class="f"><span>Пароль</span><input type="password" name="ad_password" autocomplete="new-password"{% if cfg.ad_password %} placeholder="••••••••"{% endif %}></label>
       </div>
-      <label class="f"><span>Корень домена</span><input type="text" name="ad_root" value="{{ cfg.ad_root }}" placeholder="DC=ngmk,DC=uz" class="mono"></label>
+      <label class="f"><span>Корень домена</span><input type="text" name="ad_root" value="{{ cfg.ad_root }}" placeholder="DC=corp,DC=local" class="mono"></label>
       <div class="trio-row">
         <label class="f"><span>Порт</span><input type="text" name="ad_port" value="{{ cfg.ad_port }}" placeholder="авто" class="mono"></label>
         <label class="f"><span>Таймаут, с</span><input type="number" name="ad_timeout" value="{{ cfg.ad_timeout }}" min="1" max="120"></label>
@@ -52,7 +52,7 @@
     {% if oid %}
     <div class="panel-b form-stack">
       {% if copied %}<div class="flash ok copied">Заполнено как у «{{ copied }}» — укажите папку и сохраните</div>{% endif %}
-      <label class="f"><span>Папка (OU)</span><input type="text" name="ad_base" value="{{ oc.ad_base }}" placeholder="OU=ГМЗ-6,DC=ngmk,DC=uz" class="mono"></label>
+      <label class="f"><span>Папка (OU)</span><input type="text" name="ad_base" value="{{ oc.ad_base }}" placeholder="OU=Филиал-1,DC=corp,DC=local" class="mono"></label>
       <h3 class="org-h">Кого не загружать</h3>
       <div class="pair-row">
         <label class="f"><span>Папки</span><textarea name="ad_exclude_ous" rows="3" class="mono" placeholder="OU=Служебные,…">{{ oc.ad_exclude_ous }}</textarea></label>
@@ -61,7 +61,7 @@
       <h3 class="org-h">Кого ещё загрузить — вне папки</h3>
       <div class="pair-row">
         <label class="f"><span>Логины</span><textarea name="ad_extra_logins" rows="3" class="mono" placeholder="ivanov_ai&#10;petrov">{{ oc.ad_extra_logins }}</textarea></label>
-        <label class="f"><span>Папки</span><textarea name="ad_extra_ous" rows="3" class="mono" placeholder="OU=Охрана,OU=Площадка Пистали,…">{{ oc.ad_extra_ous }}</textarea></label>
+        <label class="f"><span>Папки</span><textarea name="ad_extra_ous" rows="3" class="mono" placeholder="OU=Охрана,OU=Площадка Северный,…">{{ oc.ad_extra_ous }}</textarea></label>
       </div>
       <h3 class="org-h">Признак сотрудника</h3>
       <div class="pair-row">

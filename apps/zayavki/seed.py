@@ -2,7 +2,7 @@
 from .services import orgs
 from .text import norm
 
-REVOKE_SIGNER = ("Группа ИТ ГМЗ-6", "Петров П.П.")
+REVOKE_SIGNER = ("Группа ИТ Филиал-1", "Петров П.П.")
 
 
 def seed(db):
@@ -11,14 +11,14 @@ def seed(db):
     if db.value("SELECT count(*) FROM resources") or db.value("SELECT count(*) FROM requests"):
         return False
     with db.tx():
-        org = orgs.first(db)["id"]  # учреждение «ГМЗ-6» заводит миграция
+        org = orgs.first(db)["id"]  # учреждение «Филиал-1» заводит миграция
 
         def res(name, short="", info="", perm="", parent=None, sort=0):
             return db.insert("INSERT INTO resources(org_id, parent_id, name, short, default_info, default_perm, sort) "
                              "VALUES(:o, :p, :n, :s, :i, :perm, :sort) RETURNING id",
                              o=org, p=parent, n=name, s=short, i=info, perm=perm, sort=sort)
 
-        mail = res("Система электронной почты НГМК", "лотус", "", "Пользователь", sort=10)
+        mail = res("Система электронной почты предприятия", "лотус", "", "Пользователь", sort=10)
         infopro = res("Система «ИНФОПРО» подсистема «Бухгалтерский учет» к/з «Бухгалтерский учет "
                       "поступления, наличия и использования материальных ценностей».", "инфопро", sort=20)
         children = [
@@ -26,12 +26,12 @@ def seed(db):
             ("Справочник материалов (Materials.exe)", "Все данные", "Чтение"),
             ("Складские документы (Contract.exe)", "Данные 19 площадки", "Запись"),
             ("Аналитический учет материалов и оборудования (CalcMat.exe)", "Все данные", "Чтение"),
-            ("Ежемесячные остатки ТМЦ НГМК (Mts_Rest.exe)", "Все данные", "Чтение"),
+            ("Ежемесячные остатки ТМЦ предприятия (Mts_Rest.exe)", "Все данные", "Чтение"),
             ("Справочник предприятий (Firms.exe)", "Все данные", "Чтение"),
             ("Справочник курсов валют (Measures.exe)", "Все данные", "Чтение"),
         ]
         child_ids = [res(n, "", i, p, parent=infopro, sort=k) for k, (n, i, p) in enumerate(children)]
-        tmc = res("Web-модуль “Ежемесячные остатки ТМЦ по подразделениям НГМК” в Intranet портале НГМК",
+        tmc = res("Web-модуль “Ежемесячные остатки ТМЦ по подразделениям предприятия” в Intranet портале предприятия",
                   "остатки ТМЦ", "10.0.0.30", "Чтение", sort=30)
 
         tid = db.insert("INSERT INTO templates(org_id, name, description, sort) VALUES(:o, :n, :d, 10) RETURNING id",
@@ -44,13 +44,13 @@ def seed(db):
                    t=tid, r=rid, i=info, p=perm, k=k)
 
         for name, pos, head in [("ЦРГО", "Начальник ЦРГО", "Кузнецов К.К."),
-                                ("Рудник Пистали", "Начальник рудник Пистали", "Николаев Н.Н.")]:
+                                ("Рудник Северный", "Начальник рудник Северный", "Николаев Н.Н.")]:
             db.run("INSERT INTO subdivisions(org_id, name, name_key, head_position, head_name) "
                    "VALUES(:o, :n, :k, :p, :h) ON CONFLICT (org_id, name_key) DO NOTHING",
                    o=org, n=name, k=norm(name), p=pos, h=head)
-        for k, (pos, name) in enumerate([("Зам.начальник по безопасности рудника Пистали", "Сидоров С.С."),
-                                         ("Руководитель группы ИТ “ГМЗ-6”", "Петров П.П."),
-                                         ("Инженер компьютерных систем группы ИТ “ГМЗ-6”", "Иванов И.И.")], 1):
+        for k, (pos, name) in enumerate([("Зам.начальник по безопасности рудника Северный", "Сидоров С.С."),
+                                         ("Руководитель группы ИТ “Филиал-1”", "Петров П.П."),
+                                         ("Инженер компьютерных систем группы ИТ “Филиал-1”", "Иванов И.И.")], 1):
             db.run("INSERT INTO approvers(org_id, position, name, is_default, sort) VALUES(:o, :p, :n, true, :s)",
                    o=org, p=pos, n=name, s=k)
         sid = db.insert("INSERT INTO approver_sets(org_id, name, is_default) VALUES(:o, 'Основной', true) RETURNING id",

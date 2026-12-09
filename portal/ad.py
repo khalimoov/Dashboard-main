@@ -18,7 +18,7 @@ DEFAULTS = dict(
     ad_tls="none",             # none | ldaps | starttls
     ad_user="",                # служебная учётка: DOMAIN\user или user@domain
     ad_password="",
-    ad_root="",                # корень домена: DC=ngmk,DC=uz — там ищутся учётки для входа
+    ad_root="",                # корень домена: DC=corp,DC=local — там ищутся учётки для входа
     ad_timeout="10",           # секунд на подключение
     ad_fio_attr="description",  # где Ф.И.О. — description | displayName | cn | parts (одно на весь портал)
     ad_disabled_removed="1",   # «Заявки»: отключённая учётка = сотрудник уволен
@@ -26,7 +26,7 @@ DEFAULTS = dict(
     ad_last_try="",
 )
 ORG_DEFAULTS = dict(
-    ad_base="",                # папка учреждения: OU=ГМЗ-6,DC=ngmk,DC=uz
+    ad_base="",                # папка учреждения: OU=Филиал-1,DC=corp,DC=local
     ad_exclude_ous="",         # папки, из которых не загружать — по одной в строке (для всех разделов)
     ad_exclude_logins="",      # логины, которые не загружать — по одной в строке (для всех разделов)
     ad_extra_logins="",        # логины вне папки, которые загружать в это учреждение — по одной в строке
@@ -52,7 +52,7 @@ def get_settings(db):
     cfg = dict(DEFAULTS)
     for r in db.all("SELECT key, value FROM settings WHERE starts_with(key, 'ad_')"):
         cfg[r["key"]] = r["value"]
-    cfg["ad_root"] = ldap.norm_dn(cfg["ad_root"])  # «DC=ngmk, DC=uz» — пробелы ldap3 не принимает
+    cfg["ad_root"] = ldap.norm_dn(cfg["ad_root"])  # «DC=corp, DC=local» — пробелы ldap3 не принимает
     if not cfg["ad_root"]:  # корень домена — из папки любого учреждения
         for r in db.all("SELECT value FROM org_settings WHERE key = 'ad_base' AND value <> ''"):
             cfg["ad_root"] = ldap.dc_root(r["value"])

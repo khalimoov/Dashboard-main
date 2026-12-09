@@ -7,7 +7,7 @@ if (themeBtn) themeBtn.addEventListener('click', () => {
   try { localStorage.setItem('theme', t); } catch (e) { /* без запоминания */ }
 });
 
-// тема общая для всего портала IT-NGMK: переключили в другой вкладке — сразу и здесь
+// тема общая для всего портала IT-Portal: переключили в другой вкладке — сразу и здесь
 addEventListener('storage', e => {
   if (e.key === 'theme' && (e.newValue === 'light' || e.newValue === 'dark')) document.documentElement.dataset.theme = e.newValue;
 });

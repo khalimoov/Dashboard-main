@@ -1,5 +1,5 @@
 #!/bin/sh
-# Установка / обновление IT-NGMK в Docker без интернета. Запускать из распакованной папки пакета:
+# Установка / обновление IT-Portal в Docker без интернета. Запускать из распакованной папки пакета:
 #     sudo sh install.sh
 # Повторный запуск безопасен: .env, база и данные остаются; новые образы загружаются, контейнеры пересоздаются,
 # схема базы доводится до актуальной при старте портала.
@@ -18,13 +18,13 @@ echo "== 2. Настройки (.env)"
 # .env другой программы (напр. старого «Учёта», если пакет распакован в его папку) — в сторону: у него свой порт
 # и свой пароль; портал заводит свой
 if [ -f .env ] && ! grep -q '^EVENTS_PORT=' .env; then
-  OLD=".env.before-it-ngmk-$(date +%Y%m%d-%H%M%S)"
+  OLD=".env.before-it-portal-$(date +%Y%m%d-%H%M%S)"
   mv .env "$OLD"
   echo "   .env здесь был от другой программы — отложен в $OLD"
 fi
 if [ ! -f .env ]; then
-  if docker volume inspect it-ngmk_pgdata >/dev/null 2>&1; then
-    echo "   [!] База портала (том it-ngmk_pgdata) уже есть, а .env с её паролем — нет."
+  if docker volume inspect it-portal_pgdata >/dev/null 2>&1; then
+    echo "   [!] База портала (том it-portal_pgdata) уже есть, а .env с её паролем — нет."
     echo "       Если портал ещё пустой (данные не переносили): sudo docker compose down -v  и снова sudo sh install.sh"
     echo "       Если данные уже есть — верните прежний .env."
     exit 1
@@ -48,7 +48,7 @@ for k in PROXIES HTTPS; do
 done
 set -a; . ./.env; set +a
 PORT=${PORT:-8100}; EVENTS_PORT=${EVENTS_PORT:-8101}; DB_PORT=${DB_PORT:-5433}
-DATA_DIR=${DATA_DIR:-/opt/it-ngmk}
+DATA_DIR=${DATA_DIR:-/opt/it-portal}
 mkdir -p "$DATA_DIR/data" "$DATA_DIR/backup" "$DATA_DIR/import" "${ASSET_DOCS:-/opt/asset-it/documents}"
 chmod 700 "$DATA_DIR/data" "$DATA_DIR/backup"
 
@@ -68,11 +68,11 @@ fi
 docker compose up -d --remove-orphans
 
 echo "== 4. Ночная резервная копия (cron, 02:30)"
-cat > /etc/cron.d/it-ngmk-backup <<EOF
-# IT-NGMK: ночная копия базы и новых файлов -> $DATA_DIR/backup (README, «Резервные копии»)
+cat > /etc/cron.d/it-portal-backup <<EOF
+# IT-Portal: ночная копия базы и новых файлов -> $DATA_DIR/backup (README, «Резервные копии»)
 30 2 * * * root cd $HERE && docker compose exec -T app python manage.py backup >> $DATA_DIR/backup/backup.log 2>&1
 EOF
-chmod 644 /etc/cron.d/it-ngmk-backup
+chmod 644 /etc/cron.d/it-portal-backup
 
 # ответ портала проверяем изнутри его контейнера: на сервере может не быть curl, а прокси в окружении — мешать
 printf "   жду, пока портал ответит"

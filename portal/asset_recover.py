@@ -6,7 +6,7 @@
 типы и модели, при сохранении стирала их, а у записей тип и модель обнулялись (ссылки ON DELETE SET NULL).
 С тех пор удаляется только то, что пользователь видел и сам убрал (asset_app.sync_table, known).
 
-Что делает: достаёт из копии (it-ngmk.dump внутри архива) таблицы справочников и записей «Учёта», затем
+Что делает: достаёт из копии (it-portal.dump внутри архива) таблицы справочников и записей «Учёта», затем
   * возвращает строки справочников, которых сейчас нет (есть — не трогает: их могли с тех пор поправить);
   * записям, у которых сейчас тип или модель пусты, а в копии были, — возвращает их и пишет об этом в историю.
 Без --apply только показывает, что вернётся (всё делается в транзакции и откатывается).
@@ -36,9 +36,9 @@ def _blocks(cfg, archive, pg_bin=None):
     """{таблица: (столбцы, данные COPY)} из копии."""
     with tempfile.TemporaryDirectory() as tmp:
         with zipfile.ZipFile(archive) as z:
-            if "it-ngmk.dump" not in z.namelist():
-                raise RuntimeError(f"{archive}: в архиве нет it-ngmk.dump")
-            dump = z.extract("it-ngmk.dump", tmp)
+            if "it-portal.dump" not in z.namelist():
+                raise RuntimeError(f"{archive}: в архиве нет it-portal.dump")
+            dump = z.extract("it-portal.dump", tmp)
         sql = os.path.join(tmp, "asset.sql")
         args = [importer.find_pg_tool("pg_restore", pg_bin), "--data-only", "--no-owner", "-n", "asset", "-f", sql]
         for t in TABLES:

@@ -59,7 +59,7 @@ def clear_pause(db, kind, key):
 
 
 def _find_user(db, login):
-    """Пользователь по логину как ввели или без домена: «NGMK\\ivanov», «ivanov@ngmk.uz» -> ivanov."""
+    """Пользователь по логину как ввели или без домена: «CORP\\ivanov», «ivanov@corp.local» -> ivanov."""
     q = "SELECT * FROM users WHERE lower(login) = lower(:l) AND active AND deleted_at IS NULL"
     return db.one(q, l=login) or db.one(q + " AND source = 'ad'", l=ldap.login_key(login))
 

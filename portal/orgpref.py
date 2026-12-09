@@ -1,4 +1,4 @@
-"""Текущее учреждение — одно на весь портал (cookie itngmk_org, номер учреждения портала core.orgs.id).
+"""Текущее учреждение — одно на весь портал (cookie itportal_org, номер учреждения портала core.orgs.id).
 
 Переключили учреждение в шапке «TO DO», «Mercury» или «Athena» — раздел пишет его сюда (put), и любой другой
 раздел при следующем открытии берёт его первым (app_id), а свою прежнюю память — только если этого учреждения у него
@@ -7,7 +7,7 @@
 """
 import time
 
-COOKIE = "itngmk_org"
+COOKIE = "itportal_org"
 MAX_AGE = 365 * 24 * 3600
 COLS = {"zayavki": "zayavki_org_id", "asset": "asset_org_id"}
 _cache = {"at": 0.0, "rows": []}
