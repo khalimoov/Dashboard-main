@@ -32,7 +32,7 @@ docker build "$@" -f "$HERE/Dockerfile" -t it-portal:latest -t "it-portal:$VER" 
 echo "== 2/3 images.tar (несколько минут)"
 rm -rf "$OUT"; mkdir -p "$OUT"
 docker save -o "$OUT/images.tar" it-portal:latest postgres:18
-cp "$HERE/docker-compose.yml" "$HERE/.env.example" "$HERE/install.sh" "$HERE/update.sh" "$HERE/migrate.sh" "$HERE/reset.sh" "$HERE/УСТАНОВКА.txt" "$OUT/"
+cp "$HERE/docker-compose.yml" "$HERE/.env.example" "$HERE/install.sh" "$HERE/update.sh" "$HERE/migrate.sh" "$HERE/reset.sh" "$ROOT/docs/installation.md" "$OUT/"
 chmod +x "$OUT"/*.sh
 echo "$VER (собран $BUILT)" > "$OUT/VERSION"
 

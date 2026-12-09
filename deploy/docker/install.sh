@@ -98,6 +98,6 @@ echo
 echo "Готово: http://${IP:-адрес-сервера}:$PORT"
 if [ -n "$FRESH" ]; then  # первая установка; при обновлении (update.sh) .env уже был — это не пишем
   echo "  Новая пустая установка — вход admin / admin (портал попросит сменить пароль)."
-  echo "  Перенос данных с компьютера и из старого «Учёта» — sudo sh migrate.sh (УСТАНОВКА.txt, шаг 3)."
+  echo "  Перенос данных с компьютера и из старого «Учёта» — sudo sh migrate.sh (docs/installation.md)."
   echo "  Брандмауэр: откройте порты $PORT и $EVENTS_PORT (чат), напр. sudo ufw allow $PORT,$EVENTS_PORT/tcp"
 fi

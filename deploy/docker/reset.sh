@@ -39,7 +39,7 @@ echo "  cron:         ${CRON:-—}"
 [ -d /opt/it-portal/backup ] && echo "Резервные копии /opt/it-portal/backup — НЕ удаляются, будут отложены в /root/it-portal-old-backup-$(date +%Y%m%d)"
 case " $DIRS " in *" $(pwd) "*|*" $(dirname "$(pwd)") "*)
   echo; echo "[!] Скрипт запущен из папки, которая будет удалена ($(pwd))."
-  echo "    Распакуйте пакет в /tmp и запустите оттуда (УСТАНОВКА.txt, «Установка с нуля»)."; exit 1 ;;
+  echo "    Распакуйте пакет в /tmp и запустите оттуда (docs/installation.md)."; exit 1 ;;
 esac
 # в портале уже есть данные — напоминаем, что для новой версии удалять не нужно
 DB=$(docker ps -q --filter label=com.docker.compose.project=it-portal --filter label=com.docker.compose.service=db | head -1)
@@ -71,4 +71,4 @@ for d in $DIRS; do rm -rf "$d"; done
 [ -n "$DIRS" ] && echo "папки удалены"
 [ -n "$CRON" ] && rm -f $CRON && echo "задания cron удалены"
 echo
-echo "Сервер очищен. Дальше — установка: PROXIES=1 sh install.sh (УСТАНОВКА.txt, «Установка с нуля»)."
+echo "Сервер очищен. Дальше — установка: PROXIES=1 sh install.sh (docs/installation.md)."

@@ -31,7 +31,7 @@ if [ -z "$DEST" ] || [ ! -f "$DEST/.env" ]; then
   echo "Установленный портал не найден${DEST:+: нет $DEST/.env}"
   echo "  Искал: папку, из которой запущены контейнеры портала, $SRC, /opt/it-portal/it-portal-docker-offline, /opt/it-portal."
   echo "  Портал стоит в другой папке (там, где лежит .env) — укажите её:  DEST=/путь/к/папке sh update.sh"
-  echo "  Первая установка — не обновление:  sh install.sh  (УСТАНОВКА.txt)"
+  echo "  Первая установка — не обновление:  sh install.sh  (docs/installation.md)"
   exit 1
 fi
 DEST=$(cd "$DEST" && pwd)
@@ -62,7 +62,7 @@ fi
 
 echo "== 2. Файлы нового пакета (кроме .env)"
 if [ "$SRC" != "$DEST" ]; then
-  for f in images.tar docker-compose.yml .env.example install.sh update.sh migrate.sh reset.sh УСТАНОВКА.txt VERSION; do
+  for f in images.tar docker-compose.yml .env.example install.sh update.sh migrate.sh reset.sh installation.md VERSION; do
     [ -e "$SRC/$f" ] && cp -f "$SRC/$f" "$DEST/$f"
   done
   chmod +x "$DEST"/*.sh
