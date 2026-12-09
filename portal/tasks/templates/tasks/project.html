@@ -1,0 +1,122 @@
+{% extends "tasks/base.html" %}
+{% from "tasks/_macros.html" import av, prog, health, d, members_picker with context %}
+{% block content %}
+<div class="tk-head">
+  <div class="tk-title"><span class="tk-team-dot tk-c{{ p.color }}"></span><h1>{{ p.name }}</h1>
+    <span class="tk-pst s-{{ p.status }}">{{ PROJECT_STATUS[p.status] }}</span>{{ health(p.health) if p.health }}
+    {% if p.archived_at %}<span class="tag">в архиве</span>{% endif %}</div>
+  <nav class="tk-tabs" aria-label="Разделы проекта">
+    <a href="?tab=overview" class="{{ 'on' if tab == 'overview' }}">Обзор</a>
+    <a href="?tab=issues" class="{{ 'on' if tab == 'issues' }}">Задачи <small>{{ p.progress.total }}</small></a>
+    <a href="?tab=updates" class="{{ 'on' if tab == 'updates' }}">Обновления <small>{{ updates | length }}</small></a>
+  </nav>
+  {# новая задача проекта — всегда на виду: шапка закреплена при прокрутке; после первой задачи раньше оставался
+     только маленький «+» у группы статуса (tasks.js render, TK.newDefaults — проект и его группа) #}
+  {% if tab == 'issues' %}<button type="button" class="btn primary tk-proj-new" data-act="new" title="Новая задача в проекте — клавиша C" {{ 'disabled' if not tk.teams }}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Новая задача</button>{% endif %}
+  {% if tab not in ('issues', 'updates') %}<button type="button" class="btn sm tk-proj-edit" aria-controls="tkProjSide" aria-expanded="{{ 'true' if edit_open else 'false' }}"
+    onclick="var s=document.getElementById('tkProjSide'),o=s.hidden;s.hidden=!o;this.setAttribute('aria-expanded',o);s.closest('.tk-proj').classList.toggle('no-side',!o);if(o)s.querySelector('input:not([type=hidden]),select').focus()">{{ 'Настройки проекта' if editable else 'О проекте' }}</button>{% endif %}
+</div>
+{% if tab == 'issues' %}
+<div class="tk-bar" id="tkBar"></div>
+<div id="tkList" class="tk-list" data-mode="project" data-project="{{ p.id }}" data-teams="{{ p.teams | join(',') }}" data-group="state"><div class="tk-loading">Загрузка…</div></div>
+{% elif tab == 'updates' %}
+<div class="tk-pad tk-narrow">
+  {% if editable %}
+  <div class="panel"><form method="post" class="panel-b tk-form">
+    <input type="hidden" name="act" value="update">
+    <div class="tk-seg tk-health-pick" role="radiogroup" aria-label="Состояние проекта">
+      {% for k, v in HEALTH.items() %}<label class="h-{{ k }}"><input type="radio" name="health" value="{{ k }}"{{ ' checked' if loop.first }}> {{ v }}</label>{% endfor %}
+    </div>
+    <textarea name="body" rows="4" placeholder="Что сделано, что мешает, что дальше"></textarea>
+    <div class="btns"><button class="btn primary">Опубликовать</button></div>
+  </form></div>
+  {% endif %}
+  {% for x in updates %}
+  <article class="panel tk-update"><div class="panel-b">
+    <div class="tk-update-h">{% set a = who.get(x.author_id) %}<span class="tk-person">{{ av(a) }} <b>{{ a.name if a else '—' }}</b></span>
+      <span class="tk-health h-{{ x.health }}">{{ HEALTH[x.health] }}</span><span class="muted">{{ x.created_at | dt }}</span></div>
+    <div class="tk-md">{{ x.body | md }}</div>
+  </div></article>
+  {% else %}<div class="panel"><div class="empty">Обновлений ещё не было. Короткая заметка раз в неделю — и всем видно, как идёт проект.</div></div>{% endfor %}
+</div>
+{% else %}
+<div class="tk-pad tk-proj{{ '' if edit_open else ' no-side' }}">
+  <section class="tk-proj-main">
+    <div class="panel"><div class="panel-b">
+      {# кто в проекте — коротко; изменить — «Настройки проекта» #}
+      <div class="tk-proj-who">
+        <span><small class="muted">Руководитель</small> {% set l = who.get(p.lead_id) %}{% if l %}<span class="tk-person">{{ av(l) }} {{ l.name }}</span>{% else %}<span class="muted">—</span>{% endif %}</span>
+        <span><small class="muted">Участники</small> {% for uid in people if uid != p.lead_id %}{% set a = who.get(uid) %}{% if a %}<span class="tk-person{{ ' tk-from-team' if uid not in p.members }}" title="{{ a.name }}{{ ' — из группы проекта' if uid not in p.members }}">{{ av(a) }}</span>{% endif %}{% else %}<span class="muted">нет</span>{% endfor %}</span>
+        {% if p.teams %}<span><small class="muted">Группы</small> {% for t in tk.teams if t.id in p.teams %}<span class="tag">{{ t.name }}</span> {% endfor %}</span>{% endif %}
+      </div>
+      <div class="tk-proj-stats">{{ prog(p.progress) }}{% if p.progress.by == 'этапы' %}<span>Этапов выполнено <b>{{ p.progress.ms_done }}</b> из {{ p.progress.ms_total }}</span>{% endif %}<span>Задач готово <b>{{ p.progress.done }}</b> из {{ p.progress.total }}</span><span>В работе <b>{{ p.progress.started }}</b></span>
+        <span>{{ d(p.start_date) }} → {{ d(p.target_date) }}</span></div>
+      <div class="tk-md">{% if p.descr %}{{ p.descr | md }}{% else %}<p class="muted">Описания нет.</p>{% endif %}</div>
+    </div></div>
+    <div class="panel"><div class="panel-h"><h2>Этапы</h2></div>
+      {# этап: процент (выполнен — 100, отмечен вручную — последняя отметка, иначе по задачам), «Отметить прогресс» —
+         что сделано и новый процент, «Выполнен» / «Вернуть в работу», история отметок (projects.py) #}
+      <div class="tk-msl">{% for m in milestones %}{% set mn = notes.get(m.id, []) %}
+        <div class="tk-msi{{ ' done' if m.done_at }}">
+          <div class="tk-msi-h">
+            <span class="tk-ms-dia" aria-hidden="true">{{ '✓' if m.done_at else '◆' }}</span>
+            <div class="tk-msi-t"><b>{{ m.name }}</b>
+              <small class="muted">срок {{ d(m.target_date) }}{% if m.done_at %} · выполнен {{ m.done_at | dt }}{% elif m.progress.by == 'задачи' and m.progress.total %} · задач {{ m.progress.done }}/{{ m.progress.total }}{% endif %}</small></div>
+            <span class="tk-nowrap tk-msi-p">{{ prog(m.progress) }}</span>
+            {% if editable %}<span class="btns tk-msi-a">
+              {% if m.done_at %}
+                <form method="post"><input type="hidden" name="act" value="ms_reopen"><input type="hidden" name="mid" value="{{ m.id }}"><button class="btn sm">Вернуть в работу</button></form>
+              {% else %}
+                <button type="button" class="btn sm primary" onclick="var f=document.getElementById('msf{{ m.id }}');f.hidden=!f.hidden;if(!f.hidden)f.querySelector('textarea').focus()">Отметить прогресс</button>
+                <form method="post"><input type="hidden" name="act" value="ms_done"><input type="hidden" name="mid" value="{{ m.id }}"><button class="btn sm" title="Этап сделан полностью — 100 %">✓ Выполнен</button></form>
+              {% endif %}
+              <form method="post"><input type="hidden" name="act" value="milestone_del"><input type="hidden" name="mid" value="{{ m.id }}"><button class="btn sm ghost danger" title="Удалить этап" aria-label="Удалить этап «{{ m.name }}»" onclick="return confirm('Удалить этап? Задачи останутся в проекте.')">✕</button></form>
+            </span>{% endif %}
+          </div>
+          {% if editable and not m.done_at %}
+          <form method="post" class="tk-msf" id="msf{{ m.id }}" hidden>
+            <input type="hidden" name="act" value="ms_progress"><input type="hidden" name="mid" value="{{ m.id }}">
+            <label class="f tk-grow"><span>Что сделано</span><textarea name="body" rows="2" placeholder="Какая работа выполнена"></textarea></label>
+            <label class="f tk-msf-pct"><span>Готово, %</span><input type="number" name="percent" min="0" max="100" step="1" value="{{ m.progress.pct }}"></label>
+            <div class="btns"><button class="btn sm primary">Сохранить</button></div>
+          </form>
+          {% endif %}
+          {% if mn %}<ol class="tk-msn">{% for n in mn %}{% set a = who.get(n.author_id) %}
+            <li{% if loop.index > 3 %} class="more" hidden{% endif %}><time>{{ n.created_at | dt }}</time> <b>{{ a.name if a else '—' }}</b>
+              {% if n.kind == 'done' %}<span class="tag st-done">выполнен</span>{% elif n.kind == 'reopen' %}<span class="tag">снова в работе</span>{% elif n.percent is not none %}<span class="tk-msn-p">→ {{ n.percent }}%</span>{% endif %}
+              {% if n.body %}<div class="tk-msn-b">{{ n.body }}</div>{% endif %}</li>{% endfor %}
+            {% if mn | length > 3 %}<li><button type="button" class="btn sm ghost" onclick="this.closest('ol').querySelectorAll('.more').forEach(x=>x.hidden=false);this.parentNode.remove()">Ещё {{ mn | length - 3 }}</button></li>{% endif %}
+          </ol>{% endif %}
+        </div>
+      {% else %}<div class="panel-b muted">Этапов нет.</div>{% endfor %}</div>
+      {% if editable %}<form method="post" class="panel-b btns tk-ms-add"><input type="hidden" name="act" value="milestone">
+        <input type="text" name="name" placeholder="Новый этап" required><input type="date" name="target_date" aria-label="Срок этапа"><button class="btn sm">Добавить этап</button></form>{% endif %}
+    </div>
+  </section>
+  <aside class="panel tk-proj-side" id="tkProjSide"{{ '' if edit_open else ' hidden' }}>
+    <form method="post" class="panel-b tk-form">
+      <input type="hidden" name="act" value="save">
+      <fieldset {{ 'disabled' if not editable }}>
+      <label class="f"><span>Название</span><input type="text" name="name" value="{{ p.name }}" required maxlength="200"></label>
+      <label class="f"><span>Статус</span><select name="status">{% for k, v in statuses %}<option value="{{ k }}"{{ ' selected' if k == p.status }}>{{ v }}</option>{% endfor %}</select></label>
+      <label class="f"><span>Руководитель</span><select name="lead_id"><option value="">—</option>{% for s in meta.staff %}<option value="{{ s.id }}"{{ ' selected' if s.id == p.lead_id }}>{{ s.name }}</option>{% endfor %}</select></label>
+      <div class="tk-form-row"><label class="f"><span>Начало</span><input type="date" name="start_date" value="{{ p.start_date or '' }}"></label>
+        <label class="f"><span>Срок</span><input type="date" name="target_date" value="{{ p.target_date or '' }}"></label></div>
+      <div class="f"><span>Группы</span><div class="tk-checks">{% for t in tk.teams %}<label><input type="checkbox" name="teams" value="{{ t.id }}"{{ ' checked' if t.id in p.teams }}> {{ t.name }}</label>{% endfor %}</div></div>
+      {{ members_picker(p.members, team_people) }}
+      <div class="f"><span>Цвет</span><div class="tk-colors">{% for c in range(8) %}<label class="tk-c{{ c }}"><input type="radio" name="color" value="{{ c }}"{{ ' checked' if c == p.color }}></label>{% endfor %}</div></div>
+      <label class="f"><span>Описание</span><textarea name="descr" rows="5">{{ p.descr }}</textarea></label>
+      {% if editable %}<div class="btns"><button class="btn primary">Сохранить</button></div>{% endif %}
+      </fieldset>
+    </form>
+    {% if editable %}<div class="panel-b btns tk-danger-zone">
+      <form method="post"><input type="hidden" name="act" value="archive"><button class="btn sm">{{ 'Вернуть из архива' if p.archived_at else 'В архив' }}</button></form>
+      <form method="post"><input type="hidden" name="act" value="delete"><button class="btn sm danger" onclick="return confirm('Удалить проект? Задачи останутся, но без проекта.')">Удалить</button></form>
+    </div>{% endif %}
+    <div class="panel-b muted tk-small">Создан {{ p.created_at | dt }}{% set c = who.get(p.created_by) %}{% if c %} · {{ c.name }}{% endif %}</div>
+  </aside>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}{% if tab == 'issues' %}<script>TK.listPage(document.getElementById('tkList'));</script>{% endif %}{% endblock %}

@@ -1,4 +1,4 @@
-{% extends 'base.html' %}{% block title %}{{ cat.name }}{% endblock %}
+{% extends 'base.html' %}{% from '_status.html' import status_tags with context %}{% block title %}{{ cat.name }}{% endblock %}
 {% block body %}
 <div class="head">
   <div><h1>{{ cat.name }}</h1><div class="sub">{{ rows|length }} найдено</div></div>
@@ -23,26 +23,43 @@
       {% set base = '?q=' ~ (q|urlencode) ~ '&kind=' ~ kind ~ '&year=' ~ year %}
       <a class="chip {{ 'on' if not status }}" href="{{ base }}">Все</a>
       {% for k, v in STATUSES.items() %}<a class="chip {{ 'on' if status == k }}" href="{{ base }}&status={{ k }}">{{ v }} <i>{{ counts[k] }}</i></a>{% endfor %}
+      {% for k, v in REFUSALS.items() if counts[k] or status == k %}<a class="chip refusal {{ 'on' if status == k }}" href="{{ base }}&status={{ k }}">{{ v }} <i>{{ counts[k] }}</i></a>{% endfor %}
     </div>
   </form>
   {% if rows %}
-  <table class="t hover">
+  {% set edit = can(cat_page(cat.id), true) %}{% set back = request.full_path.rstrip('?') %}
+  <table class="t hover rows-scan">
     <thead><tr><th>Дата</th><th>№</th><th>Тип</th><th>Сотрудник(и)</th><th>Ресурсы</th><th>Статус</th><th>Файлы</th><th>Автор</th></tr></thead>
     <tbody>
     {% for r in rows %}
-    <tr onclick="location='{{ B }}/requests/{{ r.id }}'">
+    <tr onclick="location='{{ B }}/requests/{{ r.id }}'"{% if edit and r.status == 'created' and r.refusal != 'full' %} title="Перетащите сюда скан заявки — загрузится, и заявка станет готовой к исполнению"{% endif %}>
       <td class="nowrap">{{ fmt_date(r.doc_date) }}</td>
       <td class="mono">{{ r.number or '—' }}</td>
       <td>{% if r.action == 'revoke' %}<span class="tag revoke">Удаление</span>{% else %}<span class="tag {{ r.kind }}">{{ 'E-Xat' if r.kind == 'exat' else 'Доступ' }}</span>{% endif %}</td>
       <td>{% for e in r.employees %}<div><b>{% if e.person_id and can('persons') %}<a href="{{ B }}/persons/{{ e.person_id }}" onclick="event.stopPropagation()">{{ e.short_fio or e.fio }}</a>{% else %}{{ e.short_fio or e.fio }}{% endif %}</b> <span class="muted small">{{ e.position }}{% if e.subdivision %}, {{ e.subdivision }}{% endif %}</span></div>{% endfor %}</td>
       <td class="small">{{ r.display_label or '—' }}</td>
-            <td><span class="tag st-{{ r.status }}">{{ STATUSES[r.status] }}</span></td>
-      <td class="mono">{{ r.files or '' }}</td>
+      <td class="st-cell">{{ status_tags(r) }}{% if r.glpi_id %} <span class="tag glpi-tag g{{ r.glpi_status or 0 }}" title="Заявка в GLPI">GLPI {{ r.glpi_id }}{% if r.glpi_status %} · {{ GLPI_STATUS[r.glpi_status] }}{% endif %}</span>{% endif %}</td>
+      <td class="files-cell" onclick="event.stopPropagation()">{% if r.files %}<span class="mono">{{ r.files }}</span>{% endif %}
+        {% if edit and r.status == 'created' and r.refusal != 'full' %}<form method="post" action="{{ B }}/requests/{{ r.id }}/files" enctype="multipart/form-data" class="row-scan" data-scan>
+          <input type="hidden" name="kind" value="scan"><input type="hidden" name="back" value="{{ back }}">
+          <label class="btn sm" title="Приложить скан заявки — она станет исполненной. Можно и перетащить файл на строку">＋ Скан<input type="file" name="files" multiple hidden onchange="this.form.submit()"></label>
+        </form>{% endif %}</td>
       <td class="small muted">{{ r.author or '' }}</td>
     </tr>
     {% endfor %}
     </tbody>
   </table>
+  <script>
+  // скан можно бросить прямо на строку заявки без скана: уйдёт как «Скан заявки», страница вернётся в список
+  document.querySelectorAll('.rows-scan tr').forEach(tr => {
+    const f = tr.querySelector('form[data-scan]');
+    if (!f) return;
+    const input = f.querySelector('input[type=file]');
+    ['dragenter', 'dragover'].forEach(e => tr.addEventListener(e, ev => { ev.preventDefault(); tr.classList.add('drop-on'); }));
+    ['dragleave', 'drop'].forEach(e => tr.addEventListener(e, ev => { ev.preventDefault(); if (e === 'drop' || !tr.contains(ev.relatedTarget)) tr.classList.remove('drop-on'); }));
+    tr.addEventListener('drop', ev => { if (ev.dataTransfer.files.length) { input.files = ev.dataTransfer.files; f.submit(); } });
+  });
+  </script>
   {% else %}
   <div class="empty">Заявок пока нет. Создайте первую — кнопки справа вверху.</div>
   {% endif %}

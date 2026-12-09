@@ -1,0 +1,11 @@
+{% extends "tasks/base.html" %}
+{# «Сотрудники учреждений» в «TO DO» — общий список портала (static/people.js): карточка с заявками, техникой,
+   полномочиями и учёткой AD открывается здесь же, сбоку. Сотрудники без AD заводятся в портале («Сотрудники учреждений») — сразу во все разделы. #}
+{% block content %}
+<div class="tk-head">
+  <div class="tk-title"><h1>Сотрудники учреждений</h1><span class="muted">у кого какие заявки, техника, полномочия</span></div>
+</div>
+<div class="tk-pad">
+  <div data-psp-mount="tasks"></div>
+</div>
+{% endblock %}

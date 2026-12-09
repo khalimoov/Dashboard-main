@@ -1,0 +1,48 @@
+{% extends "tasks/base.html" %}
+{% from "tasks/_macros.html" import av, prog, health, d, members_picker with context %}
+{% block content %}
+<div class="tk-head">
+  <div class="tk-title"><h1>Проекты</h1></div>
+  <nav class="tk-tabs" aria-label="Отбор">
+    <a href="?status=active" class="{{ 'on' if status == 'active' }}">Активные</a>
+    <a href="?status=backlog" class="{{ 'on' if status == 'backlog' }}">Идеи</a>
+    <a href="?status=completed" class="{{ 'on' if status == 'completed' }}">Завершённые</a>
+    <a href="?status=all" class="{{ 'on' if status == 'all' }}">Все</a>
+  </nav>
+  <button type="button" class="btn primary sm" onclick="document.getElementById('new').hidden=false;document.getElementById('newName').focus()">Новый проект</button>
+</div>
+<div class="tk-pad">
+<div class="panel tk-newproj" id="new" hidden><form method="post" class="panel-b tk-form">
+  <div class="tk-form-row">
+    <label class="f tk-grow"><span>Название</span><input type="text" name="name" id="newName" required maxlength="200" placeholder="Например: Переход на новый принт-сервер"></label>
+    <label class="f"><span>Статус</span><select name="status">{% for k, v in statuses %}<option value="{{ k }}"{{ ' selected' if k == 'planned' }}>{{ v }}</option>{% endfor %}</select></label>
+  </div>
+  <div class="tk-form-row">
+    <label class="f"><span>Руководитель</span><select name="lead_id"><option value="">—</option>{% for s in meta.staff %}<option value="{{ s.id }}"{{ ' selected' if s.id == tk.u.id }}>{{ s.name }}</option>{% endfor %}</select></label>
+    <label class="f"><span>Начало</span><input type="date" name="start_date"></label>
+    <label class="f"><span>Срок</span><input type="date" name="target_date"></label>
+  </div>
+  <div class="f"><span>Группы</span><div class="tk-checks">{% for t in tk.teams %}<label><input type="checkbox" name="teams" value="{{ t.id }}"> {{ t.name }}</label>{% endfor %}</div></div>
+  {{ members_picker([], team_people) }}
+  <label class="f"><span>Описание</span><textarea name="descr" rows="3" placeholder="Цель проекта, что считается готовым"></textarea></label>
+  <div class="btns"><button class="btn primary">Создать проект</button><button type="button" class="btn" onclick="this.closest('.panel').hidden=true">Отмена</button></div>
+</form></div>
+{% if projects %}
+<div class="panel"><table class="t mid hover tk-projects">
+  <thead><tr><th>Проект</th><th>Статус</th><th>Руководитель</th><th>Прогресс</th><th>Состояние</th><th>Срок</th></tr></thead>
+  <tbody>{% for p in projects %}
+  <tr onclick="location.href='{{ BASE }}/project/{{ p.id }}'">
+    <td><a href="{{ BASE }}/project/{{ p.id }}" class="tk-proj-name"><span class="tk-team-dot tk-c{{ p.color }}"></span>{{ p.name }}</a>{% if p.archived_at %} <span class="tag">архив</span>{% endif %}</td>
+    <td><span class="tk-pst s-{{ p.status }}">{{ PROJECT_STATUS[p.status] }}</span></td>
+    <td>{% set l = people.get(p.lead_id) %}{% if l %}<span class="tk-person">{{ av(l) }} {{ l.name }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+    <td class="tk-nowrap">{{ prog(p.progress) }} <small class="muted">{{ p.progress.done }}/{{ p.progress.total }}</small></td>
+    <td>{{ health(p.health) }}</td>
+    <td class="tk-nowrap">{{ d(p.target_date) }}</td>
+  </tr>{% endfor %}</tbody>
+</table></div>
+{% else %}
+<div class="panel"><div class="empty">Проектов нет. Проект объединяет задачи разных групп с общей целью и сроком — он появится на roadmap.</div></div>
+{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script>if (location.hash === '#new') { document.getElementById('new').hidden = false; document.getElementById('newName').focus(); }</script>{% endblock %}

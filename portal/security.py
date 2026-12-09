@@ -9,7 +9,7 @@ from flask import jsonify, request
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
-# Одна CSP на весь сайт — её берут и «Заявки ИТ», и «Учёт ИТ». Скрипты и стили — только свои (inline разрешён:
+# Одна CSP на весь сайт — её берут и «Mercury», и «Athena». Скрипты и стили — только свои (inline разрешён:
 # обработчики и тема в самих страницах); фреймы — только свои и blob: (предпросмотр бланков PDF в «Заявках»).
 CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
        "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; "
@@ -44,8 +44,11 @@ def init(app, cfg):
         if request.path.startswith("/notify/api/device/"):
             return None
         if request.method in UNSAFE_METHODS and not same_origin():
-            app.logger.warning("CSRF: отклонён %s %s, Origin=%r Referer=%r", request.method, request.path,
-                               request.headers.get("Origin"), request.headers.get("Referer"))
+            app.logger.warning("CSRF: отклонён %s %s, Origin=%r Referer=%r, сайт видит себя как %s://%s "
+                               "(Host=%r X-Forwarded-Proto=%r X-Forwarded-Host=%r)", request.method, request.path,
+                               request.headers.get("Origin"), request.headers.get("Referer"), request.scheme,
+                               request.host, request.headers.get("Host"), request.headers.get("X-Forwarded-Proto"),
+                               request.headers.get("X-Forwarded-Host"))
             msg = "Запрос отклонён: он пришёл не со страницы сайта. Обновите страницу и повторите."
             if request.path.startswith("/api/") or request.is_json:
                 return jsonify(error=msg), 403
@@ -72,10 +75,12 @@ def _events_csp(app, cfg):
         if not (o.scheme and o.netloc):
             return app  # относительный адрес — тот же сайт, 'self' хватает
         fixed = f"{o.scheme}://{o.netloc}"
-    elif not cfg.chat_events_port or cfg.proxies:
-        return app      # за nginx доставка — по адресу самого сайта
+    elif not cfg.chat_events_port:
+        return app
 
     def wsgi(environ, start_response):
+        if cfg.proxies and not fixed and environ.get("HTTP_X_FORWARDED_FOR"):
+            return app(environ, start_response)  # через прокси доставка — по адресу самого сайта, 'self' хватает
         origin = fixed
         if not origin:
             host = urlsplit("//" + (environ.get("HTTP_HOST") or environ.get("SERVER_NAME") or "")).hostname or "localhost"

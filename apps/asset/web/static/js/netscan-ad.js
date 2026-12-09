@@ -1,5 +1,5 @@
 /* Опрос сети, Active Directory, вход через домен.
-   Часть страницы «Учёт ИТ-отдела»; порядок файлов задан в web/index.html. */
+   Часть страницы «Athena-отдела»; порядок файлов задан в web/index.html. */
 "use strict";
 
 /* ================== опрос сети ==================
@@ -21,6 +21,43 @@ function netCell(ip){
          (was ? esc(was) : "не отвечал") + '</td>';
 }
 
+/* ---------- адреса компьютеров по именам ----------
+   Обратной зоны в DNS нет — по адресу имя ПК не узнать. Зато по имени адрес находится: обход спрашивает DNS
+   про каждый ПК из характеристик «Имя ПК в AD» и про компьютеры AD (сервер: _scan_pcs, netscan.resolve).
+   cfg.netNames — {ИМЯ: {ip, logon}}; карточка и «Из AD и сети» спрашивают DNS сами, сразу (/api/netscan/pcs). */
+function pcKey(name){ return String(name || "").trim().split(".")[0].toUpperCase(); }
+function netIpOfPc(name){ var r = (cfg.netNames || {})[pcKey(name)]; return r ? r.ip : ""; }
+var netPcIdx = {}, netPcSrc = null;
+function netPcOfIp(ip){
+  var src = cfg.netNames || {};
+  if(netPcSrc !== src){
+    netPcSrc = src; netPcIdx = {};
+    Object.keys(src).forEach(function(n){
+      var was = netPcIdx[src[n].ip];   /* один адрес у двух имён (старая запись в DNS) — у кого вход свежее */
+      if(!was || (src[n].logon || "") > (src[was].logon || "")) netPcIdx[src[n].ip] = n;
+    });
+  }
+  return netPcIdx[ip] || "";
+}
+/* из ответа DNS — адрес, который отвечает в опросе, иначе первый */
+function pickIp(list){
+  list = list || [];
+  return list.find(function(ip){ var s = netOf(ip); return s && s.alive; }) || list[0] || "";
+}
+function pcSpecOf(it){
+  return specsOf(it.type).find(function(s){
+    return s.kind === "adpc" && !(it.specsNone && it.specsNone[s.id]) && it.specs && it.specs[s.id];
+  }) || null;
+}
+function pcOfItem(it){ var sp = pcSpecOf(it); return sp ? pcKey(it.specs[sp.id]) : ""; }
+function ipSpecsOf(it){ return specsOf(it.type).filter(function(s){ return s.kind === "ip" && !s.multi; }); }
+/* {ИМЯ ПК: запись} — у кого в «Имя ПК в AD» это имя */
+function pcItemIndex(){
+  var m = {};
+  items.forEach(function(it){ var k = pcOfItem(it); if(k && !m[k]) m[k] = it; });
+  return m;
+}
+
 var pingCfg = null;
 function loadPing(){
   if(!can("ip.edit")) return Promise.resolve();
@@ -34,7 +71,8 @@ function loadPing(){
     var L = d.last;
     $("pingLast").textContent = L
       ? ("последний обход: " + fmtWhen(L.at) + " — проверено " + L.checked +
-         ", в сети " + L.alive + ", за " + L.seconds + " с")
+         ", в сети " + L.alive + ", за " + L.seconds + " с" +
+         (L.pcs ? "; ПК из записей: адрес по имени нашёлся у " + L.pcFound + " из " + L.pcs : ""))
       : "обход ещё не выполнялся";
   }).catch(function(){});
 }
@@ -60,7 +98,8 @@ $("btnPingRun").onclick = function(){
     .then(function(){ return api("/api/netscan/run", {}); })
     .then(function(d){
       var t = d.stats || {};
-      toast("Проверено " + t.checked + ", в сети " + t.alive);
+      toast("Проверено " + t.checked + ", в сети " + t.alive +
+            (t.pcs ? "; ПК из записей найдено по имени: " + t.pcFound + " из " + t.pcs : ""));
       return loadState().then(loadPing);
     })
     .catch(function(e){ $("pg_err").textContent = "Опрос не удался" + apiWhy(e); })
@@ -248,7 +287,8 @@ $("btnAdTest").onclick = function(){
   adSave().then(function(){ return api("/api/ldap/test", {orgId:adOrg}); }).then(function(d){
     var lines = (d.sample || []).map(function(x){
       return x.name + " · " + (x.position || "должность не указана") +
-             " · " + (x.department || "без отдела") + " · " + (x.company || "без организации") +
+             " · отдел: " + (x.department || "—") + " · подразделение: " + (x.division || "—") +
+             (x.emp_type ? " · тип: " + x.emp_type : "") +
              (x.email ? " · " + x.email : "");
     });
     if(!lines.length) lines = ["Подключение есть, но по признаку " +

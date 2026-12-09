@@ -31,12 +31,29 @@
   <main>
     <div id="buildWarn" class="buildwarn" hidden></div>
     <header class="top">
-      <div style="min-width:0">
+      <div style="min-width:0" id="ttlBox">
         <h1 id="ttl">Общий дашборд</h1>
         <div class="sub" id="subttl"></div>
       </div>
+      <!-- план: «План территории / ГМЗ-6 / Админ. корпус» и этажи — на месте заголовка -->
+      <div class="plan-path" id="planPath" hidden>
+        <h1 class="plan-crumbs" id="planCrumbs"></h1>
+        <div class="seg" id="planFloors" hidden></div>
+      </div>
+      <!-- план территории: управление — в одной строке с заголовком, чтобы плану осталось место по высоте -->
+      <div class="plan-tools" id="planTools" hidden>
+        <select id="planReg" title="Какую технику считать на плане"></select>
+        <input id="planQ" type="search" placeholder="Инв. номер, ФИО, помещение" title="Найденные помещения подсвечиваются; Enter — к следующему найденному">
+        <div class="plan-zoom" title="Масштаб плана; Ctrl + колесо мыши — тоже">
+          <button id="btnZoomOut" class="ic" title="Мельче">−</button>
+          <button id="btnZoomFit" class="btn-sm" title="Весь этаж на экране; при правке — по ширине">Весь этаж</button>
+          <button id="btnZoomIn" class="ic" title="Крупнее">+</button>
+        </div>
+        <button id="btnPlanEdit" class="btn-accent" hidden>Редактировать план</button>
+      </div>
       <select id="scopeOrg" class="scopepick" hidden title="Показывать данные учреждения"></select>
       <div class="row" id="topActions" hidden>
+        <button id="btnTemplate" hidden title="Скачать пустой шаблон Excel с колонками этого раздела: заполнить и загрузить кнопкой «Импорт»">Шаблон</button>
         <button id="btnImport" title="Загрузить CSV или Excel (.xlsx). Строки с номером, который уже есть в разделе, обновляют эту запись">Импорт</button>
         <button id="btnExport">Экспорт CSV</button>
         <button id="btnExcel">Экспорт Excel</button>

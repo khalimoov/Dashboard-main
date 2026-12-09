@@ -1,0 +1,80 @@
+{% extends 'kb_base.html' %}
+{% block title %}{{ 'Изменить статью' if a and a.id else 'Новая статья' }}{% endblock %}
+{# Статья: заголовок, раздел, метки, текст с разметкой (portal/kb/md.py). Скриншот вставляется Ctrl+V прямо в текст,
+   файлы — перетаскиванием или кнопкой: грузятся сразу (/kb/api/upload), в текст встаёт ![](/kb/f/<id>).
+   «Просмотр» — /kb/api/preview. Скрипт — static/kb.js #}
+{% block body %}
+<div class="kb-head"><div class="kb-head-r">
+  <a class="back-btn" href="{{ url_for('kb.show', aid=a.id) if a and a.id else url_for('kb.index') }}" title="Назад" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></a>
+  <h1>{{ 'Изменить статью' if a and a.id else 'Новая статья' }}</h1>
+  {% if conflict and a and a.id %}<a class="btn sm" href="{{ url_for('kb.show', aid=a.id) }}" target="_blank">Текущая редакция ↗</a>{% endif %}
+</div></div>
+<form class="panel kb-form" id="kbForm" method="post" autocomplete="off">
+  <input type="hidden" name="rev" value="{{ a.rev if a and a.rev else '' }}">
+  {% if conflict %}<input type="hidden" name="force" value="1">{% endif %}
+  <div class="panel-b form-stack">
+    <label class="f"><span>Заголовок</span>
+      <input type="text" name="title" maxlength="{{ max_title }}" required minlength="3" value="{{ a.title if a else '' }}" placeholder="Например, «Не печатает принтер: что проверить»"{% if not a %} autofocus{% endif %}></label>
+    <div class="form-grid cols-2">
+      <label class="f"><span>Раздел</span><select name="section_id">
+        {% set cur = a.section_id if a and a.section_id else default_section %}
+        {% for s in sections %}<option value="{{ s.id }}"{% if s.id == cur %} selected{% endif %}>{{ s.name }}{{ ' (только ИТ)' if s.it_only }}</option>{% endfor %}
+      </select></label>
+      <label class="f"><span>Метки для поиска</span><input type="text" name="tags" maxlength="{{ max_tags }}" value="{{ a.tags if a else '' }}" placeholder="через запятую: принтер, HP, сканер">
+        <small>Слова, по которым статью будут искать, хотя в тексте их нет</small></label>
+    </div>
+
+    <div class="f"><span>Текст</span>
+      <div class="kb-ed" id="kbEd">
+        <div class="kb-tb" role="toolbar" aria-label="Оформление">
+          <button type="button" data-md="h2" title="Заголовок">З</button>
+          <button type="button" data-md="h3" title="Подзаголовок">з</button>
+          <i></i>
+          <button type="button" data-md="b" title="Жирный (Ctrl+B)"><b>Ж</b></button>
+          <button type="button" data-md="i" title="Курсив (Ctrl+I)"><i>К</i></button>
+          <button type="button" data-md="code" title="Код, команда, путь к файлу">&lt;/&gt;</button>
+          <button type="button" data-md="kbd" title="Клавиши: [[Ctrl+C]]">⌨</button>
+          <i></i>
+          <button type="button" data-md="ul" title="Список">•</button>
+          <button type="button" data-md="ol" title="Шаги по порядку">1.</button>
+          <button type="button" data-md="note" title="Плашка «Внимание»">⚠</button>
+          <button type="button" data-md="tip" title="Плашка «Совет»">💡</button>
+          <button type="button" data-md="pre" title="Блок кода — команды, настройки">{ }</button>
+          <button type="button" data-md="table" title="Таблица">▦</button>
+          <i></i>
+          <button type="button" data-md="link" title="Ссылка">🔗</button>
+          <label class="kb-tb-file" title="Картинка или файл — или вставьте скриншот Ctrl+V"><input type="file" id="kbFile" multiple>📎 Файл</label>
+          <span class="top-fill"></span>
+          <div class="kind-switch kb-mode" role="tablist">
+            <label><input type="radio" name="kbmode" value="edit" checked><span>Текст</span></label>
+            <label><input type="radio" name="kbmode" value="view"><span>Просмотр</span></label>
+          </div>
+        </div>
+        <textarea name="body" id="kbBody" rows="22" maxlength="200000" spellcheck="true" placeholder="Пишите как обычно. Скриншот — Ctrl+V прямо сюда.&#10;&#10;# Заголовок&#10;1. Первый шаг&#10;2. Второй шаг&#10;&#10;> [!warning] Не выключайте компьютер во время обновления">{{ a.body if a else '' }}</textarea>
+        <div class="kb-body kb-preview" id="kbPreview" hidden></div>
+        <div class="kb-up" id="kbUp" hidden></div>
+      </div>
+      <details class="kb-help"><summary>Как оформлять</summary>
+        <div class="kb-help-g">
+          <code># Заголовок</code><span>крупный заголовок раздела статьи (## — поменьше)</span>
+          <code>**жирный**  *курсив*</code><span>выделение</span>
+          <code>1. шаг</code><span>шаги по порядку; <code>- пункт</code> — список; отступ в 2 пробела — вложенный</span>
+          <code>`ipconfig /all`</code><span>команда, путь, имя файла</span>
+          <code>[[Ctrl+Alt+Del]]</code><span>клавиши</span>
+          <code>```</code><span>строка из трёх ` до и после — блок кода с кнопкой «Скопировать»</span>
+          <code>&gt; [!warning] Текст</code><span>плашка: info, tip, warning, danger</span>
+          <code>[текст](адрес)</code><span>ссылка; на другую статью — <code>[текст](/kb/12)</code></span>
+          <code>![подпись](/kb/f/5)</code><span>картинка (встаёт сама при вставке скриншота)</span>
+          <code>| A | B |</code><span>таблица: шапка, строка <code>|---|---|</code>, строки</span>
+        </div>
+      </details>
+    </div>
+    {% if can_edit %}<label class="check"><input type="checkbox" name="pinned" value="1"{% if a and a.pinned %} checked{% endif %}> Закрепить — первой в разделе и в «Важном» на главной базы</label>{% endif %}
+  </div>
+  <div class="panel-b kb-form-f">
+    <a class="btn" href="{{ url_for('kb.show', aid=a.id) if a and a.id else url_for('kb.index') }}">Отмена</a>
+    <button type="submit" class="btn primary" id="kbSave">{{ 'Сохранить' if a and a.id else 'Опубликовать' }}</button>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='kb.js') }}?v=1"></script>{% endblock %}

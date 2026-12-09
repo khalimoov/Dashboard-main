@@ -61,8 +61,8 @@ def events_url():
         return cfg.chat_events_url
     if not cfg.chat_events_port:
         return ""
-    if cfg.proxies:
-        return store_path()
+    if cfg.proxies and request.headers.get("X-Forwarded-For"):
+        return store_path()   # пришли через прокси — он же ведёт /chat/events на доставку; по IP:порту — напрямую
     host = urlsplit("//" + request.host).hostname or "localhost"
     if ":" in host:
         host = f"[{host}]"
@@ -232,7 +232,7 @@ def api_edit(mid):
     has_files = store.get_db().value("SELECT 1 FROM files WHERE message_id = :m LIMIT 1", m=mid)
     if not body and not has_files:
         return _err("Пустое сообщение — удалите его")
-    store.edit(store.get_db(), m, body, by=_me()["id"])
+    store.edit(store.get_db(), m, body)
     return jsonify(ok=True)
 
 
@@ -247,7 +247,7 @@ def api_delete(mid):
     own = m["user_id"] == u["id"]
     if not own and not store.rights(conv, u["is_admin"])["manage"]:
         return _err("Чужое сообщение может удалить владелец или администратор группы", 403)
-    store.delete(store.get_db(), _cfg(), m, u["id"], "author" if own else "group")
+    store.delete(store.get_db(), _cfg(), m)
     if not own:
         audit.log(core_db(), "chat", "удалено чужое сообщение", f"группа «{conv['title']}»", f"сообщение №{mid}")
     return jsonify(ok=True)
@@ -404,8 +404,8 @@ def api_channel_delete(cid):
         return _err("Удалить группу может только её владелец", 403)
     db = store.get_db()
     n = db.value("SELECT count(*) FROM messages WHERE conv_id = :c", c=cid)
-    store.delete_channel(db, _cfg(), cid, _me()["id"])
-    audit.log(core_db(), "chat", "группа удалена", c["title"], f"сообщений: {n} (сохранены в архиве переписки)")
+    store.delete_channel(db, _cfg(), cid)
+    audit.log(core_db(), "chat", "группа удалена", c["title"], f"сообщений: {n}")
     return jsonify(ok=True)
 
 

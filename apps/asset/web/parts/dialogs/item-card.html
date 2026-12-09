@@ -15,8 +15,9 @@
       <div class="field"><label for="f_cat">Категория</label><select id="f_cat"></select></div>
       <div class="field col-sub" id="wrapSub"><label for="f_sub">Подкатегория</label><select id="f_sub"></select></div>
       <div class="field" id="wrapModel"><label for="f_model">Модель</label><select id="f_model"></select></div>
-      <div class="field"><label for="f_type">Тип</label><select id="f_type"></select></div>
-      <div class="field"><label for="f_status">Статус</label><select id="f_status"></select></div>
+      <div class="field"><label for="f_type">Наименование</label><select id="f_type"></select></div>
+      <div class="field"><label for="f_status">Статус</label><select id="f_status"></select>
+        <small class="hint" id="f_statusHint" hidden>В ремонте — вернуть из ремонта: «TO DO» → Ремонты (или заявка). Отправить в ремонт — кнопка «В ремонт» внизу карточки или из заявки в «TO DO».</small></div>
       <div class="field" id="wrapHolder"><label for="f_holder">За кем закреплено</label>
         <select id="f_holder">
           <option value="person">За сотрудником</option>
@@ -74,8 +75,51 @@
   <div class="dlg-foot">
     <button id="btnDel" class="btn-danger" hidden>Удалить</button>
     <button id="btnNom" hidden title="Наклейка: инвентарный номер, тип и склад — откроется PDF для печати">Номенк.</button>
+    <button id="btnCopy" hidden title="Новая запись с теми же данными: инвентарный номер стирается, номенклатурный получит следующий «/номер»">Копировать</button>
+    <button id="btnRegMove" hidden title="Перенести запись в другой раздел учёта (например, из «ПК» в «Оргтехника») со всеми данными">В другой раздел</button>
+    <button id="btnToRepair" hidden title="Отправить в ремонт: мастер, дата, причина. Ремонт ведётся в «TO DO» → Ремонты">В ремонт</button>
     <button id="btnCancel">Отмена</button>
     <button id="btnSave" class="btn-primary">Сохранить</button>
+  </div>
+</dialog>
+
+<!-- перенос записи в другой раздел своего учреждения: тип, модель, характеристики, сотрудник, склад и история — с ней -->
+<dialog id="dlgRegMove">
+  <div class="dlg-head">В другой раздел</div>
+  <div class="dlg-body">
+    <div class="kv"><div style="grid-column:1/-1"><span>Запись</span><b id="rm_what">—</b></div></div>
+    <div class="field" style="margin-top:14px">
+      <label for="rm_reg">Куда перенести</label>
+      <select id="rm_reg"></select>
+    </div>
+    <div class="note" style="margin-top:10px">Переедет всё: инвентарный номер, тип, модель, характеристики, сотрудник,
+      склад, место, прикреплённая техника и история. Чего нет в разделе-получателе (категория, тип, модель,
+      характеристика), заведётся там само. Несохранённые правки в карточке не переносятся — сначала «Сохранить».</div>
+    <div class="err" id="rm_err"></div>
+  </div>
+  <div class="dlg-foot">
+    <button id="btnRmCancel">Отмена</button>
+    <button id="btnRmOk" class="btn-primary">Перенести</button>
+  </div>
+</dialog>
+
+<!-- в ремонт прямо из карточки: ремонт заводится в «TO DO» (журнал «Ремонты»), запись получает «В ремонте» -->
+<dialog id="dlgToRepair">
+  <div class="dlg-head">В ремонт</div>
+  <div class="dlg-body">
+    <div class="kv"><div style="grid-column:1/-1"><span>Запись</span><b id="tr_what">—</b></div></div>
+    <div class="grid2" style="margin-top:14px">
+      <div class="field"><label for="tr_master">Мастер</label><select id="tr_master"></select></div>
+      <div class="field"><label for="tr_date">Поступил в ремонт</label><input id="tr_date" type="date"></div>
+    </div>
+    <div class="field"><label for="tr_note">Причина — с чем поступает</label>
+      <textarea id="tr_note" rows="3" placeholder="Например: не включается, шумит вентилятор"></textarea></div>
+    <div class="note">Вернуть из ремонта — в «TO DO» → Ремонты: там же дата возврата, итог и что сделали.</div>
+    <div class="err" id="tr_err"></div>
+  </div>
+  <div class="dlg-foot">
+    <button id="btnTrCancel">Отмена</button>
+    <button id="btnTrOk" class="btn-primary">Отправить в ремонт</button>
   </div>
 </dialog>
 

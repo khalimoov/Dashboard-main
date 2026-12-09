@@ -1,7 +1,7 @@
 """Настройки всей системы: файл config.ini в корне it-ngmk; переменные окружения IT_* важнее файла.
 
-Одна база PostgreSQL, в ней схемы: core (портал: пользователи, учреждения, AD, сессии), zayavki («Заявки ИТ»),
-asset («Учёт ИТ-отдела»), links («Ссылки»), chat (чат). У каждой схемы может быть свой пользователь базы (manage.py setup-roles):
+Одна база PostgreSQL, в ней схемы: core (портал: пользователи, учреждения, AD, сессии), zayavki («Mercury»),
+asset («Athena-отдела»), links («Ссылки»), chat (чат), kb (база знаний). У каждой схемы может быть свой пользователь базы (manage.py setup-roles):
 [database] user_<схема> / password_<схема>; без них все работают под общим [database] user.
 """
 import configparser
@@ -10,7 +10,7 @@ import os
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 TRUE = ("1", "true", "yes", "on", "да")
-SCHEMAS = ("core", "zayavki", "asset", "links", "chat")  # схемы приложений; новое приложение — сюда же
+SCHEMAS = ("core", "zayavki", "asset", "links", "chat", "kb", "tasks")  # схемы приложений; новое приложение — сюда же
 
 
 class Config:
@@ -45,11 +45,11 @@ class Config:
         # свой пользователь базы у каждого приложения (manage.py setup-roles): пишет только в свою схему
         self.schema_users = {s: (ini.get("database", f"user_{s}", fallback=""), ini.get("database", f"password_{s}", fallback=""))
                              for s in SCHEMAS}
-        # «Заявки ИТ»: как делать PDF — auto | word | libreoffice | off
+        # «Mercury»: как делать PDF — auto | word | libreoffice | off
         self.pdf = get("zayavki", "pdf", "IT_PDF", "auto")
-        # «Учёт ИТ»: архив накладных (сканы); пусто — data/asset-docs
+        # «Athena»: архив накладных (сканы); пусто — data/asset-docs
         self.asset_docs = path_(get("asset", "docs_path", "IT_ASSET_DOCS", os.path.join("data", "asset-docs")))
-        # «Учёт ИТ»: опрос адресов сети в фоне (на тестовом компьютере можно выключить)
+        # «Athena»: опрос адресов сети в фоне (на тестовом компьютере можно выключить)
         self.netscan = get("asset", "netscan", "IT_NETSCAN", "1").strip().lower() in TRUE
         # резервные копии (manage.py backup): куда и сколько последних хранить
         self.backup_dir = path_(get("backup", "dir", "IT_BACKUP_DIR", "backup"))
@@ -84,7 +84,7 @@ class Config:
         return d
 
     def dsn(self, schema):
-        """Строка подключения libpq (для psycopg в «Учёте ИТ») с нужной схемой."""
+        """Строка подключения libpq (для psycopg в «Athena») с нужной схемой."""
         d = self.db_params(schema)
 
         def q(v):

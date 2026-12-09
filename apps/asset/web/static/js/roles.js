@@ -1,5 +1,5 @@
 /* Роли и доступ.
-   Часть страницы «Учёт ИТ-отдела»; порядок файлов задан в web/index.html. */
+   Часть страницы «Athena-отдела»; порядок файлов задан в web/index.html. */
 "use strict";
 
 /* ================== роли и доступ ==================
@@ -8,7 +8,6 @@
    видят все, поэтому у них только «просмотр» и «редактирование»; справочник
    можно и закрыть. Строки, не связанные с разделом, — ключи с «@» (areaList
    приходит с сервера, там же уровень по умолчанию). */
-var ACCESS = [["none", "нет доступа"], ["view", "просмотр"], ["edit", "редактирование"]];
 var editingRole = null;
 
 function staffOfRole(id){ return (cfg.staff||[]).filter(function(x){ return x.role===id; }).length; }
@@ -26,7 +25,7 @@ function areaLevel(acc, a){
 /* кратко, что роль правит и что ей закрыто — для таблицы ролей */
 function roleAccessText(r){
   var acc = r.regAccess || {};
-  var edit = cfg.registries.filter(function(rg){ return acc[rg.id] === "edit"; })
+  var edit = cfg.registries.filter(function(rg){ return roleRegLevel(acc, rg.id) === "edit"; })
     .map(function(rg){ return rg.name; })
     .concat(areaList.filter(function(a){ return areaLevel(acc, a) === "edit"; })
       .map(function(a){ return a.title; }));
@@ -35,12 +34,32 @@ function roleAccessText(r){
   return (edit.length ? "правка: " + edit.join(", ") : "только просмотр") +
          (shut.length ? "; закрыто: " + shut.join(", ") : "");
 }
-function accessSelect(attr, key, value, withNone){
-  return '<td><select '+attr+'="'+esc(key)+'">'+ACCESS.filter(function(a){
-      return withNone || a[0] !== "none"; }).map(function(a){
-      return '<option value="'+a[0]+'"'+(value===a[0]?' selected':'')+'>'+esc(a[1])+'</option>';
-    }).join("")+'</select></td>';
+/* Строка таблицы доступа: «Видит» и «Правит» галочками. Правит — значит и видит; у разделов учёта и
+   IP/накладных «Видит» не снимается (их видят все). grp — regs | dicts (для кнопок «Всё правит»…). */
+function accessRow(grp, attr, key, title, value, canHide){
+  var see = value !== "none", edit = value === "edit";
+  return '<tr data-grp="'+grp+'" '+attr+'="'+esc(key)+'">'+cellText(title)+
+    '<td class="c"><input type="checkbox" class="js-see"'+(see?' checked':'')+(canHide?'':' disabled title="Видят все"')+
+      ' aria-label="'+esc(title)+': видит"></td>'+
+    '<td class="c"><input type="checkbox" class="js-edit"'+(edit?' checked':'')+' aria-label="'+esc(title)+': правит"></td></tr>';
 }
+function accessOf(tr){
+  return tr.querySelector(".js-edit").checked ? "edit" : tr.querySelector(".js-see").checked ? "view" : "none";
+}
+$("dlgRole").addEventListener("change", function(e){
+  var tr = e.target.closest("tr[data-grp]"); if(!tr) return;
+  if(e.target.classList.contains("js-edit") && e.target.checked) tr.querySelector(".js-see").checked = true;
+  if(e.target.classList.contains("js-see") && !e.target.checked) tr.querySelector(".js-edit").checked = false;
+});
+$("dlgRole").addEventListener("click", function(e){
+  var b = e.target.closest("[data-all]"); if(!b || b.disabled) return;
+  var p = b.dataset.all.split(":"), grp = p[0], lvl = p[1];
+  $("dlgRole").querySelectorAll('tr[data-grp="'+grp+'"]').forEach(function(tr){
+    var see = tr.querySelector(".js-see");
+    tr.querySelector(".js-edit").checked = lvl === "edit";
+    if(!see.disabled) see.checked = lvl !== "none";
+  });
+});
 function renderRoles(){
   var q = $("qRole").value.trim().toLowerCase();
   var list = (cfg.roles||[]).filter(function(r){
@@ -80,17 +99,19 @@ function openRole(r){
       esc(pp.code)+'"'+(perms.indexOf(pp.code)!==-1?' checked':'')+'> '+esc(pp.title)+'</label>';
   }).join("");
   var acc = r ? (r.regAccess||{}) : {};
+  /* разделы — все разделы учёта этого учреждения: заведённый новый раздел появится здесь сам */
   $("rl_regs").innerHTML = cfg.registries.map(function(rg){
-    return '<tr>'+cellText(rg.name)+accessSelect("data-reg", rg.id, acc[rg.id]==="edit" ? "edit" : "view", false)+'</tr>';
+    return accessRow("regs", "data-reg", rg.id, (rg.icon ? rg.icon + " " : "") + rg.name, roleRegLevel(acc, rg.id), false);
   }).concat(areaList.filter(function(a){ return a.group === "ledger"; }).map(function(a){
-    return '<tr>'+cellText(a.title)+accessSelect("data-area", a.key, areaLevel(acc, a), false)+'</tr>';
+    return accessRow("regs", "data-area", a.key, a.title, areaLevel(acc, a), false);
   })).join("");
   $("rl_dicts").innerHTML = areaList.filter(function(a){ return a.group !== "ledger"; }).map(function(a){
-    return '<tr>'+cellText(a.title)+accessSelect("data-area", a.key, areaLevel(acc, a), true)+'</tr>';
+    return accessRow("dicts", "data-area", a.key, a.title, areaLevel(acc, a), true);
   }).join("");
   $("btnRoleDel").hidden = !r || r.builtin;
   var mayRoles = can("staff.manage");
-  $("dlgRole").querySelectorAll("input,select,textarea").forEach(function(el){ el.disabled = !mayRoles; });
+  $("dlgRole").querySelectorAll("input:not(.js-see),select,textarea,[data-all]").forEach(function(el){ el.disabled = !mayRoles; });
+  if(!mayRoles) $("dlgRole").querySelectorAll(".js-see").forEach(function(el){ el.disabled = true; });
   $("btnRoleSave").hidden = !mayRoles;
   if(!mayRoles) $("btnRoleDel").hidden = true;
   $("dlgRole").showModal();
@@ -132,11 +153,11 @@ $("btnRoleSave").onclick = function(){
      уровни разделов других учреждений сохраняем как были */
   var old = (cfg.roles||[]).find(function(x){ return x.id===editingRole; });
   var access = JSON.parse(JSON.stringify((old && old.regAccess) || {}));
-  $("dlgRole").querySelectorAll("select[data-reg]").forEach(function(el){
-    access[el.dataset.reg] = el.value;
+  $("dlgRole").querySelectorAll("tr[data-reg]").forEach(function(tr){
+    access[tr.dataset.reg] = accessOf(tr) === "edit" ? "edit" : "view";
   });
-  $("dlgRole").querySelectorAll("select[data-area]").forEach(function(el){
-    access[el.dataset.area] = el.value;
+  $("dlgRole").querySelectorAll("tr[data-area]").forEach(function(tr){
+    access[tr.dataset.area] = accessOf(tr);
   });
   api("/api/roles", {id: editingRole || uid("role"), name: nm,
                      descr: $("rl_descr").value.trim(), perms: perms, regAccess: access})

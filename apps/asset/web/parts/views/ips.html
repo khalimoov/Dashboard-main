@@ -5,6 +5,7 @@
       <div class="row" style="margin-bottom:12px;justify-content:space-between;align-items:center;gap:10px">
         <div class="row" id="poolTabs"></div>
         <div class="row">
+          <button class="btn-sm" id="btnNetCheck" title="IP в карточках ПК против адреса, который DNS отдаёт по имени ПК">⇄ Сверка с сетью</button>
           <button class="btn-sm" id="btnPing">◉ Опрос сети</button>
           <button class="btn-sm" id="btnPools">⚙ Диапазоны (пулы) адресов</button>
         </div>
@@ -17,6 +18,7 @@
             <span class="lg"><i class="busy"></i>занят</span>
             <span class="lg"><i class="res"></i>резерв</span>
             <span class="lg"><i class="bad"></i>конфликт</span>
+            <span class="lg"><i class="wrong"></i>IP записан неверно</span>
             <span class="lg"><i></i>свободен</span>
             <span class="lg" style="margin-left:18px"><i class="dot on"></i>в сети</span>
             <span class="lg"><i class="dot off"></i>не отвечает</span>
@@ -51,6 +53,32 @@
         <div class="note" id="pingTargets"></div>
       </div>
 
+      <div class="card pad" id="netCheckCard" style="margin-bottom:16px" hidden>
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <h2 style="margin:0">Сверка с сетью</h2>
+          <span class="note" id="ncInfo" style="margin:0"></span>
+        </div>
+        <div class="note">ПК, у которых заполнено «Имя ПК в AD»: IP в карточке против адреса, который DNS отдаёт по этому имени
+          на последнем обходе сети. Строка открывает карточку.</div>
+        <div class="row" style="margin:10px 0;gap:10px;align-items:center">
+          <select id="ncFilter" aria-label="Что показать">
+            <option value="diff">IP не вписан или другой</option>
+            <option value="empty">IP не вписан</option>
+            <option value="other">IP другой</option>
+            <option value="nodns">Нет в DNS</option>
+          </select>
+          <button class="btn-sm" id="btnNcFill">Вписать IP во все пустые</button>
+        </div>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th class="num">#</th><th>Инв. номер</th><th>Наименование</th><th>Сотрудник</th><th>Имя ПК</th>
+              <th>IP в карточке</th><th>IP по сети</th><th></th></tr></thead>
+            <tbody id="ncBody"></tbody>
+          </table>
+        </div>
+        <div class="empty" id="ncEmpty" hidden></div>
+      </div>
+
       <div class="searchbar">
         <div class="searchbox"><input id="qIp" type="search" placeholder="Поиск по адресу, записи, ответственному…"></div>
       </div>
@@ -58,7 +86,7 @@
         <div class="tablewrap">
           <table>
             <colgroup><col style="width:3.4%"><col style="width:11%"><col style="width:14%"><col style="width:9%"><col style="width:10%"><col style="width:17%"><col style="width:11%"><col class="hide-md" style="width:14%"><col style="width:10%"></colgroup>
-            <thead><tr><th class="num">#</th><th>IP-адрес</th><th>В сети</th><th>Пул</th><th>Раздел</th><th>Сотрудник</th><th>Инв. номер</th><th class="hide-md">Тип</th><th></th></tr></thead>
+            <thead><tr><th class="num">#</th><th>IP-адрес</th><th>В сети</th><th>Пул</th><th>Раздел</th><th>Сотрудник</th><th>Инв. номер</th><th class="hide-md">Наименование</th><th></th></tr></thead>
             <tbody id="ipsBody"></tbody>
           </table>
         </div>

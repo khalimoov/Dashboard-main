@@ -26,13 +26,20 @@ def first(db):
 
 
 def for_user(db, user, wanted=None):
-    """Учреждение, в котором сейчас работает пользователь. Главный администратор — в выбранном (wanted) или своём,
-    остальные — только в своём: подмена номера в сессии ничего не даёт."""
+    """Учреждение, в котором сейчас работает пользователь: выбранное (wanted), если оно ему открыто, иначе своё,
+    иначе первое открытое. Открытые — из карточки пользователя портала (user['org_access']); подмена номера в
+    сессии ничего не даёт."""
     if not user:
         return None
-    if user["all_orgs"]:
-        return get(db, wanted) or get(db, user["org_id"]) or first(db)
-    return get(db, user["org_id"])
+    acc = user.get("org_access")
+    if acc is None:  # без портала — как раньше
+        if user["all_orgs"]:
+            return get(db, wanted) or get(db, user["org_id"]) or first(db)
+        return get(db, user["org_id"])
+    for oid in (wanted, user["org_id"], *acc):
+        if oid in acc and get(db, oid):
+            return get(db, oid)
+    return None
 
 
 def save(db, f, oid=None):

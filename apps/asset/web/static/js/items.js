@@ -1,5 +1,5 @@
 /* Записи раздела: список, фильтры, поиск.
-   Часть страницы «Учёт ИТ-отдела»; порядок файлов задан в web/index.html. */
+   Часть страницы «Athena-отдела»; порядок файлов задан в web/index.html. */
 "use strict";
 
 /* ================== записи раздела ================== */
@@ -16,6 +16,7 @@ function decorated(){
     /* За местом — в колонке ответственного стоит место; за оборудованием —
        показатели того, к чему прикреплено, с пометкой. */
     var h = holderOf(it);
+    o.holderKind = h.kind;
     if(h.kind === "place"){
       o.ownerName = "⌖ " + (h.placeName || "место не указано");
       o.divName = ""; o.depName = "";
@@ -77,6 +78,8 @@ function specText(it){
   }).filter(Boolean).join("; ");
 }
 var xferOnly = false;      /* показывать только переданное; живёт до перезагрузки */
+/* отбор по клику в таблице: сотрудник (id) и номенклатурный номер — своих списков-фильтров у них нет */
+var fltOwner = "", fltNom = "";
 var showHiddenAttached = false;   /* выгрузка берёт и скрытое прикреплённое */
 function filtered(){
   var q = $("q").value.trim().toLowerCase(), qf = $("qField").value;
@@ -94,6 +97,8 @@ function filtered(){
     if(fa === "own" && att) return false;
     if(hid && !showHiddenAttached && fa !== "all" && fa !== "hid" && fa !== "att") return false;
     if(xferOnly && !it.transferred) return false;
+    if(fltOwner && !(it.holderKind === "person" && it.owner === fltOwner)) return false;
+    if(fltNom && nomOf(it.inv) !== fltNom) return false;
     if(fm && it.model !== fm) return false;
     if(fc && it.catId !== fc) return false;
     if(fg && it.subId !== fg) return false;
@@ -154,18 +159,97 @@ function statusCell(it){
   return '<td class="st-x" title="'+esc(it.status||"")+'"><span class="badge b-info">'+esc(it.status||"—")+'</span>'+
          '<span class="badge b-xfer" title="'+esc(xferHint(it))+'">⇢ передано</span></td>';
 }
+/* Номенклатурный номер записи: 7 цифр без хвоста «/N» (у 10-значного инвентарного — пусто) */
+function nomOf(inv){
+  var m = /^\s*(\d{7})(\/\d+)?\s*$/.exec(inv || "");
+  return m ? m[1] : "";
+}
+/* Значение в ячейке, по клику — отбор списка по нему (item-card.js: listFilterClick) */
+function fltCell(f, v, text, cls){
+  var c = cls ? ' class="'+cls+'"' : "";
+  if(!text) return '<td'+c+'></td>';
+  if(!v) return '<td'+c+' title="'+esc(text)+'">'+esc(text)+'</td>';
+  return '<td'+c+'><span class="flt" data-f="'+f+'" data-v="'+esc(v)+'" title="'+esc(text)+' — показать только такие">'+
+    esc(text)+'</span></td>';
+}
+/* ---------- ширина колонок записей ----------
+   Тянуть за правый край заголовка; двойной щелчок по краю — вернуть как было. Одна на все разделы «Athena»
+   и запоминается в браузере (localStorage), в процентах — на любом экране таблица остаётся во всю ширину. */
+var COLW_KEY = "athena.itemsColW", colDragEnd = 0;
+function colWSaved(){ try{ return JSON.parse(localStorage.getItem(COLW_KEY) || "{}") || {}; }catch(e){ return {}; } }
+function colKeys(){
+  return Array.prototype.map.call(document.querySelectorAll("#tbl thead th"), function(th){ return th.dataset.s || "num"; });
+}
+function applyColW(){
+  var saved = colWSaved(), keys = colKeys();
+  document.querySelectorAll("#tbl colgroup col").forEach(function(c, i){
+    if(c.dataset.def === undefined) c.dataset.def = c.style.width;
+    c.style.width = saved[keys[i]] ? saved[keys[i]] + "%" : c.dataset.def;
+  });
+}
+(function(){
+  var ths = document.querySelectorAll("#tbl thead th");
+  ths.forEach(function(th, i){
+    if(i === ths.length - 1) return;               /* у последней колонки правый край — край таблицы */
+    var h = document.createElement("span");
+    h.className = "col-rsz"; h.title = "Тяните, чтобы изменить ширину · двойной щелчок — как было";
+    th.appendChild(h);
+  });
+  /* после перетаскивания щелчок по заголовку не должен сортировать */
+  document.addEventListener("click", function(e){
+    if(Date.now() - colDragEnd < 250 && e.target.closest("#tbl thead")){ e.stopPropagation(); e.preventDefault(); }
+  }, true);
+  $("tbl").querySelector("thead").addEventListener("dblclick", function(e){
+    if(!e.target.classList.contains("col-rsz")) return;
+    e.stopPropagation();
+    localStorage.removeItem(COLW_KEY); applyColW(); colDragEnd = Date.now();
+    toast("Ширина колонок — как было");
+  });
+  $("tbl").querySelector("thead").addEventListener("mousedown", function(e){
+    if(!e.target.classList.contains("col-rsz") || e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    var all = Array.prototype.slice.call(document.querySelectorAll("#tbl thead th"));
+    var cols = document.querySelectorAll("#tbl colgroup col"), keys = colKeys();
+    var th = e.target.parentNode, i = all.indexOf(th), j = i + 1;
+    while(j < all.length && !all[j].offsetWidth) j++;   /* соседняя видимая колонка справа */
+    if(j >= all.length) return;
+    var total = $("tbl").offsetWidth, pct = function(px){ return px * 100 / total; };
+    /* фиксируем все видимые колонки в их настоящей доле — иначе браузер перераспределит ширину скачком */
+    all.forEach(function(x, k){ if(x.offsetWidth) cols[k].style.width = pct(x.offsetWidth) + "%"; });
+    var x0 = e.clientX, w1 = th.offsetWidth, w2 = all[j].offsetWidth, MIN = 40;
+    document.body.classList.add("col-resizing");
+    function move(ev){
+      var d = Math.max(MIN - w1, Math.min(w2 - MIN, ev.clientX - x0));
+      cols[i].style.width = pct(w1 + d) + "%"; cols[j].style.width = pct(w2 - d) + "%";
+    }
+    function up(){
+      document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up);
+      document.body.classList.remove("col-resizing");
+      colDragEnd = Date.now();
+      var saved = colWSaved();
+      all.forEach(function(x, k){ if(x.offsetWidth) saved[keys[k]] = Math.round(pct(x.offsetWidth) * 100) / 100; });
+      try{ localStorage.setItem(COLW_KEY, JSON.stringify(saved)); }catch(err){}
+    }
+    document.addEventListener("mousemove", move); document.addEventListener("mouseup", up);
+  });
+  applyColW();
+})();
+
 function renderItems(){
   var list = filtered();
   $("tbody").innerHTML = list.map(function(it, i){
     return '<tr class="pick" data-id="'+esc(it.id)+'">'+
       '<td class="num">'+(i+1)+'</td>'+
-      '<td class="mono" title="'+esc(it.inv||"")+'">'+esc(it.inv||"")+attachMark(it)+'</td>'+
+      (nomOf(it.inv)
+        ? '<td class="mono"><span class="flt" data-f="nom" data-v="'+esc(nomOf(it.inv))+'" title="'+esc(it.inv)+
+          ' — показать все с номенклатурным '+esc(nomOf(it.inv))+'">'+esc(it.inv)+'</span>'+attachMark(it)+'</td>'
+        : '<td class="mono" title="'+esc(it.inv||"")+'">'+esc(it.inv||"")+attachMark(it)+'</td>')+
       '<td class="mono hide-sm" title="'+esc(money(it.cost))+'">'+esc(money(it.cost))+'</td>'+
-      cellText(it.catName) +
-      '<td class="hide-md" title="'+esc(it.subName||"")+'">'+esc(it.subName||"")+'</td>'+
-      cellText(it.typeName) +
+      fltCell("cat", it.catId, it.catName) +
+      fltCell("sub", it.subId, it.subName, "hide-md") +
+      fltCell("type", it.type, it.typeName) +
       statusCell(it) +
-      cellText(it.ownerName) +
+      fltCell("owner", it.holderKind === "person" && it.owner ? it.owner : "", it.ownerName) +
       '<td class="mono" title="'+esc(it.whName||"")+'">'+esc(it.whName||"")+'</td>'+
       '<td class="hide-md" title="'+esc(it.divName||"")+'">'+esc(it.divName||"")+'</td>'+
       '<td class="hide-sm" title="'+esc(it.depName||"")+'">'+esc(it.depName||"")+'</td></tr>';
@@ -183,7 +267,7 @@ function renderItems(){
   if(!list.length){
     e.hidden=false; $("tbl").style.display="none";
     e.textContent = total ? "Ничего не найдено по текущим фильтрам."
-      : "В этом разделе пока пусто. Заведите категории → подкатегории → типы, затем нажмите «+ Добавить запись».";
+      : "В этом разделе пока пусто. Заведите категории → подкатегории → наименования, затем нажмите «+ Добавить запись».";
   } else { e.hidden=true; $("tbl").style.display=""; }
   document.querySelectorAll("#tbl th[data-s]").forEach(function(th){
     th.querySelector(".arr").textContent = th.dataset.s===sortKey ? " ↑".replace("↑", sortDir===1?"↑":"↓") : "";

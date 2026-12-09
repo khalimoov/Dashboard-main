@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{# База знаний — общий каркас: меню слева (поиск, разделы), страница справа. views/kb.py, оформление — static/kb.css #}
+{% block layout %}
+<link rel="stylesheet" href="{{ url_for('static', filename='kb.css') }}?v=1">
+<div class="ps-body">
+  <aside class="ps-side kb-side" aria-label="База знаний">
+    <a class="ps-brand" href="{{ url_for('kb.index') }}"><img src="{{ url_for('static', filename='kb.svg') }}" alt=""><span>База знаний<small>Инструкции и решения</small></span></a>
+    <form class="kb-find" method="get" action="{{ url_for('kb.index') }}" role="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input type="search" name="q" value="{{ q or '' }}" placeholder="Поиск по базе" aria-label="Поиск по базе знаний" autocomplete="off">
+      {% if sec and sec.name %}<input type="hidden" name="s" value="{{ sec.id }}">{% endif %}
+    </form>
+    {% if can_edit %}<a class="btn primary kb-new" href="{{ url_for('kb.edit', s=sec.id if sec and sec.id else None) }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Новая статья</a>{% endif %}
+    <a class="ps-ni{{ ' on' if mode == 'home' }}" href="{{ url_for('kb.index') }}"><span class="ps-nm">Главная базы</span></a>
+    <div class="ps-grp">Разделы{% if can_edit %}<a class="kb-grp-a" href="{{ url_for('kb.sections_page') }}" title="Разделы: добавить, переименовать, порядок">настроить</a>{% endif %}</div>
+    {% for s in sections %}
+    <a class="ps-ni{{ ' on' if sec and sec.id == s.id }}" href="{{ url_for('kb.index', s=s.id) }}"><span class="ps-sw kb-c{{ s.color }}"></span><span class="ps-nm">{{ s.name }}</span>{% if s.it_only %}<span class="kb-lock" title="Только для ИТ-отдела"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>{% endif %}<span class="ps-c">{{ s.n }}</span></a>
+    {% else %}
+    <div class="kb-side-empty">Разделов пока нет</div>
+    {% endfor %}
+  </aside>
+  <main class="ps-main"><div class="wrap kb-wrap">{% with msgs = get_flashed_messages(with_categories=true) %}{% for kind, m in msgs %}<div class="flash {{ kind }}">{{ m }}</div>{% endfor %}{% endwith %}{% block body %}{% endblock %}</div></main>
+</div>
+{% endblock %}

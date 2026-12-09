@@ -1,6 +1,6 @@
 /* Основа: константы и состояние, выборки, деньги, проверки значений, хранилище,
    связь с сервером, журнал удалений, вход в систему, права доступа, оформление.
-   Часть страницы «Учёт ИТ-отдела»; порядок файлов задан в web/index.html. */
+   Часть страницы «Athena-отдела»; порядок файлов задан в web/index.html. */
 "use strict";
 
 /* ================== константы и состояние ================== */
@@ -12,7 +12,10 @@ var ST_TOOFF = "На списание";
 var DEF_STATUSES = [ST_USE, ST_STOCK, ST_REPAIR, ST_READY, ST_TOOFF, ST_OFF];
 /* роли и права приходят с сервера: cfg.roles, me.perms, me.reg_access */
 var REG_SEED = [
-  {id:"equipment", name:"ПК и сетевое оборудование", icon:"▣"},
+  {id:"equipment", name:"ПК",                         icon:"▣"},
+  {id:"orgtech",   name:"Оргтехника",                 icon:"⎙"},
+  {id:"network",   name:"Сетевое оборудование",       icon:"⇆"},
+  {id:"server",    name:"Серверное оборудование",     icon:"▦"},
   {id:"ipphone",   name:"IP-телефоны",                icon:"☎"},
   {id:"supplies",  name:"Расходные материалы",        icon:"❏", kind:"supplies"},
   {id:"radio",     name:"Рации",                      icon:"≈"}
@@ -331,9 +334,12 @@ function regOfSpec(sp){
   return curReg;
 }
 function statusesForSpec(sp){ return statusesOf(regOfSpec(sp)); }
-/* обязательна ли характеристика при конкретном статусе */
-function specReq(sp, status){
+/* обязательна ли характеристика при конкретном статусе.
+   noOwner — за записью не числится сотрудник (склад, списание, закреплено за местом или оборудованием): полям
+   «из AD» брать не у кого, тогда они необязательны (за местом их можно вписать руками) */
+function specReq(sp, status, noOwner){
   if(!sp.req) return false;
+  if(noOwner && AD_KIND[sp.kind]) return false;
   var rs = sp.reqStatuses;
   if(!rs || !rs.length) return true;
   return rs.indexOf(status) !== -1;
@@ -361,8 +367,12 @@ function activeOfUser(uidv){
 }
 
 /* ================== проверки значений ================== */
-var KIND = {text:"Текст",number:"Число",date:"Дата",list:"Список",ip:"IP-адрес",mac:"MAC-адрес"};
-var PLACE = {ip:"192.168.1.10", mac:"A1:B2:C3:D4:E5:F6"};
+/* adlogin / adpc — «из AD»: выбрали ответственного сотрудника — карточка сама подставляет его учётную запись
+   и компьютер из AD (item-card.js adFill); вписать руками тоже можно */
+var KIND = {text:"Текст",number:"Число",date:"Дата",list:"Список",ip:"IP-адрес",mac:"MAC-адрес",
+            adlogin:"Учётная запись AD — из сотрудника",adpc:"Имя ПК в AD — из сотрудника"};
+var AD_KIND = {adlogin:true, adpc:true};
+var PLACE = {ip:"192.168.1.10", mac:"A1:B2:C3:D4:E5:F6", adlogin:"подставится из AD", adpc:"подставится из AD"};
 var RE_IP  = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
 var RE_MAC = /^[0-9A-Fa-f]{2}([:\-. ]?[0-9A-Fa-f]{2}){5}$/;
 function normVal(sp, v){
@@ -418,7 +428,7 @@ function normCfg(v){
     }), receipts:v.receipts||[], issues:v.issues||[],
     writeoffs:v.writeoffs||[],
     staff:v.staff||[], roles:v.roles||[], repairs:v.repairs||[], notices:v.notices||[],
-    netStatus:v.netStatus||{}, warehouses:v.warehouses||[],
+    netStatus:v.netStatus||{}, netNames:v.netNames||{}, warehouses:v.warehouses||[],
     models:v.models||[], places:v.places||[], buildings:v.buildings||[], floors:v.floors||[], terrMarks:v.terrMarks||[], planFs:v.planFs||0,
     units:(v.units && v.units.length) ? v.units.slice() : DEF_UNITS.slice() };
 
@@ -441,11 +451,12 @@ function normCfg(v){
   return c;
 }
 
-/* Версия приложения: 0.<вторая>.<третья>. Третья цифра растёт с каждым
-   изменением, первую и вторую — при крупных выпусках. Та же строка —
-   APP_BUILD в server/app.py: сервер отдаёт свою в /api/state, расходятся —
-   значит файлы обновили, а сервер не перезапустили. */
-var UI_BUILD = "0.7";
+/* Своей версии у Athena нет: версия одна на весь портал (файл VERSION, portal/version.py) — PORTAL_VERSION.
+   UI_BUILD — ключ сборки страницы (версия + отпечаток файлов, APP_BUILD в server/asset_app.py): страница
+   получает его при отдаче (PAGE_BUILD, server/webpage.py), /api/state присылает текущий; расходятся —
+   вкладку открыли до перезапуска сервера, её надо обновить. */
+var UI_BUILD = (typeof PAGE_BUILD === "string" && PAGE_BUILD) || "";
+var APP_VERSION = (typeof PORTAL_VERSION === "string" && PORTAL_VERSION) || "";
 var serverBuild = "";   /* приходит в /api/state — для пасхалки у логотипа */
 /* Версия на виду не висит: пять щелчков по логотипу подряд — он делает оборот
    и во всплывашке называет версию страницы и сервера. */
@@ -457,8 +468,8 @@ var serverBuild = "";   /* приходит в /api/state — для пасха�
     if(++n < 5) return;
     n = 0;
     logo.classList.remove("spin"); void logo.getBoundingClientRect(); logo.classList.add("spin");
-    toast("Athena · IT Department Inventory · версия " + UI_BUILD +
-          (serverBuild && serverBuild !== UI_BUILD ? " (сервер " + serverBuild + ")" : ""));
+    toast("Athena · IT Department Inventory · IT-NGMK " + (APP_VERSION || "—") +
+          (serverBuild && serverBuild !== UI_BUILD ? " (сервер обновлён — обновите страницу)" : ""));
   });
   logo.addEventListener("animationend", function(){ logo.classList.remove("spin"); });
 })();
@@ -511,6 +522,7 @@ function loadState(){
     items = d.items || [];
     me = d.me; permList = d.permList || []; areaList = d.areaList || [];
     orgs = d.orgs || []; orgId = d.orgId || "";
+    cfgKnown = cfgIds(cfg); cfgOrg = orgId;
     renderOrgPick();
     $("loginScreen").hidden = true;
     $("appRoot").hidden = false;
@@ -518,9 +530,21 @@ function loadState(){
     showBuildWarning(d.build);
     $("meRole").textContent = me.roleName || "роль не назначена";
     document.body.classList.toggle("noadmin", !isAdmin());
+    document.body.classList.toggle("nocfgreg", !canCfgReg());
     document.body.classList.toggle("nodict", !can("models.edit"));
-    if(!screenRestored){ screenRestored = true; restoreScreen(); }
+    if(!screenRestored){
+      screenRestored = true; restoreScreen();
+      /* портал IT-NGMK: напоминания об увольнениях — что осталось сделать в «Учёте» (общий скрипт портала) */
+      var obr = document.createElement("script"); obr.src = "/static/offboard-remind.js?v=9"; obr.defer = true; document.head.appendChild(obr);
+    }
     renderAll();
+    scopeStart();
+    /* пришли из общего поиска портала (Ctrl+K): ?item=<id> — открыть карточку записи */
+    var wantItem = (location.search.match(/[?&]item=([^&]+)/) || [])[1];
+    if(wantItem){
+      try{ history.replaceState(null, "", location.pathname); }catch(e){}
+      try{ openItemById(decodeURIComponent(wantItem)); }catch(e){}
+    }
     loadDeletions();
     loadAd();
     loadOrgs();
@@ -530,7 +554,7 @@ function loadState(){
     loadActTpls();
   }).catch(function(e){
     if(e && e.error === "no_access"){
-      /* вошёл в портал, но «Учёт ИТ» ему не открыт */
+      /* вошёл в портал, но «Athena» ему не открыт */
       document.body.innerHTML = '<div style="max-width:560px;margin:80px auto;font:15px/1.5 system-ui,sans-serif;padding:0 16px">' +
         '<h2>Нет доступа</h2><p>' + esc(e.message || "") + '</p><p><a href="/">На главную портала</a></p></div>';
       return;
@@ -551,12 +575,11 @@ function loadState(){
 function showBuildWarning(sb){
   var bar = $("buildWarn");
   serverBuild = sb || "";
-  var bad = !!serverBuild && serverBuild !== UI_BUILD;
+  var bad = !!serverBuild && !!UI_BUILD && serverBuild !== UI_BUILD;
   bar.hidden = !bad;
   if(bad)
-    bar.textContent = "Страница обновлена (" + UI_BUILD + "), а сервер работает на старой " +
-      "версии (" + serverBuild + "). Перезапустите start.bat на сервере — иначе новые " +
-      "разделы будут отвечать ошибками.";
+    bar.textContent = "Портал обновился, а эта страница открыта до обновления. Обновите её (Ctrl+F5) — " +
+      "иначе часть кнопок может отвечать ошибками.";
   /* совсем старый сервер версию не присылает — тогда тоже предупреждаем */
   if(!serverBuild){
     bar.hidden = false;
@@ -565,12 +588,27 @@ function showBuildWarning(sb){
   }
 }
 
+/* Справочники сохраняются целиком, и сервер удаляет то, чего нет в присланном. Чтобы вкладка, открытая
+   давно, не стёрла то, что после неё завели другие (типы, модели — у записей они обнулялись), вместе
+   с данными уходит список id, которые эта вкладка видела (_known): удаляется только из него. _org — учреждение
+   этой вкладки: если в другой выбрали другое, сервер откажет, а не запишет чужое. */
+var cfgKnown = [], cfgOrg = "";
+function cfgIds(c){
+  var out = [];
+  Object.keys(c || {}).forEach(function(k){
+    if(Array.isArray(c[k])) c[k].forEach(function(x){ if(x && typeof x === "object" && x.id) out.push(String(x.id)); });
+  });
+  return out;
+}
 var cfgSaving = false, cfgPending = false;
 function saveCfg(){
   renderAll();
   if(cfgSaving){ cfgPending = true; return Promise.resolve(); }
   cfgSaving = true;
-  return api("/api/cfg", cfg).then(function(){
+  var body = Object.assign({}, cfg, {_known: cfgKnown, _org: cfgOrg});
+  delete body.netNames;   /* адреса ПК по именам пишет только обход сети — назад не шлём */
+  return api("/api/cfg", body).then(function(){
+    cfgKnown = cfgIds(cfg);   /* теперь сервер знает ровно это */
     cfgSaving = false;
     if(cfgPending){ cfgPending = false; return saveCfg(); }
   }).catch(function(e){ cfgSaving = false; apiError(e); });
@@ -699,19 +737,26 @@ $("btnLogout").onclick = function(){
    Здесь права нужны, чтобы не показывать то, чего нельзя. */
 function can(code){ return !!me && me.perms.indexOf(code) !== -1; }
 function isAdmin(){ return can("admin"); }
+/* настройка разделов учёта — администратору; руководителю (общая роль портала) — нет */
+function canCfgReg(){ return isAdmin() && !(me && me.lead); }
 /* Те же правила, что и на сервере: уровень раздела решает роль, а роли общие
    на всю базу, поэтому уровень ищется и по исходному имени раздела
    («<учреждение>_equipment»). Правка раздела — это всё внутри него: записи,
    категории, типы, характеристики, наборы, ремонт, списание. */
+/* Уровень раздела в таблице доступа роли: свой ключ, иначе — по исходному имени раздела
+   («org_ff594d31_equipment» -> «equipment»: учреждение — «org_<код>», в id раздела «_» не бывает). */
+function regBase(id){ id = String(id || ""); return id.slice(id.lastIndexOf("_") + 1); }
+function roleRegLevel(acc, id){
+  acc = acc || {};
+  var lvl = acc[id];
+  if(lvl === undefined) lvl = acc[regBase(id)];
+  return lvl === "edit" ? "edit" : "view";
+}
 function regLevel(id){
   if(!me) return "none";
   if(isAdmin()) return "edit";
   var acc = me.reg_access || {};
-  var lvl = acc[id];
-  if(lvl === undefined){
-    var base = (id || "").indexOf("_") !== -1 ? id.slice(id.indexOf("_") + 1) : id;
-    lvl = acc[base] || "none";
-  }
+  var lvl = roleRegLevel(acc, id);
   /* разделы учёта видят все: «нет доступа» здесь значит просмотр */
   if(lvl !== "edit") lvl = "view";
   /* чужое учреждение: правка только с org.editall */
@@ -732,8 +777,8 @@ function applyPerms(){
   var reg = canEdit(curReg);
   hide("btnAdd", reg);
   /* при взгляде на несколько учреждений непонятно, куда добавлять раздел */
-  hide("btnAddReg", isAdmin() && !scopeWide());
-  hide("btnAddUser", canDict("employees"));
+  hide("btnAddReg", canCfgReg() && !scopeWide());
+  hide("btnAddUser", false);  /* новый сотрудник — только в портале («Сотрудники учреждений»): сразу во всех разделах */
   hide("btnCollectUsers", canDict("employees"));
   hide("btnAddStaff", can("staff.manage"));
   hide("btnAaTest", isAdmin());          /* проверка входа LDAP — только администратору */
@@ -771,7 +816,7 @@ function applyPerms(){
 }
 
 /* ================== оформление ================== */
-/* Кнопка темы — как в «Заявках ИТ»: светлая ⇄ тёмная. Пока пользователь её не
+/* Кнопка темы — как в «Mercury»: светлая ⇄ тёмная. Пока пользователь её не
    трогал, тема берётся у системы («auto» в localStorage) и следует за ней.
    data-theme ставим всегда — CSS знает только явные light/dark. */
 function systemDark(){

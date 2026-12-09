@@ -1,5 +1,5 @@
 /* Расходные материалы: Таблица факт, выдача, приход, карточка материала.
-   Часть страницы «Учёт ИТ-отдела»; порядок файлов задан в web/index.html. */
+   Часть страницы «Athena-отдела»; порядок файлов задан в web/index.html. */
 "use strict";
 
 /* ================== расходные материалы ================== */
@@ -31,6 +31,41 @@ $("supName").addEventListener("input", function(){
   if(m.unit && cfg.units.indexOf(m.unit)!==-1) $("supUnit").value = m.unit;
   /* узнали материал по названию — показываем его модели, их можно дополнить */
   if(!supPickedModels.length) setSupPicked(supplyModelsOf(m));
+});
+
+/* Номенклатурный номер — основное поле прихода. Знакомый номер (уже был в приходах) сам заполняет
+   материал, единицу, стоимость и модели — из последнего прихода с этим номером; поправить можно руками. */
+function lastReceiptBySku(sku){
+  var v = String(sku || "").trim(), best = null;
+  if(!v) return null;
+  cfg.receipts.forEach(function(r){
+    if(String(r.sku || "").trim() !== v || !supplyById(r.supplyId)) return;
+    if(!best || (r.date || "") >= (best.date || "")) best = r;
+  });
+  return best;
+}
+function skuHint(text, warn){
+  var h = $("supSkuHint"); if(!h) return;
+  h.textContent = text || "";
+  h.style.color = warn ? "var(--warn)" : "";
+}
+$("supSku").addEventListener("input", function(){
+  var v = this.value.trim();
+  if(!v){ skuHint(""); return; }
+  var rc = lastReceiptBySku(v);
+  if(!rc){ skuHint("Новый номенклатурный номер — заполните материал", true); return; }
+  var m = supplyById(rc.supplyId);
+  $("supName").value = m.name;
+  if(m.unit && cfg.units.indexOf(m.unit) !== -1) $("supUnit").value = m.unit;
+  $("supCost").value = rc.cost == null ? "" : String(rc.cost);
+  var ms = supplyModelsOf(m);
+  $("supNoModel").checked = false;
+  $("supModel").disabled = $("btnSupModelAdd").disabled = false;
+  setSupPicked(ms);
+  skuHint("Найден: " + m.name + (rc.date ? " · последний приход " + fmtDate(rc.date) : ""));
+});
+$("supSku").addEventListener("keydown", function(e){
+  if(e.key === "Enter"){ e.preventDefault(); $("supQty").focus(); $("supQty").select(); }
 });
 
 /* Модели для материала — все модели техники. Отдельных «моделей расходников»
@@ -124,6 +159,16 @@ function renderStock(){
   $("supNames").innerHTML = cfg.supplies.slice()
     .sort(function(a,b){ return a.name.toLowerCase()<b.name.toLowerCase()?-1:1; })
     .map(function(m){ return '<option value="'+esc(m.name)+'"></option>'; }).join("");
+  /* подсказки к номенклатурному: номер и материал из последнего прихода с ним */
+  var skus = {};
+  cfg.receipts.forEach(function(r){
+    var k = String(r.sku || "").trim(); if(!k) return;
+    if(!skus[k] || (r.date || "") >= (skus[k].date || "")) skus[k] = r;
+  });
+  $("supSkus").innerHTML = Object.keys(skus).sort().map(function(k){
+    var m = supplyById(skus[k].supplyId) || {};
+    return '<option value="'+esc(k)+'" label="'+esc(m.name || "")+'"></option>';
+  }).join("");
   var q = $("qStock").value.trim().toLowerCase(), giveOk = canSup();
   var all = lots().sort(function(a,b){
     var an = (supplyById(a.supplyId)||{}).name || "", bn = (supplyById(b.supplyId)||{}).name || "";
@@ -184,7 +229,7 @@ $("btnAddSup").onclick = function(){
   cfg.receipts.push({id:uid("rc"), supplyId:m.id, qty:qty, sku:sku, cost:cost, date:d, note:note});
   recalcSupply(m);
   $("supName").value=""; $("supQty").value="1"; $("supNote").value="";
-  $("supSku").value=""; $("supCost").value="";
+  $("supSku").value=""; $("supCost").value=""; skuHint("");
   setSupPicked([]);
   saveCfg();
   toast("Приход записан: "+m.name+(sku?" · "+sku:"")+" × "+qty+" от "+fmtDate(d));

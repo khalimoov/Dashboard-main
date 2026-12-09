@@ -1,20 +1,23 @@
-{% extends 'base.html' %}{% from '_files.html' import files_panel with context %}{% block title %}{{ cat.name }}: заявка от {{ fmt_date(r.doc_date) }}{% endblock %}
+{% extends 'base.html' %}{% from '_files.html' import files_panel with context %}{% from '_status.html' import store_status_tags, outcome_tag with context %}{% from '_refusal.html' import refusal_button, refusal_box, refusal_dialog, refusal_script with context %}{% from '_history.html' import history_panel %}{% block title %}{{ cat.name }}: заявка от {{ fmt_date(r.doc_date) }}{% endblock %}
 {% block body %}
 <div class="head">
   <div>
     <div class="btns" style="margin-bottom:6px">
       {% if r.action == 'revoke' %}<span class="tag revoke">{{ STORE_ACTIONS.revoke }}</span>{% else %}<span class="tag store">{{ cat.name }}</span>{% endif %}
-      {% if r.status == 'done' %}<span class="tag st-done">Скан приложен</span>{% else %}<span class="tag st-created">Без скана</span>{% endif %}
+      {{ store_status_tags(r) }}
     </div>
     <h1>{{ cat.name }}: {{ r.employees|map(attribute='short_fio')|join(', ') }}</h1>
     <div class="sub">от {{ fmt_date(r.doc_date) }}{% if r.number %} · № {{ r.number }}{% endif %}{% if r.author %} · добавил {{ r.author }}{% endif %}</div>
   </div>
   {% if cat.type == 'form' or can(cat_page(cat.id), true) %}<div class="btns">
     {% if cat.type == 'form' %}<a class="btn primary" href="{{ B }}/store/{{ r.id }}/blank">Бланк заявки</a>{% endif %}
-    {% if can(cat_page(cat.id), true) %}<a class="btn" href="{{ B }}/store/{{ r.id }}/edit">Редактировать</a>
+    {% if can(cat_page(cat.id), true) %}{{ refusal_button(r) }}
+    <a class="btn" href="{{ B }}/store/{{ r.id }}/edit">Редактировать</a>
     <form method="post" action="{{ B }}/requests/{{ r.id }}/delete" onsubmit="return confirm('Удалить заявку и все её файлы?')"><button class="btn danger">Удалить</button></form>{% endif %}
   </div>{% endif %}
 </div>
+
+{{ refusal_box(r, refused) }}
 
 <div class="grid-side">
   <div>
@@ -31,10 +34,10 @@
 
     <div class="panel">
       <div class="panel-h"><h2>{{ (cat.objects_label or 'Объекты') }}</h2><span class="muted small">{{ STORE_ACTIONS[r.action]|lower }}</span></div>
-      <table class="t">
+      <table class="t res-tree">
         <thead><tr><th class="num">№</th><th>Название</th></tr></thead>
-        <tbody>{% for z in r.zones %}<tr><td class="num">{{ loop.index }}.</td>
-          <td>{% if z.zone_id %}<a href="{{ B }}/c/{{ cat.id }}?zone={{ z.zone_id }}" title="Все заявки по нему">{{ z.name }}</a>{% else %}{{ z.name }}{% endif %}</td></tr>
+        <tbody>{% for z in r.zones %}<tr class="{{ 'out' if z.outcome }}"><td class="num">{{ loop.index }}.</td>
+          <td><span class="rn">{% if z.zone_id %}<a href="{{ B }}/c/{{ cat.id }}?zone={{ z.zone_id }}" title="Все заявки по нему">{{ z.name }}</a>{% else %}{{ z.name }}{% endif %}</span>{{ outcome_tag(z.outcome) }}</td></tr>
         {% else %}<tr><td colspan="2" class="muted">Не указаны</td></tr>{% endfor %}</tbody>
       </table>
     </div>
@@ -52,12 +55,16 @@
   </div>
 
   <div>
-    {{ files_panel(r, files, 'Скан приложен.' if r.status == 'done' else ('Распечатайте бланк, подпишите и приложите скан.' if cat.type == 'form' else 'Приложите скан заявки, которую прислал сотрудник.')) }}
+    {{ files_panel(r, files, 'Отказано полностью — скан заявки с отказом храните здесь.' if r.refusal == 'full' and r.status != 'done'
+                   else 'Скан приложен.' if r.status == 'done' else ('Распечатайте бланк, подпишите и приложите скан.' if cat.type == 'form' else 'Приложите скан заявки, которую прислал сотрудник.')) }}
 
-    <div class="panel">
-      <div class="panel-h"><h2>История</h2></div>
-      <div class="panel-b"><ul class="hist">{% for h in hist %}<li>{{ h.action }}<div class="small muted">{{ h.at|dt }} · {{ h.who or '' }}</div></li>{% endfor %}</ul></div>
-    </div>
+    {{ history_panel(hist) }}
   </div>
 </div>
+{% if can(cat_page(cat.id), true) %}{{ refusal_dialog(r, leaves) }}{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+{{ refusal_script() }}
+</script>
 {% endblock %}

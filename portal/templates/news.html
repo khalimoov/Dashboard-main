@@ -4,6 +4,7 @@
 {% macro cat_icon(key) -%}
 {%- if key == 'announce' -%}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M16 9a3.5 3.5 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg>
 {%- elif key == 'congrats' -%}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v8h14v-8M12 8v12M12 8S10.5 3.5 8 4.5 9 8 12 8zM12 8s1.5-4.5 4-3.5S15 8 12 8z"/></svg>
+{%- elif key == 'poll' -%}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16"/><rect x="5" y="11" width="3.5" height="6" rx="1"/><rect x="10.25" y="5" width="3.5" height="12" rx="1"/><rect x="15.5" y="8" width="3.5" height="9" rx="1"/></svg>
 {%- elif key == 'event' -%}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2"/></svg>
 {%- else -%}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h13v14H6a2 2 0 0 1-2-2z"/><path d="M17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5M8 16h3"/></svg>
 {%- endif -%}
@@ -12,6 +13,46 @@
 {%- if w.av %}<img class="ps-av {{ cls }}" src="/avatar/{{ w.id }}?v={{ w.av }}" alt="">{% else %}<span class="ps-av {{ cls }} ps-c{{ (w.id or 0) % 8 }}" aria-hidden="true">{{ w.i }}</span>{% endif -%}
 {%- endmacro %}
 {% macro pin() -%}<span class="news-pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/></svg>Закреплена</span>{%- endmacro %}
+{% macro poll_box(n) -%}{% set p = n.poll %}
+<section class="poll{{ ' closed' if p.closed }}{{ ' voted' if p.voted }}" id="poll" aria-labelledby="pollQ{{ n.id }}">
+  <div class="poll-h">
+    <i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16"/><rect x="5" y="11" width="3.5" height="6" rx="1"/><rect x="10.25" y="5" width="3.5" height="12" rx="1"/><rect x="15.5" y="8" width="3.5" height="9" rx="1"/></svg></i>
+    <div><b id="pollQ{{ n.id }}">{{ p.question }}</b>
+      <small>{{ 'Можно выбрать несколько' if p.multi else 'Один вариант' }} · {{ 'анонимный' if p.anonymous else 'открытый — видно, кто за что' }}
+        {%- if p.closed %} · <b>опрос закрыт</b>{% elif p.until %} · до {{ p.until }}{% endif %}</small></div>
+  </div>
+  {% if p.can_vote and not p.voted %}
+  <form method="post" action="{{ url_for('news.vote', nid=n.id, **q) }}" class="poll-form">
+    {% for o in p.options %}
+    <label class="poll-opt"><input type="{{ 'checkbox' if p.multi else 'radio' }}" name="opt" value="{{ o.id }}"{% if not p.multi %} required{% endif %}><span>{{ o.text }}</span></label>
+    {% endfor %}
+    <div class="poll-f"><button class="btn primary sm" type="submit">Проголосовать</button>
+      </div>
+  </form>
+  {% endif %}
+  {% if p.results and (p.voted or p.closed or not p.can_vote or p.editor) %}
+  <div class="poll-res">
+    {% for o in p.options %}
+    <div class="poll-r{{ ' top' if o.top and p.total }}{{ ' mine' if o.mine }}">
+      <div class="poll-bar" style="--w: {{ o.pct }}%"></div>
+      <span class="poll-t">{% if o.mine %}<span class="poll-check" title="Ваш выбор">✓</span>{% endif %}{{ o.text }}</span>
+      <span class="poll-n"><b>{{ o.pct }}%</b> · {{ o.n }}</span>
+      {% if o.who %}<div class="poll-who">{{ o.who|join(', ') }}</div>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <div class="poll-foot">
+    <span class="muted small">{% if p.total %}Проголосовали: {{ p.total }}{% else %}Пока никто не голосовал{% endif %}</span>
+    <span class="top-fill"></span>
+    {% if p.voted and p.can_vote %}<form method="post" action="{{ url_for('news.unvote', nid=n.id, **q) }}"><button class="btn sm ghost" type="submit">Переголосовать</button></form>{% endif %}
+    {% if can_edit %}
+      {% if p.closed %}<form method="post" action="{{ url_for('news.poll_state', nid=n.id, act='open', **q) }}"><button class="btn sm" type="submit">Открыть снова</button></form>
+      {% else %}<form method="post" action="{{ url_for('news.poll_state', nid=n.id, act='close', **q) }}" data-confirm="Закрыть опрос? Голосовать будет нельзя, итоги увидят все."><button class="btn sm" type="submit">Закрыть опрос</button></form>{% endif %}
+    {% endif %}
+  </div>
+</section>
+{%- endmacro %}
 {% block body %}
 <div class="news-page">
   <div class="page-h news-page-h">
@@ -39,6 +80,7 @@
       {% if n.snippet %}<span class="nl-s">{{ n.snippet }}</span>{% endif %}
       <span class="nl-f">
         {% if n.who %}<span class="nl-who" title="Автор">{{ avatar(n.who, 's') }}{{ n.who.name }}</span>{% endif %}
+        {% if n.poll %}<span class="news-poll{{ ' todo' if n.poll.can_vote and not n.poll.voted }}" title="{{ n.poll.question }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16"/><rect x="5" y="11" width="3.5" height="6" rx="1"/><rect x="10.25" y="5" width="3.5" height="12" rx="1"/><rect x="15.5" y="8" width="3.5" height="9" rx="1"/></svg>{% if n.poll.closed %}опрос закрыт{% elif n.poll.voted %}вы проголосовали{% else %}голосуйте{% endif %}</span>{% endif %}
         {% if n.docs %}<span class="news-clip" title="Файлы"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11l-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7"/></svg>{{ n.docs|length }}</span>{% endif %}
       </span>
     </span>
@@ -75,6 +117,7 @@
     </header>
 
     {% if n.body %}<div class="news-text">{{ render_body(n.body) }}</div>{% endif %}
+    {% if n.poll %}{{ poll_box(n) }}{% endif %}
 
     {% if n.images %}
     {% set shown = n.images[:5] %}

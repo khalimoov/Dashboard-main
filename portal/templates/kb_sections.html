@@ -1,0 +1,44 @@
+{% extends 'kb_base.html' %}
+{% block title %}Разделы базы знаний{% endblock %}
+{# Разделы базы знаний: добавить, переименовать, «только для ИТ», цвет, порядок, удалить пустой. views/kb.py — sections_page #}
+{% macro color_pick(cur, name) -%}
+<div class="kb-colors" role="radiogroup" aria-label="Цвет">{% for c in colors %}<label class="kb-c{{ c }}"><input type="radio" name="{{ name }}" value="{{ c }}"{% if c == cur %} checked{% endif %}><span></span></label>{% endfor %}</div>
+{%- endmacro %}
+{% block body %}
+<div class="kb-head"><div class="kb-head-r"><h1>Разделы базы знаний</h1></div>
+</div>
+
+<div class="panel kb-secs-edit">
+  {% for s in sections %}
+  <form class="kb-se" method="post">
+    <input type="hidden" name="id" value="{{ s.id }}">
+    <div class="kb-se-order">
+      <button class="btn icon sm ghost" name="act" value="up" title="Выше"{% if loop.first %} disabled{% endif %}>↑</button>
+      <button class="btn icon sm ghost" name="act" value="down" title="Ниже"{% if loop.last %} disabled{% endif %}>↓</button>
+    </div>
+    <div class="kb-se-f">
+      <input type="text" name="name" value="{{ s.name }}" maxlength="60" required aria-label="Название">
+      <input type="text" name="descr" value="{{ s.descr }}" maxlength="200" placeholder="Короткое описание (необязательно)" aria-label="Описание">
+      <div class="kb-se-o">{{ color_pick(s.color, 'color') }}
+        <label class="check"><input type="checkbox" name="it_only" value="1"{% if s.it_only %} checked{% endif %}> только для ИТ</label>
+        <span class="muted small">статей: {{ s.n }}</span></div>
+    </div>
+    <div class="kb-se-a">
+      <button class="btn sm" name="act" value="save">Сохранить</button>
+      <button class="btn sm danger" name="act" value="delete"{% if s.n %} disabled title="В разделе есть статьи"{% endif %} data-confirm="Удалить раздел «{{ s.name }}»?">Удалить</button>
+    </div>
+  </form>
+  {% endfor %}
+  <form class="kb-se kb-se-new" method="post">
+    <div class="kb-se-order"></div>
+    <div class="kb-se-f">
+      <input type="text" name="name" maxlength="60" required placeholder="Новый раздел, например «Принтеры и сканеры»" aria-label="Название нового раздела">
+      <input type="text" name="descr" maxlength="200" placeholder="Короткое описание (необязательно)" aria-label="Описание">
+      <div class="kb-se-o">{{ color_pick(0, 'color') }}
+        <label class="check"><input type="checkbox" name="it_only" value="1"> только для ИТ</label></div>
+    </div>
+    <div class="kb-se-a"><button class="btn sm primary" name="act" value="add">Добавить раздел</button></div>
+  </form>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='kb.js') }}?v=1"></script>{% endblock %}

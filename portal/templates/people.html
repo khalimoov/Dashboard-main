@@ -1,0 +1,57 @@
+{% extends 'base.html' %}{% block title %}Сотрудники учреждений{% endblock %}
+{# Сотрудники учреждений — все работники из AD (и заведённые вручную) учреждений, открытых пользователю портала.
+   Список и карточка — static/people.js (тот же компонент открывается в «TO DO», «Mercury», «Athena»). #}
+{% block body %}
+<link rel="stylesheet" href="{{ url_for('static', filename='staff-card.css') }}?v=10">
+<div class="head"><div class="page-h"><a class="back-btn" href="/" title="Назад" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a><div><h1>Сотрудники учреждений</h1><div class="sub">Техника, заявки, полномочия и учётка AD каждого — в одной карточке</div></div></div></div>
+<div data-psp-mount=""{{ " data-psp-add=1" if add_orgs }}></div>
+{% if add_orgs %}
+{# сотрудник без AD — только здесь: один раз в портале, и он сразу во всех разделах; кнопка — в списке под учреждениями #}
+<dialog id="pspAddDlg" class="psp-add-dlg" aria-labelledby="pspAddT">
+  <div class="dh"><h2 style="margin:0" id="pspAddT">Сотрудник без учётки AD</h2><button type="button" class="btn sm ghost icon" data-close aria-label="Закрыть">✕</button></div>
+  {# те же данные, что при заведении учётки в AD (static/adm.js dlgNewUser); обязательны Ф.И.О., должность, отдел и
+     место работы, остальное можно пропустить. Подсказки — по выбранному учреждению (views/people.py _hints) #}
+  <form method="post" action="{{ url_for('people.add') }}" autocomplete="off" id="pspAddOne">
+    <div class="db form-stack">
+      {% if add_orgs|length > 1 %}<label class="f"><span>Учреждение</span><select name="org_id" id="pspAddOrg">{% for o in add_orgs %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}</select></label>
+      {% else %}<input type="hidden" name="org_id" id="pspAddOrg" value="{{ add_orgs[0].id }}">{% endif %}
+      <label class="f"><span>Ф.И.О.</span><input type="text" name="name" maxlength="200" placeholder="Абдирасулов Жонибек Нуралиевич" required></label>
+      <div class="psp-add-grid">
+        <label class="f"><span>Должность</span><input type="text" name="position" maxlength="128" data-hint="position" required></label>
+        <label class="f"><span>Отдел</span><input type="text" name="department" maxlength="128" data-hint="department" required></label>
+        <label class="f"><span>Место работы <small class="muted">кабинет, пост</small></span><input type="text" name="office" maxlength="128" data-hint="office" required></label>
+        <label class="f"><span>Подразделение <small class="muted">необязательно</small></span><input type="text" name="subdivision" maxlength="128" data-hint="subdivision"></label>
+        <label class="f"><span>Телефон <small class="muted">необязательно</small></span><input type="text" name="phone" maxlength="64"></label>
+        <label class="f"><span>Логин <small class="muted">если есть</small></span><input type="text" name="login" maxlength="64" spellcheck="false"></label>
+      </div>
+      <small class="muted">Место работы — как «Место» в «Athena» (выберите из подсказки): там сотрудник сразу окажется в этом кабинете.</small>
+    </div>
+    <div class="df"><button type="button" class="btn ghost" data-close>Отмена</button><button class="btn primary">Добавить</button></div>
+  </form>
+  {% for oid, h in add_hints.items() %}{% for k, vals in h.items() %}<datalist id="pspH-{{ oid }}-{{ k }}">{% for v in vals %}<option value="{{ v }}">{% endfor %}</datalist>{% endfor %}{% endfor %}
+  <form method="post" action="{{ url_for('people.add') }}" enctype="multipart/form-data">
+    <div class="db form-stack" style="border-top:1px solid var(--line, #d9dfe8)">
+      {% if add_orgs|length > 1 %}<label class="f"><span>Учреждение</span><select name="org_id">{% for o in add_orgs %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}</select></label>
+      {% else %}<input type="hidden" name="org_id" value="{{ add_orgs[0].id }}">{% endif %}
+      <label class="f"><span>Или списком (CSV): логин;Ф.И.О.;должность;отдел;место работы;телефон <small class="muted">— логин и телефон можно оставить пустыми</small></span><input type="file" name="csv" accept=".csv,.txt" required></label>
+    </div>
+    <div class="df"><button class="btn">Загрузить список</button></div>
+  </form>
+</dialog>
+<style>.psp-add-dlg { width: min(620px, 94vw); }
+  .psp-add-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+  @media (max-width: 560px) { .psp-add-grid { grid-template-columns: 1fr; } }</style>
+<script>
+  (function () {
+    const dlg = document.getElementById('pspAddDlg'), org = document.getElementById('pspAddOrg');
+    const hints = () => dlg.querySelectorAll('#pspAddOne [data-hint]').forEach(i => i.setAttribute('list', `pspH-${org.value}-${i.dataset.hint}`));
+    org.addEventListener('change', hints); hints();
+    document.addEventListener('click', e => {
+      if (e.target.closest('[data-psp-add-open]')) { dlg.showModal(); setTimeout(() => dlg.querySelector('input[name=name]').focus(), 30); }
+      else if (e.target.closest('#pspAddDlg [data-close]')) dlg.close();
+    });
+  })();
+</script>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='people.js') }}?v=12"></script>{% endblock %}

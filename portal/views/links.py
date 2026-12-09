@@ -1,4 +1,4 @@
-"""«Ссылки» — /links/: разделы и ссылки на разработки. Смотрят те, кому открыт раздел (галочка на карточке
+"""«Ссылки» — /links/: разделы (с подразделами) и ссылки на разработки. Смотрят те, кому открыт раздел (галочка на карточке
 пользователя) и администратор портала; добавляет и меняет — администратор. Логика и значки — portal/links.py.
 
 Данные — в своей схеме links (своё подключение lk.get_db()); журнал действий — портала (core.audit_log, get_db()),
@@ -19,7 +19,18 @@ PAGE_CSP = (CSP.replace("img-src 'self' data: blob:", "img-src 'self' data: blob
 
 
 def can_view(u):
-    return bool(u and (u["is_admin"] or u.get("links_access")))
+    return bool(u and (u["is_admin"] or u.get("is_lead") or u.get("links_access")))
+
+
+def acc_rights(u):
+    """Права на учётные записи в ссылках: v — смотреть (и пароли), a — добавлять, e — изменять, d — удалять.
+    Администратору портала и руководителю — всё; остальным — галочки в карточке пользователя (views/admin.py ACC_RIGHTS)."""
+    if not can_view(u):
+        return dict(v=False, a=False, e=False, d=False)
+    if u["is_admin"] or u.get("is_lead"):
+        return dict(v=True, a=True, e=True, d=True)
+    r = dict(a=bool(u.get("links_acc_add")), e=bool(u.get("links_acc_edit")), d=bool(u.get("links_acc_delete")))
+    return dict(v=bool(u.get("links_acc_view")) or any(r.values()), **r)
 
 
 shell.register_tab("links", "Ссылки", "/links/", "/static/links.svg", can_view)
@@ -41,13 +52,17 @@ def _guard(edit=False):
     u = current_user()
     if not can_view(u):
         return jsonify(error="Раздел «Ссылки» вам не открыт — доступ выдаёт администратор портала"), 403
-    if edit and not u["is_admin"]:
-        return jsonify(error="Добавлять и менять ссылки может администратор портала"), 403
+    if edit and not (u["is_admin"] or u.get("is_lead")):
+        return jsonify(error="Добавлять и менять ссылки может администратор портала или руководитель"), 403
     return None
 
 
+def _page_state(u):
+    return lk.state(lk.get_db(), bool(u["is_admin"] or u.get("is_lead")), acc_rights(u))
+
+
 def _state(**extra):
-    return jsonify(state=lk.state(lk.get_db(), current_user()["is_admin"]), **extra)
+    return jsonify(state=_page_state(current_user()), **extra)
 
 
 @bp.route("/")
@@ -57,7 +72,7 @@ def page():
     if not can_view(u):
         return render_template("error.html", title="Нет доступа",
                                text="Раздел «Ссылки» вам не открыт — доступ выдаёт администратор портала"), 403
-    resp = Response(render_template("links.html", state=lk.state(lk.get_db(), u["is_admin"]), active_app="links"))
+    resp = Response(render_template("links.html", state=_page_state(u), active_app="links"))
     resp.headers["Content-Security-Policy"] = PAGE_CSP
     return resp
 
@@ -91,13 +106,22 @@ def section_save(sid=None):
             old = db.one("SELECT * FROM sections WHERE id = :id", id=sid)
             if not old:
                 return jsonify(error="Раздела уже нет — обновите страницу"), 404
-            name = lk.section_name(db, f.get("name"), sid)
-            db.run("UPDATE sections SET name = :n, color = :c WHERE id = :id", n=name, c=lk.color(f.get("color")), id=sid)
-            if name != old["name"]:
-                _log(("Переименован раздел ссылок", name, f"было: {old['name']}"))
+            # parent нет в запросе — раздел остаётся, где был (страница, открытая до обновления портала)
+            parent = lk.section_parent(db, f.get("parent"), sid) if "parent" in f else old["parent_id"]
+            name = lk.section_name(db, f.get("name"), sid, parent)
+            was = lk.section_path(db, sid)
+            db.run("UPDATE sections SET name = :n, color = :c, parent_id = :p, "
+                   "sort = CASE WHEN parent_id IS NOT DISTINCT FROM :p THEN sort "
+                   "ELSE COALESCE((SELECT max(sort) + 1 FROM sections), 0) END WHERE id = :id",  # переехал — в конец
+                   n=name, c=lk.color(f.get("color")), p=parent, id=sid)
+            now = lk.section_path(db, sid)
+            if parent != old["parent_id"]:
+                _log(("Раздел ссылок перенесён", now, f"было: {was}"))
+            elif name != old["name"]:
+                _log(("Переименован раздел ссылок", now, f"было: {old['name']}"))
         else:
-            sid = lk.create_section(db, f.get("name"), f.get("color"))
-            _log(("Создан раздел ссылок", " ".join(f.get("name", "").split())))
+            sid = lk.create_section(db, f.get("name"), f.get("color"), f.get("parent"))
+            _log(("Создан раздел ссылок", lk.section_path(db, sid)))
     except lk.LinkError as e:
         return jsonify(error=str(e)), 400
     return _state(id=sid)
@@ -114,7 +138,7 @@ def _ids(v):
 @bp.route("/api/sections/order", methods=["POST"])
 @login_required
 def sections_order():
-    """Порядок разделов после перетаскивания: ids — сверху вниз."""
+    """Порядок разделов после перетаскивания: ids — сверху вниз (разделы одного уровня — двигают только среди соседей)."""
     if (bad := _guard(edit=True)):
         return bad
     db = lk.get_db()
@@ -147,7 +171,7 @@ def links_order():
             groups.append((sec, _ids(grp.get("ids"))))
     except (lk.LinkError, TypeError, ValueError, AttributeError) as e:
         return jsonify(error=str(e) if isinstance(e, lk.LinkError) else "Неверный порядок — обновите страницу"), 400
-    names = {s["id"]: s["name"] for s in db.all("SELECT id, name FROM sections")}
+    names = {s["id"]: lk.section_path(db, s["id"]) for s in db.all("SELECT id FROM sections")}
     moved = []
     with db.tx():
         for sec, ids in groups:
@@ -171,9 +195,23 @@ def section_delete(sid):
     db = lk.get_db()
     old = db.one("SELECT * FROM sections WHERE id = :id", id=sid)
     if old:
+        path = lk.section_path(db, sid)
         n = db.value("SELECT count(*) FROM links WHERE section_id = :id", id=sid)
-        db.run("DELETE FROM sections WHERE id = :id", id=sid)  # ссылки остаются — «без раздела»
-        _log(("Удалён раздел ссылок", old["name"], f"ссылок в нём: {n}" if n else ""))
+        k = db.value("SELECT count(*) FROM sections WHERE parent_id = :id", id=sid)
+        with db.tx():
+            # подразделы и ссылки поднимаются на уровень выше (у раздела верхнего уровня — «без раздела»);
+            # подраздел с тем же названием, что уже есть у родителя, получает приписку
+            for kid in db.all("SELECT id, name FROM sections WHERE parent_id = :id ORDER BY sort, id", id=sid):
+                name, i = kid["name"], 1
+                while db.value("SELECT 1 FROM sections WHERE lower(name) = lower(:n) AND COALESCE(parent_id, 0) = :p "
+                               "AND id NOT IN (:k, :sid)", n=name, p=old["parent_id"] or 0, k=kid["id"], sid=sid):
+                    i += 1
+                    name = f"{kid['name'][:36]} ({i})"
+                db.run("UPDATE sections SET parent_id = :p, name = :n WHERE id = :k", p=old["parent_id"], n=name, k=kid["id"])
+            db.run("UPDATE links SET section_id = :p WHERE section_id = :id", p=old["parent_id"], id=sid)
+            db.run("DELETE FROM sections WHERE id = :id", id=sid)
+        what = ", ".join(x for x in (f"ссылок в нём: {n}" if n else "", f"подразделов: {k}" if k else "") if x)
+        _log(("Удалён раздел ссылок", path, what))
     return _state()
 
 
@@ -297,8 +335,9 @@ def link_delete(lid):
     db = lk.get_db()
     old = db.one("SELECT title, url FROM links WHERE id = :id", id=lid)
     if old:
-        db.run("DELETE FROM links WHERE id = :id", id=lid)
-        _log(("Удалена ссылка", old["title"], old["url"]))
+        n = db.value("SELECT count(*) FROM accounts WHERE link_id = :id", id=lid)
+        db.run("DELETE FROM links WHERE id = :id", id=lid)   # учётные записи ссылки удаляются вместе с ней
+        _log(("Удалена ссылка", old["title"], old["url"] + (f"; учётных записей в ней: {n}" if n else "")))
     return _state()
 
 
@@ -335,3 +374,133 @@ def link_icon_upload(lid):
         return jsonify(error=str(e)), 400
     db.run("UPDATE links SET icon = :i, icon_type = :t, updated_at = now() WHERE id = :id", i=data, t=mime, id=lid)
     return _state(id=lid)
+
+
+# ================================================================ учётные записи в ссылке
+# Логин и пароль, чтобы войти на сайт или в программу. Права — acc_rights; пароль отдаётся только по одному и
+# по запросу (показать, скопировать) — каждое такое открытие пишется в журнал.
+
+def _acc_guard(right):
+    """None — можно; иначе готовый ответ «нет прав». right: v, a, e, d."""
+    u = current_user()
+    if not can_view(u):
+        return jsonify(error="Раздел «Ссылки» вам не открыт — доступ выдаёт администратор портала"), 403
+    if not acc_rights(u)[right]:
+        what = {"v": "смотреть", "a": "добавлять", "e": "изменять", "d": "удалять"}[right]
+        return jsonify(error=f"Вам не разрешено {what} учётные записи — права выдаёт администратор портала"), 403
+    return None
+
+
+def _link_title(db, lid):
+    return db.value("SELECT title FROM links WHERE id = :id", id=lid)
+
+
+def _accounts_reply(db, lid, **extra):
+    return _state(accounts=lk.accounts(db, lid), **extra)
+
+
+@bp.route("/api/links/<int:lid>/accounts")
+@login_required
+def accounts_list(lid):
+    if (bad := _acc_guard("v")):
+        return bad
+    db = lk.get_db()
+    if not _link_title(db, lid):
+        return jsonify(error="Ссылки уже нет — обновите страницу"), 404
+    resp = jsonify(accounts=lk.accounts(db, lid))
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@bp.route("/api/links/<int:lid>/accounts", methods=["POST"])
+@login_required
+def account_add(lid):
+    if (bad := _acc_guard("a")):
+        return bad
+    db, f = lk.get_db(), request.get_json(silent=True) or {}
+    title = _link_title(db, lid)
+    if not title:
+        return jsonify(error="Ссылки уже нет — обновите страницу"), 404
+    try:
+        login, note = lk.account_fields(f)
+        pw = lk.account_password(f.get("password"))
+        aid = db.insert("INSERT INTO accounts(link_id, login, note, password, updated_by, sort) "
+                        "VALUES(:l, :lg, :n, :p, :by, COALESCE((SELECT max(sort) + 1 FROM accounts WHERE link_id = :l), 0)) "
+                        "RETURNING id", l=lid, lg=login, n=note, by=current_user()["name"],
+                        p=vault.encrypt(_data_dir(), pw) if pw else None)
+    except (lk.LinkError, vault.VaultError) as e:
+        return jsonify(error=str(e)), 400
+    _log(("Добавлена учётная запись", title, f"логин: {login}" + ("" if pw else "; без пароля")))
+    return _accounts_reply(db, lid, id=aid)
+
+
+def _account(db, aid):
+    return db.one("SELECT a.*, l.title FROM accounts a JOIN links l ON l.id = a.link_id WHERE a.id = :id", id=aid)
+
+
+@bp.route("/api/accounts/<int:aid>", methods=["POST"])
+@login_required
+def account_save(aid):
+    """Изменить учётную запись. Пароля нет в запросе — остаётся прежний; пустой — убрать."""
+    if (bad := _acc_guard("e")):
+        return bad
+    db, f = lk.get_db(), request.get_json(silent=True) or {}
+    old = _account(db, aid)
+    if not old:
+        return jsonify(error="Учётной записи уже нет — обновите страницу"), 404
+    try:
+        login, note = lk.account_fields(f)
+        what = []
+        if login != old["login"]:
+            what.append(f"логин: {old['login']} → {login}")
+        if note != old["note"]:
+            what.append("заметка")
+        with db.tx():
+            db.run("UPDATE accounts SET login = :lg, note = :n, updated_by = :by, updated_at = now() WHERE id = :id",
+                   lg=login, n=note, by=current_user()["name"], id=aid)
+            if "password" in f:
+                pw = lk.account_password(f.get("password"))
+                db.run("UPDATE accounts SET password = :p WHERE id = :id", id=aid,
+                       p=vault.encrypt(_data_dir(), pw) if pw else None)
+                what.append("пароль изменён" if pw else "пароль убран")
+    except (lk.LinkError, vault.VaultError) as e:
+        return jsonify(error=str(e)), 400
+    if what:
+        _log(("Изменена учётная запись", old["title"], "; ".join(what if login != old["login"] else [f"логин: {login}", *what])))
+    return _accounts_reply(db, old["link_id"], id=aid)
+
+
+@bp.route("/api/accounts/<int:aid>/delete", methods=["POST"])
+@login_required
+def account_delete(aid):
+    if (bad := _acc_guard("d")):
+        return bad
+    db = lk.get_db()
+    old = _account(db, aid)
+    if not old:
+        return jsonify(error="Учётной записи уже нет — обновите страницу"), 404
+    db.run("DELETE FROM accounts WHERE id = :id", id=aid)
+    _log(("Удалена учётная запись", old["title"], f"логин: {old['login']}"))
+    return _accounts_reply(db, old["link_id"])
+
+
+@bp.route("/api/accounts/<int:aid>/password")
+@login_required
+def account_password(aid):
+    """Пароль учётной записи — тем, кто их смотрит. Каждое открытие (показать, скопировать) — в журнал."""
+    if (bad := _acc_guard("v")):
+        return bad
+    db = lk.get_db()
+    row = _account(db, aid)
+    if not row:
+        return jsonify(error="Учётной записи уже нет — обновите страницу"), 404
+    try:
+        pw = vault.decrypt(_data_dir(), row["password"]) if row["password"] is not None else ""
+    except vault.VaultError as e:
+        return jsonify(error=str(e)), 500
+    if pw:
+        how = "скопирован" if request.args.get("copy") else "показан"
+        _log((f"Открыт пароль учётной записи ({how})", row["title"], f"логин: {row['login']}"))
+    resp = jsonify(password=pw)
+    resp.headers["Cache-Control"] = "no-store"
+    return resp

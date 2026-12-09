@@ -8,6 +8,11 @@
 «Публикует новости» (users.can_news). Текст — обычный: переносы строк сохраняются, адреса http(s):// становятся
 ссылками. Вложения — любые файлы (news_files): картинки показываются в новости (первая — обложка, она же значок
 в колонке на главном экране), остальное (PDF, Word, Excel, архивы…) — списком «скачать».
+
+Опрос (news_polls): к любой новости — вопрос и варианты; один или несколько вариантов, анонимный или открытый
+(видно, кто за что), срок «голосование до». Итоги видит тот, кто уже проголосовал, автор новостей — всегда,
+все — после закрытия. Переголосовать можно, пока опрос открыт. Как голосовал человек в анонимном опросе, не
+показывается никому; поменять «анонимный» и «несколько вариантов» после первых голосов нельзя.
 """
 import io
 import mimetypes
@@ -43,9 +48,12 @@ CATEGORIES = [
     ("announce", "Объявления", "Объявление"),
     ("congrats", "Поздравления", "Поздравление"),
     ("event", "Мероприятия", "Мероприятие"),
+    ("poll", "Опросы", "Опрос"),
 ]
 CAT = {k: dict(key=k, name=n, one=o) for k, n, o in CATEGORIES}
 GALLERY_SHOW = 5                # картинок плиткой в новости; остальные — «+N» (все — в просмотре)
+POLL_MAX_OPTIONS = 20
+POLL_MAX_TEXT = 200
 
 
 def can_edit(u):
@@ -206,7 +214,138 @@ def _view(r, files):
 
 def _views(db, rows):
     files = _files(db, [r["id"] for r in rows])
-    return [_view(r, files[r["id"]]) for r in rows]
+    polls = _polls(db, [r["id"] for r in rows])
+    return [dict(_view(r, files[r["id"]]), poll=polls.get(r["id"])) for r in rows]
+
+
+# ---------------------------------------------------------------- опросы
+
+def _polls(db, ids):
+    """Опросы новостей с итогами для того, кто смотрит: {news_id: опрос}."""
+    if not ids:
+        return {}
+    me = current_user()
+    uid = me["id"] if me else None
+    editor = can_edit(me)
+    now = datetime.now(timezone.utc)
+    out = {}
+    for p in db.all("SELECT * FROM news_polls WHERE news_id = ANY(:ids)", ids=list(ids)):
+        closed = bool(p["closed_at"] or (p["closes_at"] and p["closes_at"] <= now))
+        out[p["news_id"]] = dict(p, closed=closed, options=[], total=0, mine=set(), voters={}, editor=editor)
+    if not out:
+        return {}
+    keys = list(out)
+    for o in db.all("SELECT o.id, o.news_id, o.text, count(v.user_id) AS n FROM news_poll_options o "
+                    "LEFT JOIN news_poll_votes v ON v.option_id = o.id WHERE o.news_id = ANY(:ids) "
+                    "GROUP BY o.id ORDER BY o.sort, o.id", ids=keys):
+        out[o["news_id"]]["options"].append(dict(id=o["id"], text=o["text"], n=o["n"]))
+    for r in db.all("SELECT news_id, count(DISTINCT user_id) AS n FROM news_poll_votes WHERE news_id = ANY(:ids) "
+                    "GROUP BY news_id", ids=keys):
+        out[r["news_id"]]["total"] = r["n"]
+    if uid:
+        for r in db.all("SELECT news_id, option_id FROM news_poll_votes WHERE news_id = ANY(:ids) AND user_id = :u",
+                        ids=keys, u=uid):
+            out[r["news_id"]]["mine"].add(r["option_id"])
+    open_ids = [k for k, p in out.items() if not p["anonymous"]]
+    if open_ids:  # открытый опрос: кто за что
+        for r in db.all("SELECT v.news_id, v.option_id, u.name FROM news_poll_votes v JOIN users u ON u.id = v.user_id "
+                        "WHERE v.news_id = ANY(:ids) ORDER BY v.at", ids=open_ids):
+            out[r["news_id"]]["voters"].setdefault(r["option_id"], []).append(r["name"])
+    for p in out.values():
+        votes = sum(o["n"] for o in p["options"])
+        top = max((o["n"] for o in p["options"]), default=0)
+        for o in p["options"]:
+            o["pct"] = round(o["n"] * 100 / votes) if votes else 0
+            o["top"] = bool(top) and o["n"] == top
+            o["mine"] = o["id"] in p["mine"]
+            o["who"] = p["voters"].get(o["id"], [])
+        p["voted"] = bool(p["mine"])
+        p["results"] = p["voted"] or p["closed"] or editor
+        p["can_vote"] = bool(uid) and not p["closed"]
+        p["until"] = when(p["closes_at"]) if p["closes_at"] and not p["closed"] else ""
+    return out
+
+
+def _poll_form(f, old_poll):
+    """Опрос из формы новости -> dict или None (опроса нет). ValueError — что поправить."""
+    if not f.get("poll_on"):
+        return None
+    opts = []
+    for i, t in zip(f.getlist("opt_id"), f.getlist("opt_text")):
+        t = " ".join((t or "").split())[:POLL_MAX_TEXT]
+        opts.append(dict(id=int(i) if i.isdigit() else None, text=t))
+    filled = [o for o in opts if o["text"]]
+    if len(filled) < 2:
+        raise ValueError("В опросе нужно хотя бы два варианта ответа")
+    if len(filled) > POLL_MAX_OPTIONS:
+        raise ValueError(f"В опросе — не больше {POLL_MAX_OPTIONS} вариантов")
+    closes = None
+    raw = (f.get("poll_until") or "").strip()
+    if raw:
+        try:
+            d = datetime.strptime(raw, "%Y-%m-%d")
+        except ValueError:
+            raise ValueError("Дата окончания опроса — в виде ДД.ММ.ГГГГ") from None
+        from ..text import LOCAL
+        tz = LOCAL or datetime.now().astimezone().tzinfo
+        closes = d.replace(hour=23, minute=59, second=59, tzinfo=tz)
+    p = dict(question=" ".join((f.get("poll_q") or "").split())[:POLL_MAX_TEXT], multi=bool(f.get("poll_multi")),
+             anonymous=bool(f.get("poll_anon")), closes_at=closes, options=opts)
+    if old_poll and old_poll["total"]:  # голоса уже есть — правила не меняем
+        p["multi"], p["anonymous"] = old_poll["multi"], old_poll["anonymous"]
+    return p
+
+
+def _save_poll(db, nid, p, old_poll, title):
+    """Записать опрос новости (внутри уже открытой транзакции). -> слова для журнала."""
+    if p is None:
+        if old_poll:
+            db.run("DELETE FROM news_polls WHERE news_id = :id", id=nid)
+            return ["опрос удалён"]
+        return []
+    q = p["question"] or title
+    if old_poll:
+        db.run("UPDATE news_polls SET question = :q, multi = :m, anonymous = :a, closes_at = :c WHERE news_id = :id",
+               q=q, m=p["multi"], a=p["anonymous"], c=p["closes_at"], id=nid)
+    else:
+        db.run("INSERT INTO news_polls(news_id, question, multi, anonymous, closes_at) VALUES(:id, :q, :m, :a, :c)",
+               id=nid, q=q, m=p["multi"], a=p["anonymous"], c=p["closes_at"])
+    have = {o["id"] for o in (old_poll["options"] if old_poll else [])}
+    keep, sort = set(), 0
+    for o in p["options"]:
+        if not o["text"]:
+            continue
+        sort += 1
+        if o["id"] in have:
+            db.run("UPDATE news_poll_options SET text = :t, sort = :s WHERE id = :id", t=o["text"], s=sort, id=o["id"])
+            keep.add(o["id"])
+        else:
+            db.insert("INSERT INTO news_poll_options(news_id, text, sort) VALUES(:n, :t, :s) RETURNING id",
+                      n=nid, t=o["text"], s=sort)
+    gone = have - keep
+    if gone:  # убранный вариант — вместе с голосами за него
+        db.run("DELETE FROM news_poll_options WHERE id = ANY(:ids)", ids=list(gone))
+    return ["опрос изменён"] if old_poll else ["опрос: " + q]
+
+
+def _poll_view_for_form(n):
+    """Что показать в блоке «Опрос» формы новости."""
+    if n and n.get("poll_draft"):
+        d = dict(n["poll_draft"])
+        d["locked"] = bool(n.get("poll") and n["poll"]["total"])
+        d["total"] = n["poll"]["total"] if n.get("poll") else 0
+        return d
+    p = n.get("poll") if n else None
+    if not p:
+        return dict(on=request.args.get("cat") == "poll", question="", until="", multi=False, anonymous=True,
+                    options=[], locked=False, total=0)
+    until = ""
+    if p["closes_at"]:
+        from ..text import LOCAL
+        until = (p["closes_at"].astimezone(LOCAL) if LOCAL else p["closes_at"].astimezone()).strftime("%Y-%m-%d")
+    return dict(on=True, question=p["question"], until=until, multi=p["multi"], anonymous=p["anonymous"],
+                options=[dict(id=o["id"], text=o["text"], n=o["n"]) for o in p["options"]], locked=bool(p["total"]),
+                total=p["total"])
 
 
 def latest(db, n=5):
@@ -306,6 +445,7 @@ def edit(nid=None):
         o = _origin()
         cancel = url_for("news.show", nid=nid, **o["q"]) if nid else o["back"]
         return render_template("news_form.html", n=n, max_title=MAX_TITLE, max_body=MAX_BODY, cats=CATEGORIES,
+                               poll=_poll_view_for_form(n), poll_max=POLL_MAX_OPTIONS,
                                cat_default=request.args.get("cat") if request.args.get("cat") in CAT else "news",
                                max_mb=MAX_FILE // 1024 // 1024, max_files=MAX_FILES, cancel=cancel), code
 
@@ -323,10 +463,18 @@ def edit(nid=None):
         n = dict(old or {}, id=nid, title=title, body=body, pinned=pinned, category=category)
         n["files"] = old["files"] if old else []
         n["drop"] = drop
+        n["poll_draft"] = dict(on=bool(f.get("poll_on")), question=f.get("poll_q", ""), until=f.get("poll_until", ""),
+                               multi=bool(f.get("poll_multi")), anonymous=bool(f.get("poll_anon")),
+                               options=[dict(id=int(i) if i.isdigit() else None, text=t, n=0)
+                                        for i, t in zip(f.getlist("opt_id"), f.getlist("opt_text"))])
         return form(n, 400)
 
     if len(title) < 3:
         return again("Напишите заголовок — хотя бы несколько слов")
+    try:
+        poll = _poll_form(f, old["poll"] if old else None)
+    except ValueError as e:
+        return again(str(e))
     ups = [u for u in request.files.getlist("files") if u and u.filename]
     if len(keep) + len(ups) > MAX_FILES:
         return again(f"У новости — не больше {MAX_FILES} вложений")
@@ -360,9 +508,76 @@ def edit(nid=None):
             changes.append("прикреплено: " + ", ".join(x["name"] for x in new))
         if old and drop:
             changes.append("удалено: " + ", ".join(x["name"] for x in old["files"] if x["id"] in drop))
+        changes += _save_poll(db, nid, poll, old["poll"] if old else None, title)
         audit.log(db, "news", "Изменена новость" if old else "Опубликована новость", title, "; ".join(changes))
     flash("Новость сохранена" if old else "Новость опубликована", "ok")
     return redirect(url_for("news.show", nid=nid, **_origin()["q"]))
+
+
+def _back_to_news(nid):
+    return redirect(url_for("news.show", nid=nid, **_origin()["q"]) + "#poll")
+
+
+@bp.route("/<int:nid>/vote", methods=["POST"])
+@login_required
+def vote(nid):
+    db = get_db()
+    me = current_user()
+    p = _polls(db, [nid]).get(nid)
+    if not p:
+        abort(404)
+    if p["closed"]:
+        flash("Опрос уже закрыт", "error")
+        return _back_to_news(nid)
+    ids = {o["id"] for o in p["options"]}
+    want = list(dict.fromkeys(int(x) for x in request.form.getlist("opt") if x.isdigit() and int(x) in ids))
+    if not want:
+        flash("Выберите вариант ответа", "error")
+        return _back_to_news(nid)
+    if not p["multi"]:
+        want = want[:1]
+    with db.tx():
+        db.run("DELETE FROM news_poll_votes WHERE news_id = :n AND user_id = :u", n=nid, u=me["id"])
+        for o in want:
+            db.run("INSERT INTO news_poll_votes(news_id, option_id, user_id) VALUES(:n, :o, :u)", n=nid, o=o, u=me["id"])
+    flash("Голос изменён" if p["voted"] else "Спасибо, голос учтён", "ok")
+    return _back_to_news(nid)
+
+
+@bp.route("/<int:nid>/unvote", methods=["POST"])
+@login_required
+def unvote(nid):
+    db = get_db()
+    p = _polls(db, [nid]).get(nid)
+    if not p:
+        abort(404)
+    if p["closed"]:
+        flash("Опрос уже закрыт — голос не изменить", "error")
+    else:
+        db.run("DELETE FROM news_poll_votes WHERE news_id = :n AND user_id = :u", n=nid, u=current_user()["id"])
+        flash("Голос отменён — можно проголосовать заново", "ok")
+    return _back_to_news(nid)
+
+
+@bp.route("/<int:nid>/poll/<act>", methods=["POST"])
+@login_required
+def poll_state(nid, act):
+    if not can_edit(current_user()):
+        abort(403, "Закрывать опросы могут те, кто публикует новости")
+    db = get_db()
+    title = _one(db, nid)["title"]
+    if act == "close":
+        db.run("UPDATE news_polls SET closed_at = now() WHERE news_id = :n AND closed_at IS NULL", n=nid)
+        audit.log(db, "news", "Опрос закрыт", title)
+        flash("Опрос закрыт — итоги теперь видят все", "ok")
+    elif act == "open":
+        db.run("UPDATE news_polls SET closed_at = NULL, "
+               "closes_at = CASE WHEN closes_at <= now() THEN NULL ELSE closes_at END WHERE news_id = :n", n=nid)
+        audit.log(db, "news", "Опрос открыт снова", title)
+        flash("Опрос снова открыт", "ok")
+    else:
+        abort(404)
+    return _back_to_news(nid)
 
 
 @bp.route("/<int:nid>/delete", methods=["POST"])

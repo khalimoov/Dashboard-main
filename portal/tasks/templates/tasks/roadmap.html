@@ -1,0 +1,15 @@
+{% extends "tasks/base.html" %}
+{% block content %}
+<div class="tk-head">
+  <div class="tk-title"><h1>Roadmap</h1></div>
+  <div class="tk-rm-tools">
+    <select id="tkRmTeam" aria-label="Группа"><option value="">Все группы</option>{% for t in tk.teams %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select>
+    <div class="tk-seg" role="group" aria-label="Масштаб"><button type="button" data-scale="week">Недели</button><button type="button" data-scale="month" class="on">Месяцы</button><button type="button" data-scale="quarter">Кварталы</button></div>
+    <button type="button" class="btn sm" id="tkRmToday">Сегодня</button>
+    <a class="btn sm primary" href="{{ BASE }}/projects#new">Новый проект</a>
+  </div>
+</div>
+<div id="tkRoadmap" class="tk-roadmap"><div class="tk-loading">Загрузка…</div></div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('tasks.static', filename='tasks-roadmap.js') }}?v=3"></script>
+<script>TK.roadmapPage(document.getElementById('tkRoadmap'));</script>{% endblock %}

@@ -1,12 +1,119 @@
 {% extends 'base.html' %}{% from '_icons.html' import launcher %}{% block title %}Вид главного экрана{% endblock %}
 {% block body %}
-<div class="head"><div class="page-h"><a class="back-btn" href="/" title="Назад" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a><div><h1>Вид главного экрана</h1><div class="sub">Выберите вариант</div></div></div>
-  <nav class="btns">{% for v, name, _ in variants %}<a class="btn sm {{ 'primary' if v == current }}" href="#v-{{ v }}">{{ name }}</a>{% endfor %}</nav></div>
+<div class="head"><div class="page-h"><a class="back-btn" href="/" title="Назад" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a><div><h1>Вид главного экрана</h1><div class="sub">Порядок проектов и блоков, вид плиток</div></div></div>
+  <nav class="btns"><a class="btn sm" href="#order">Порядок</a>{% for v, name, _ in variants %}<a class="btn sm {{ 'primary' if v == current }}" href="#v-{{ v }}">{{ name }}</a>{% endfor %}</nav></div>
+
+{# Порядок — как в «Ссылках»: главный экран в выбранном виде, плитки и блоки перетаскиваются мышью, порядок
+   сохраняется сразу, как отпустили (settings.ui_order, views/home.py order_of; сохранение — views/admin.py icons) #}
+<section class="panel variant" id="order">
+  <div class="panel-h"><h2>Порядок</h2>
+    <div class="btns ord-tools">
+      <span class="muted small">Новости:</span>
+      <div class="seg" role="radiogroup" aria-label="Колонка новостей">
+        <button type="button" class="btn sm {{ 'primary' if order.news == 'left' }}" data-news="left" aria-pressed="{{ 'true' if order.news == 'left' else 'false' }}">слева</button>
+        <button type="button" class="btn sm {{ 'primary' if order.news != 'left' }}" data-news="right" aria-pressed="{{ 'true' if order.news != 'left' else 'false' }}">справа</button>
+      </div>
+      <form method="post" onsubmit="return confirm('Вернуть порядок, как было изначально?')"><input type="hidden" name="act" value="order-reset"><button class="btn sm ghost">Как было</button></form>
+    </div></div>
+  <div class="variant-b ord-live" id="ordLive" data-secs="{{ order.sections|join(',') }}" data-news="{{ order.news }}">{{ launcher(projects, admin_items, current, order.sections, services) }}</div>
+</section>
+
 {% for v, name, descr in variants %}
 <section class="panel variant" id="v-{{ v }}">
   <div class="panel-h"><h2>{{ loop.index }}. {{ name }} <span class="muted small">· {{ descr }}</span></h2>
     {% if v == current %}<span class="tag st-done">выбран</span>{% else %}<form method="post"><input type="hidden" name="style" value="{{ v }}"><button class="btn primary sm">Применить</button></form>{% endif %}</div>
-  <div class="variant-b">{{ launcher(projects, admin_items, v) }}</div>
+  <div class="variant-b">{{ launcher(projects, admin_items, v, order.sections, services) }}</div>
 </section>
 {% endfor %}
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const live = document.getElementById('ordLive');
+  if (!live) return;
+  const wrap = live.querySelector('.launch-wrap');
+  const secKeys = live.dataset.secs.split(',');
+  let news = live.dataset.news;
+  // блоки колонки слева («Сервисы», «Администрирование») меняются местами; «Проекты» — всегда в центре
+  const sideSecs = () => [...wrap.querySelectorAll('.launch-side > .launch-sec')];
+  sideSecs().forEach(s => {
+    s.dataset.drag = 'sec'; s.draggable = true;
+    const h = s.querySelector('.launch-h'); if (h) h.title = 'Перетащите, чтобы поменять блоки местами'; });
+  const keyOf = a => (a.className.match(/(?:^|\s)k-([a-z0-9_-]+)/) || [])[1];
+  const tiles = () => [...wrap.querySelectorAll('.launch-sec a[class*="k-"]')];
+  tiles().forEach(a => { a.dataset.drag = 'tile'; a.draggable = true; a.title = 'Перетащите на нужное место'; });
+  live.addEventListener('click', e => { if (e.target.closest('a')) e.preventDefault(); });  // здесь плитки не открываются
+
+  const state = () => {
+    const out = { sections: ['projects'].concat(sideSecs().map(s => s.dataset.key)), projects: [], services: [], admin: [] };
+    wrap.querySelectorAll('.launch-sec[data-key]').forEach(s => { out[s.dataset.key] = [...s.querySelectorAll('a[data-drag="tile"]')].map(keyOf); });
+    // блок, которого нет на экране (пусто), — в конец, как был
+    secKeys.forEach(k => { if (!out.sections.includes(k)) out.sections.push(k); });
+    return out;
+  };
+  let saved = JSON.stringify(state());
+  const toast = (t, err) => {
+    let el = document.getElementById('ordToast');
+    if (!el) { el = document.createElement('div'); el.id = 'ordToast'; el.className = 'ord-toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+    el.textContent = t; el.classList.toggle('err', !!err); el.classList.add('on');
+    clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 2200);
+  };
+  async function save(force) {
+    const s = state(), j = JSON.stringify(s);
+    if (j === saved && !force) return;
+    const body = new URLSearchParams({ act: 'order', sections: s.sections.join(','), projects: s.projects.join(','),
+                                       services: s.services.join(','), admin: s.admin.join(','), news });
+    try {
+      const r = await fetch(location.pathname, { method: 'POST', body, headers: { 'X-Requested-With': 'fetch', Accept: 'application/json' }, credentials: 'same-origin' });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Не сохранилось');
+      saved = j; toast('Порядок сохранён');
+    } catch (e) { toast(e.message, true); }
+  }
+
+  let drag = null;
+  wrap.addEventListener('dragstart', e => {
+    const el = e.target.closest('[data-drag]');
+    if (!el) return;
+    drag = el;
+    e.dataTransfer.effectAllowed = 'move';
+    try { e.dataTransfer.setData('text/plain', el.dataset.key || keyOf(el) || ''); } catch (err) { /* */ }
+    requestAnimationFrame(() => { if (drag === el) el.classList.add('ord-dragging'); });
+    e.stopPropagation();
+  });
+  wrap.addEventListener('dragover', e => {
+    if (!drag) return;
+    if (drag.dataset.drag === 'tile') {
+      const box = drag.parentNode;                    // плитка — только среди плиток своего блока
+      const over = e.target.closest('a[data-drag="tile"]');
+      if (!over || over.parentNode !== box) { if (e.target.closest('.launch-sec') === box.closest('.launch-sec')) e.preventDefault(); return; }
+      e.preventDefault();
+      if (over === drag) return;
+      const r = over.getBoundingClientRect();
+      const vertical = getComputedStyle(box).flexDirection === 'column' || box.classList.contains('list-box');
+      const after = vertical ? e.clientY > r.top + r.height / 2 : e.clientX > r.left + r.width / 2;
+      if ((after ? over.nextElementSibling : over) !== drag) box.insertBefore(drag, after ? over.nextSibling : over);
+    } else {
+      const over = e.target.closest('.launch-sec');
+      if (!over || over.parentNode !== drag.parentNode) return;
+      e.preventDefault();
+      if (over === drag) return;
+      const r = over.getBoundingClientRect();
+      const after = e.clientY > r.top + r.height / 2;
+      if ((after ? over.nextElementSibling : over) !== drag) drag.parentNode.insertBefore(drag, after ? over.nextSibling : over);
+    }
+  });
+  const finish = () => { if (!drag) return; drag.classList.remove('ord-dragging'); drag = null; save(); };
+  wrap.addEventListener('drop', e => { if (drag) { e.preventDefault(); finish(); } });
+  wrap.addEventListener('dragend', finish);
+
+  live.closest('section').querySelectorAll('[data-news]').forEach(b => b.addEventListener('click', () => {
+    if (b.dataset.news === news) return;
+    news = b.dataset.news;
+    live.closest('section').querySelectorAll('[data-news]').forEach(x => {
+      const on = x.dataset.news === news; x.classList.toggle('primary', on); x.setAttribute('aria-pressed', on);
+    });
+    save(true);
+  }));
+})();
+</script>
 {% endblock %}

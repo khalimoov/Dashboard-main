@@ -1,0 +1,40 @@
+{# Окно «Создать заявку в GLPI» (views/glpi.py). Содержимое приходит при открытии: /api/requests/<id>/glpi/form.
+   Нет личного ключа API — сначала просит его (#glpiKey). Скрипт — _glpi_dialog.js. #}
+<dialog id="glpiDlg" aria-labelledby="glpiDlgT" class="glpi-dlg">
+  <div class="dh"><h2 style="margin:0" id="glpiDlgT">Заявка в GLPI</h2><button type="button" class="btn sm ghost icon" data-close aria-label="Закрыть">✕</button></div>
+
+  <div class="db" data-step="load"><div class="muted">Связываюсь с GLPI…</div></div>
+
+  <form class="db" data-step="key" hidden>
+    <p style="margin:0">Заявка в GLPI создаётся <b>от вашего имени</b> — нужен ваш личный ключ API GLPI. Вводится один раз,
+      хранится в портале зашифрованным.</p>
+    <ol class="small" style="margin:0;padding-left:18px;line-height:1.6">
+      <li>Откройте <a data-glpi-link target="_blank" rel="noopener">GLPI</a> → щёлкните своё имя справа вверху → <b>«Мои настройки»</b>.</li>
+      <li>Внизу, в блоке <b>«Ключи удалённого доступа»</b>, у строки <b>«API-токен»</b> отметьте «Сгенерировать заново» и нажмите <b>«Сохранить»</b>.</li>
+      <li>Скопируйте появившийся ключ и вставьте сюда.</li>
+    </ol>
+    <label class="f"><span>Личный ключ API GLPI</span><input type="password" name="token" autocomplete="off" required maxlength="200" placeholder="вставьте ключ"></label>
+    <div class="small err-text" data-key-err aria-live="polite"></div>
+    <div class="glpi-foot"><span></span><span class="btns"><button type="button" class="btn" data-close>Отмена</button><button class="btn primary">Проверить и сохранить</button></span></div>
+  </form>
+
+  <form class="db" data-step="main" hidden>
+    <div class="form-grid" style="grid-template-columns:1fr 1fr;gap:12px">
+      <label class="f"><span>Категория</span><select name="category"><option value="">— без категории —</option></select></label>
+      <label class="f"><span>Местоположение</span><select name="place"><option value="">— не указано —</option></select></label>
+    </div>
+    <div class="f"><span>Заявитель — письма GLPI придут ему</span><div class="glpi-list" data-people></div></div>
+    <div class="f"><span>Файлы заявки — загрузятся в GLPI</span><div class="glpi-list" data-files></div></div>
+    <label class="f"><span>Заголовок</span><input type="text" name="title" maxlength="250" required></label>
+    <label class="f"><span>Описание</span><textarea name="content" rows="7"></textarea><small>Короткие названия ресурсов заявки — по одному в строке</small></label>
+    <details class="glpi-link-old"><summary class="small">Уже завели в GLPI вручную? Привязать по номеру</summary>
+      <label class="f" style="margin-top:8px"><span>Номер заявки GLPI</span><input type="text" name="link_id" inputmode="numeric" maxlength="12" placeholder="напр. 15234" style="max-width:180px">
+        <small>С номером заявка не создаётся — только привязывается к этой, статус будет подтягиваться.</small></label>
+    </details>
+    <div class="glpi-foot"><button type="button" class="btn sm ghost" data-forget title="Удалить сохранённый личный ключ API GLPI">Сменить мой ключ GLPI</button>
+      <span class="btns"><button type="button" class="btn" data-close>Отмена</button><button class="btn primary" data-submit>Создать заявку</button></span></div>
+  </form>
+
+  <div class="db" data-step="err" hidden><div class="err-text" data-err></div>
+    <div class="glpi-foot"><span></span><span class="btns"><button type="button" class="btn" data-close>Закрыть</button><button type="button" class="btn primary" data-retry>Ещё раз</button></span></div></div>
+</dialog>

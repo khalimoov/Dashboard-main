@@ -1,14 +1,14 @@
 /* Общее для «Моего профиля» и чата: окошко смайликов (emoji.js), окно выбора части фото (crop.js). Цвета — переменные портала (app.css);
    цвета аватаров без фото — .ps-c0…7 (shell.css). */
-.ps-emo, .em-box button, .em-tabs button { font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; }
-.em-box { position: fixed; z-index: 200; width: 344px; max-width: calc(100vw - 16px); background: var(--panel); border: 1px solid var(--line);
+.ps-emo, .em-box button, .em-tabs button { font-family: "Twemoji Country Flags", "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; }
+.em-box { position: fixed; z-index: 200; width: 376px; max-width: calc(100vw - 16px); background: var(--panel); border: 1px solid var(--line);
   border-radius: 12px; box-shadow: 0 16px 40px rgba(8, 22, 42, .25); overflow: hidden; }
 .em-tabs { display: flex; gap: 2px; padding: 6px 6px 0; border-bottom: 1px solid var(--line); background: var(--panel-2, var(--panel)); }
 .em-tabs button { flex: 1; display: flex; align-items: center; justify-content: center; height: 30px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: none;
-  font-size: 17px; cursor: pointer; color: var(--muted); border-radius: 6px 6px 0 0; }
+  font-size: 16px; cursor: pointer; color: var(--muted); border-radius: 6px 6px 0 0; }
 .em-tabs button.on { border-bottom-color: var(--accent); color: var(--ink); }
 .em-tabs button:hover { background: var(--hover); }
-.em-grid { display: grid; grid-template-columns: repeat(9, 1fr); grid-auto-rows: 34px; align-content: start; gap: 2px; padding: 8px; height: 236px; overflow-y: auto; }
+.em-grid { display: grid; grid-template-columns: repeat(10, 1fr); grid-auto-rows: 34px; align-content: start; gap: 2px; padding: 8px; height: 272px; overflow-y: auto; }
 .em-grid button { height: 34px; border: 0; border-radius: 7px; background: none; font-size: 21px; line-height: 1; cursor: pointer; padding: 0; }
 .em-grid button:hover, .em-grid button:focus-visible { background: var(--hover); outline: none; }
 

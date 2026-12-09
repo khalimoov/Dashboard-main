@@ -1,6 +1,6 @@
 """Единый вход: одна cookie на весь сайт, сессии — в core.sessions.
 
-Портал заводит сессию при входе; «Заявки ИТ» и «Учёт ИТ» по той же cookie узнают, кто пришёл (identity), и уже
+Портал заводит сессию при входе; «Mercury» и «Athena» по той же cookie узнают, кто пришёл (identity), и уже
 сами решают, что ему можно (свой профиль пользователя). Выход в любом месте закрывает сессию везде.
 
 В cookie — случайный токен, в базе — только его SHA-256: утечка базы не даёт готовых cookie.
@@ -19,12 +19,51 @@ ENV_KEY = "itngmk.identity"
 _state = {"pool": None, "https": False}
 
 USER_COLS = ("u.id, u.login, u.name, u.source, u.is_admin, u.org_id, u.must_change_password, u.active, "
-             "u.links_access, u.can_news, u.is_owner, u.position, u.avatar_v, u.status_emoji, u.status_text, u.status_until")
+             "u.links_access, u.links_acc_view, u.links_acc_add, u.links_acc_edit, u.links_acc_delete, "
+             "u.adm_view, u.adm_password, u.adm_enable, u.adm_move, u.adm_create, "
+             "u.can_news, u.can_kb, u.can_tasks, u.is_lead, u.is_owner, u.can_health, u.can_reset_owner, u.position, u.avatar_v, u.status_emoji, u.status_text, u.status_until")
 
 
 def init(pool, https=False):
     """pool — пул подключений к схеме core (portal.db.Pool)."""
     _state.update(pool=pool, https=https)
+
+
+def org_access(user):
+    """{id учреждения портала: 'view' | 'work'} — какие учреждения человеку открыты во всех разделах и как
+    (core.user_orgs, карточка пользователя портала). Администратору портала — все, работать. Своё учреждение
+    без строки — работать. Считается раз на запрос (кладётся в словарь пользователя)."""
+    if not user:
+        return {}
+    if "_org_access" in user:
+        return user["_org_access"]
+    with _state["pool"].connection() as db:
+        if user.get("is_admin") or user.get("is_lead"):  # администратор и руководитель — все учреждения
+            acc = {r["id"]: "work" for r in db.all("SELECT id FROM orgs")}
+        else:
+            acc = {r["org_id"]: r["level"] for r in db.all("SELECT org_id, level FROM user_orgs WHERE user_id = :u",
+                                                           u=user["id"])}
+            if user.get("org_id") and user["org_id"] not in acc:
+                acc[user["org_id"]] = "work"
+    user["_org_access"] = acc
+    return acc
+
+
+APP_ORG_COL = {"zayavki": "zayavki_org_id", "asset": "asset_org_id"}
+
+
+def app_org_access(user, app_key):
+    """То же в номерах учреждений приложения («Mercury», «Athena»): {id в приложении: 'view' | 'work'}."""
+    acc = org_access(user)
+    if not acc:
+        return {}
+    key = "_org_access_" + app_key
+    if key not in user:
+        col = APP_ORG_COL[app_key]
+        with _state["pool"].connection() as db:
+            rows = db.all(f"SELECT id, {col} AS a FROM orgs WHERE {col} IS NOT NULL")
+        user[key] = {r["a"]: acc[r["id"]] for r in rows if r["id"] in acc}
+    return user[key]
 
 
 def _hash(token):

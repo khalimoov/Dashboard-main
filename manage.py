@@ -94,9 +94,10 @@ def cmd_import(args):
     z = (importer.parse_dsn(args.zayavki) if args.zayavki else
          importer.read_zayavki_config(args.zayavki_config) if args.zayavki_config else None)
     a = (importer.parse_dsn(args.asset) if args.asset else
-         importer.read_env_file(args.asset_env) if args.asset_env else None)
+         importer.read_env_file(args.asset_env) if args.asset_env else
+         dict(dump=os.path.abspath(args.asset_dump)) if args.asset_dump else None)
     if not z and not a:
-        sys.exit("Укажите, откуда переносить: --zayavki-config / --zayavki и (или) --asset-env / --asset")
+        sys.exit("Укажите, откуда переносить: --zayavki-config / --zayavki и (или) --asset-env / --asset / --asset-dump")
     pool = pdb.Pool(cfg.database, schema="core")
     with pool.connection() as db:
         pdb.migrate(db)
@@ -106,7 +107,7 @@ def cmd_import(args):
             if importer.schema_has_data(db, schema, table) and not args.replace:
                 sys.exit(f"В схеме {schema} уже есть данные. Перенести заново, заменив их: --replace")
             # профили пользователей приложения ссылаются на core.users — при замене схемы связи пропадают
-            importer.restore_schema(db, cfg.database, params, schema, pg_bin=args.pg_bin)
+            importer.restore_schema(db, cfg.database, params, schema, pg_bin=args.pg_bin, dump_file=params.get("dump"))
         # одно и то же учреждение в программах названо по-разному: «Учёт» — «Основное», «Заявки» — «ГМЗ-6»
         for m in args.map_org or []:
             old, _, new = m.partition("=")
@@ -250,6 +251,14 @@ def cmd_backup(args):
               "храните его отдельно, см. README «Резервные копии»")
 
 
+def cmd_asset_recover(args):
+    from portal import asset_recover
+    try:
+        asset_recover.recover(_cfg(), args.archive, apply=args.apply, pg_bin=args.pg_bin)
+    except (RuntimeError, OSError) as e:
+        sys.exit(f"[ОШИБКА] {e}")
+
+
 def main():
     ap = argparse.ArgumentParser(description="Обслуживание IT-NGMK")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -263,9 +272,11 @@ def main():
     sub.add_parser("migrate").set_defaults(fn=cmd_migrate)
     p = sub.add_parser("import")
     p.add_argument("--zayavki", help="подключение к базе «Заявок»: host=… dbname=… user=… password=…")
-    p.add_argument("--zayavki-config", help="config.ini «Заявок ИТ» — подключение из него")
-    p.add_argument("--asset", help="подключение к базе «Учёта ИТ»: host=… dbname=… user=… password=…")
-    p.add_argument("--asset-env", help="server/.env «Учёта ИТ» — подключение из него")
+    p.add_argument("--zayavki-config", help="config.ini «Mercury» — подключение из него")
+    p.add_argument("--asset", help="подключение к базе «Athena»: host=… dbname=… user=… password=…")
+    p.add_argument("--asset-env", help="server/.env «Athena» — подключение из него")
+    p.add_argument("--asset-dump", help="готовая копия базы «Athena»: pg_dump --schema=public --format=plain "
+                                        "--no-owner --no-privileges (напр. из его контейнера Docker)")
     p.add_argument("--replace", action="store_true", help="заменить уже перенесённые данные")
     p.add_argument("--map-org", action="append", metavar="СТАРОЕ=НОВОЕ",
                    help="переименовать учреждение при переносе, чтобы оно совпало с другим приложением "
@@ -290,6 +301,11 @@ def main():
     p.add_argument("folder", nargs="?", help="куда (по умолчанию — [backup] dir из config.ini)")
     p.add_argument("--pg-bin")
     p.set_defaults(fn=cmd_backup)
+    p = sub.add_parser("asset-recover", help="«Athena»: вернуть из копии стёртые типы, модели, категории")
+    p.add_argument("archive", help="архив копии it-ngmk-….zip (сделанный ДО того, как пропали)")
+    p.add_argument("--apply", action="store_true", help="записать (без него — только показать, что вернётся)")
+    p.add_argument("--pg-bin")
+    p.set_defaults(fn=cmd_asset_recover)
     p = sub.add_parser("restore-files", help="после pg_restore: сканы и файлы из хранилища копий — обратно")
     p.add_argument("archive", help="архив копии it-ngmk-….zip")
     p.add_argument("--store", help="папка хранилища (по умолчанию — store рядом с архивом)")

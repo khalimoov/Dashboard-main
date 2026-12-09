@@ -1,0 +1,22 @@
+{# Мелкие части страниц: аватар, полоса прогресса, «здоровье» проекта, дата #}
+{% macro av(p, size='s') -%}
+{%- if p %}<span class="ps-av tk-av {{ size }} ps-c{{ p.c }}" title="{{ p.name }}" aria-hidden="true">{{ p.i }}</span>{% else %}<span class="tk-av-none {{ size }}" title="Не назначен" aria-hidden="true"></span>{% endif -%}
+{%- endmacro %}
+{% macro prog(p) -%}
+{%- set pct = p.pct if p.pct is defined else ((100 * p.done / p.total) | round | int if p.total else 0) -%}
+{%- set tip = 'Выполнен' if p.by == 'выполнен' else 'Отмечено вручную' if p.by == 'вручную' else ('Среднее по этапам: выполнено ' ~ p.ms_done ~ ' из ' ~ p.ms_total) if p.by == 'этапы' else ('Готово задач ' ~ p.done ~ ' из ' ~ p.total) -%}
+<span class="tk-prog" title="{{ tip }}"><i style="width:{{ pct }}%"></i></span><span class="tk-prog-n">{{ pct }}%</span>
+{%- endmacro %}
+{# Участники проекта — списком: «+ Добавить участника…», у каждого ✕. Люди отмеченных в форме групп подключаются сами
+   (серые, «из группы»; убрать — снять группу). Отрисовка — tasks.js, TK.membersPicker #}
+{% macro members_picker(selected, team_people) -%}
+<div class="f tk-mp" data-selected="{{ (selected or []) | tojson | forceescape }}" data-team-people="{{ team_people | tojson | forceescape }}">
+  <span>Участники</span>
+  <div class="tk-mp-chips" aria-live="polite"></div>
+  <select class="tk-mp-add" aria-label="Добавить участника"><option value="">+ Добавить участника…</option></select>
+</div>
+{%- endmacro %}
+{% macro health(h) -%}
+{%- if h %}<span class="tk-health h-{{ h.health }}">{{ HEALTH[h.health] }}</span>{% else %}<span class="muted">—</span>{% endif -%}
+{%- endmacro %}
+{% macro d(v) -%}{{ v.strftime('%d.%m.%Y') if v else '—' }}{%- endmacro %}

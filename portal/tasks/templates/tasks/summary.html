@@ -1,0 +1,41 @@
+{% extends "tasks/base.html" %}
+{# Сводка заявок за выбранный период: итоги, поступило/выполнено по времени, разрезы. Данные — /tasks/api/summary. #}
+{% block content %}
+<div class="tk-head">
+  <div class="tk-title"><h1>Сводка по заявкам</h1><span class="muted">{{ tk.org.name }}</span></div>
+</div>
+{% if locked %}
+{# закрыто: размытая «заглушка» вместо данных (настоящих цифр на странице нет) и надпись поверх #}
+<div class="tk-pad tk-locked">
+  <div class="tk-locked-bg" aria-hidden="true">
+    <div class="tk-lk-tiles">{% for i in range(4) %}<div class="tk-lk-tile"><i></i><b></b></div>{% endfor %}</div>
+    <div class="tk-lk-chart">{% for h in [42, 66, 51, 80, 58, 92, 71, 47, 63, 85, 55, 74, 60, 88] %}<span style="height:{{ h }}%"></span>{% endfor %}</div>
+    <div class="tk-lk-rows">{% for w in [88, 72, 64, 51, 40, 33] %}<div><i></i><span style="width:{{ w }}%"></span></div>{% endfor %}</div>
+  </div>
+  <div class="tk-locked-msg" role="status">
+    <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+    <h2>Раздел закрыт</h2>
+    <p>Информация этой страницы доступна только администраторам и руководителям.</p>
+  </div>
+</div>
+{% else %}
+<div class="tk-pad tk-viz" id="tkSum">
+  <form class="tk-sum-filters" id="tkSumF" aria-label="Период и фильтры сводки">
+    <div class="tk-seg" role="radiogroup" aria-label="Период">
+      {% for k, name in [('today', 'Сегодня'), ('week', 'Неделя'), ('month', 'Месяц'), ('quarter', 'Квартал'), ('year', 'Год'), ('30d', '30 дней'), ('', 'Свой')] %}
+      <label><input type="radio" name="p" value="{{ k }}"{{ ' checked' if k == 'month' }}><span>{{ name }}</span></label>{% endfor %}
+    </div>
+    <label class="tk-inline">с <input type="date" name="from" aria-label="С даты"></label>
+    <label class="tk-inline">по <input type="date" name="to" aria-label="По дату"></label>
+    <select name="team" aria-label="Группа"><option value="">Все группы</option>{% for t in tk.teams %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select>
+    <select name="dept" aria-label="Подразделение"><option value="">Все подразделения</option>{% for d in depts %}<option value="{{ d }}">{{ d }}</option>{% endfor %}</select>
+    <span class="tk-fill"></span>
+    <a class="btn sm" id="tkSumExport" href="{{ BASE }}/export">Выгрузить эти заявки</a>
+  </form>
+  <div class="tk-sum-body" id="tkSumBody" aria-live="polite"><div class="tk-loading">Загрузка…</div></div>
+</div>
+<div class="tk-tip" id="tkTip" role="tooltip" hidden></div>
+{% endif %}
+{% endblock %}
+{% block scripts %}{% if not locked %}<script src="{{ url_for('tasks.static', filename='tasks-summary.js') }}?v=4"></script>
+<script>TK.summaryPage(document.getElementById('tkSum'));</script>{% endif %}{% endblock %}

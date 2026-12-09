@@ -1,5 +1,5 @@
 /* Пользователи ИТ.
-   Часть страницы «Учёт ИТ-отдела»; порядок файлов задан в web/index.html. */
+   Часть страницы «Athena-отдела»; порядок файлов задан в web/index.html. */
 "use strict";
 
 /* ================== пользователи ИТ ================== */
@@ -15,8 +15,7 @@ function renderStaff(){
     return '<tr class="pick" data-s="'+esc(x.id)+'"><td class="num">'+(i+1)+'</td>'+
       '<td title="'+esc(x.name)+'">'+esc(x.name)+(x.auth==="ad" ? ' <span class="chip" title="входит с доменным паролем">AD</span>' : '')+'</td>'+
       cellText(x.position||"—")+
-      '<td><label class="chk"><input type="checkbox" data-master'+(x.isMaster?' checked':'')+
-        (isAdmin()?'':' disabled title="назначает администратор"')+'> мастер</label></td>'+
+      '<td title="Мастер — это роль «Мастер»">'+(x.isMaster ? 'да' : '<span class="chip">—</span>')+'</td>'+
       '<td>'+(function(){
         var k = repairsOfMaster(x.id).length;
         return k ? '<span class="badge b-warn">'+k+'</span>' : '<span class="chip">—</span>';
@@ -29,7 +28,7 @@ function renderStaff(){
         : [])+'</tr>';
   }).join("");
   var e = $("staffEmpty"); e.hidden = list.length>0;
-  e.textContent = (cfg.staff||[]).length ? "Ничего не найдено." : "Пользователи ИТ пока не заведены.";
+  e.textContent = (cfg.staff||[]).length ? "Ничего не найдено." : "Пользователи портала пока не заведены.";
 }
 $("qStaff").oninput = renderStaff;
 var editingStaff = null;
@@ -159,7 +158,7 @@ function openStaffInfo(x){
   $("btnSiEdit").hidden = !can("staff.manage");
   var list = repairsOfMaster(x.id);
   $("si_repair").innerHTML = miniTable(
-    ["Раздел","Инв. номер","Тип","Отправлен","Дней","Причина"],
+    ["Раздел","Инв. номер","Наименование","Отправлен","Дней","Причина"],
     list.map(function(i){
       return [(reg(rid(i))||{}).name||"", i.inv||"", typeName(i.type)||"",
               fmtDate(i.statusDate)||"—", daysBetween(i.statusDate, ""), i.statusNote||""];
@@ -175,7 +174,7 @@ function openStaffInfo(x){
        (closed.length ? ", в среднем "+Math.round(totalDays/closed.length)+" дн." : ""))
     : "";
   $("si_history").innerHTML = miniTable(
-    ["Инв. номер","Тип","Отправлен","Возвращён","Дней","Итог","Причина → что сделали"],
+    ["Инв. номер","Наименование","Отправлен","Возвращён","Дней","Итог","Причина → что сделали"],
     hist.map(function(r){
       return [r.inv||"", r.typeName||"", fmtDate(r.from)||"—",
               r.to ? fmtDate(r.to) : "в ремонте", daysBetween(r.from, r.to), r.result||"",
@@ -208,7 +207,7 @@ $("btnStaffSave").onclick = function(){
     id: editingStaff || uid("st"),
     name: nm, position: $("st_pos").value.trim(),
     login: lg, role: $("st_role").value,
-    isMaster: $("st_master").checked, active: $("st_active").checked
+    isMaster: $("st_role").value === "role_master", active: $("st_active").checked
   };
   body.orgId = $("st_org").value;
   body.auth = $("st_auth").value;

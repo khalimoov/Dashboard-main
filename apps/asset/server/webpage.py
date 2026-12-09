@@ -33,12 +33,16 @@ def _part(rel, depth=0):
     return INCLUDE.sub(lambda m: _part(m.group(1), depth + 1), text)
 
 
-def render(build="", inline=False, base=""):
+def render(build="", inline=False, base="", version=""):
     """base — корень приложения на сайте («/asset» внутри портала IT-NGMK): к нему ведут /static/ и API."""
     html = _part("index.html")
     if base and not inline:
         html = html.replace('"/static/', '"' + base + '/static/')
-    html = html.replace("<head>", '<head>\n<script>var APP_BASE = "%s";</script>' % ("" if inline else base), 1)
+    # PAGE_BUILD — сборка, которой отдана страница (core.js: UI_BUILD): сверяется с /api/state, и вкладка,
+    # открытая до обновления сервера, видит предупреждение; вписывать номер в core.js руками больше не нужно
+    # PORTAL_VERSION — версия портала (portal/version.py): её и показывает Athena, своей у неё нет
+    html = html.replace("<head>", '<head>\n<script>var APP_BASE = "%s", PAGE_BUILD = "%s", PORTAL_VERSION = "%s";</script>'
+                        % ("" if inline else base, build, version), 1)
     if inline:
         html = re.sub(r'<link rel="stylesheet" href="/static/([\w./-]+)">',
                       lambda m: "<style>\n" + _part("static/" + m.group(1)) + "</style>", html)

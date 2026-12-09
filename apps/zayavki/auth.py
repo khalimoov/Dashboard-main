@@ -17,22 +17,51 @@ def identity():
 
 def current_user():
     """Профиль вошедшего в «Заявках» (zayavki.users): роль, страницы, учреждение. None — не вошёл в портал
-    или «Заявки» ему не открыты. Выход, смена пароля, отключение в портале закрывают сессию сразу."""
+    или «Заявки» ему не открыты. Выход, смена пароля, отключение в портале закрывают сессию сразу.
+    Учреждения и как в них работать — из карточки пользователя портала (одни права на все разделы): в учреждении
+    «только смотреть» роль на время — «гость»."""
     if "user" not in g:
         ident = identity()
         g.user = get_db().one("SELECT * FROM users WHERE core_user_id = :c AND active AND deleted_at IS NULL",
                               c=ident["id"]) if ident else None
         if g.user:  # имя и способ входа — из портала
             g.user = dict(g.user, name=ident["name"], login=ident["login"], source=ident["source"],
-                          portal_admin=ident["is_admin"])
+                          portal_admin=ident["is_admin"],
+                          # общая роль «Руководитель»: администратор «Заявок», но без «Настроек»
+                          portal_lead=bool(ident.get("is_lead") and not ident["is_admin"]), org_access=sso.app_org_access(ident, "zayavki"))
+            org = current_org()
+            g.user["org_level"] = g.user["org_access"].get(org["id"]) if org else None
+            if g.user["org_level"] == "view" and g.user["role"] != "guest":
+                g.user = dict(g.user, role="guest", role_own=g.user["role"])
     return g.user
 
 
 def current_org():
     """Учреждение, в котором сейчас работает пользователь (проверяется на сервере при каждом запросе)."""
     if "org" not in g:
-        g.org = orgs.for_user(get_db(), current_user(), session.get("org"))
+        u = current_user()
+        # учреждение — общее для портала (portal/orgpref.py: выбрали в шапке любого раздела), иначе своё из сессии;
+        # только что переключились сами (org_select, запись другого учреждения) — оно
+        want = g.get("portal_org") or _portal_org()
+        acc = (u or {}).get("org_access") or {}
+        if want not in acc:
+            want = session.get("org")
+        g.org = orgs.for_user(get_db(), u, want)
     return g.org
+
+
+def _portal_org():
+    try:
+        from portal import orgpref
+        return orgpref.app_id(request, "zayavki")
+    except ImportError:  # «Заявки» без портала
+        return None
+
+
+def allowed_org(oid):
+    """Учреждение открыто пользователю (карточка пользователя портала)?"""
+    u = current_user()
+    return bool(u and oid in (u.get("org_access") or {}))
 
 
 def org_id():
@@ -44,10 +73,10 @@ def same_org(row_org_id):
     остальным — 404, как будто записи нет."""
     if row_org_id == org_id():
         return
-    u = current_user()
-    if u["all_orgs"] and orgs.get(get_db(), row_org_id):
+    if allowed_org(row_org_id) and orgs.get(get_db(), row_org_id):
         session["org"] = row_org_id
-        for k in ("org", "cats"):
+        g.portal_org = row_org_id  # и для всех разделов портала (cookie — в ответе, __init__.py)
+        for k in ("org", "cats", "user"):
             g.pop(k, None)
         return
     abort(404)
@@ -70,7 +99,7 @@ def login_required(fn):
                 return jsonify(error="Смените пароль в портале"), 403
             return redirect("/password")
         if not current_user():
-            msg = "Приложение «Заявки ИТ» вам не открыто — доступ выдаёт администратор портала"
+            msg = "Приложение «Mercury» вам не открыто — доступ выдаёт администратор портала"
             if _api():
                 return jsonify(error=msg), 403
             return render_template("error.html", title="Нет доступа", text=msg, portal_link=True), 403
@@ -91,7 +120,7 @@ def can(page, edit=False):
     if not u:
         return False
     if u["role"] == "admin":
-        return True
+        return not (page == "users" and u.get("portal_lead"))  # «Настройки» руководителю закрыты
     if page == "cats":
         have = any(p.startswith("cat:") for p in u["pages"])
     else:
@@ -188,7 +217,7 @@ def admin_required(fn):
     @wraps(fn)
     @login_required
     def wrapper(*a, **kw):
-        if current_user()["role"] != "admin":
+        if current_user()["role"] != "admin" or current_user().get("portal_lead"):
             return denied(False)
         return fn(*a, **kw)
     return wrapper

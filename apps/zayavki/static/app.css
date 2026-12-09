@@ -1,4 +1,4 @@
-/* Заявки ИТ — без внешних шрифтов и CDN: сервер без интернета.
+/* Mercury — без внешних шрифтов и CDN: сервер без интернета.
    Цвета — только через переменные: светлая тема в :root, тёмная — в [data-theme="dark"] (ставит скрипт в <head>) */
 :root {
   color-scheme: light;
@@ -77,8 +77,7 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; }
-/* полоса прокрутки всегда на месте — шапка не сдвигается между короткими и длинными страницами */
-html { overflow-y: scroll; }
+/* полоса прокрутки — только когда страницу есть куда прокручивать (без пустой полосы и места под неё) */
 body {
   background: var(--bg);
   color: var(--ink);
@@ -257,6 +256,7 @@ table.t.mid td, table.t.mid td.act { vertical-align: middle; padding-top: 8px; p
 .tag.store { background: var(--tag-store); color: var(--tag-store-ink); }
 .st-draft { background: var(--line-2); color: var(--ink-2); }
 .st-sent, .st-created { background: var(--warn-soft); color: var(--warn); }
+.st-ready { background: var(--accent-soft); color: var(--accent); }
 .st-done { background: var(--ok-soft); color: var(--ok); }
 .st-rejected { background: var(--danger-soft); color: var(--danger); }
 .ids { display: flex; flex-direction: column; gap: 2px; font-family: var(--mono); font-size: 12px; }
@@ -530,3 +530,92 @@ input.bb-num { width: 66px; }
 .bb-chips-p { top: var(--ps-h, 0px); }
 .ps-ni .badge { margin-left: auto; }
 @media (max-width: 900px) { .ps-main.wrap { padding: 16px 14px 48px; } }
+
+/* ---------- отказ руководства ---------- */
+.st-partial { background: var(--danger-soft); color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger-line); }
+.st-cell { white-space: nowrap; }
+.tag.out-removed { background: var(--line-2); color: var(--ink-2); }
+.chip.refusal:not(.on) { color: var(--danger); }
+.btn.refused { color: var(--danger); border-color: var(--danger-line); }
+.refusal-box { margin: 0 0 14px; padding: 12px 16px; border: 1px solid var(--danger-line); border-left: 4px solid var(--danger); border-radius: 10px; background: var(--danger-soft); display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
+.refusal-box.partial { border-left-style: dashed; }
+.refusal-box .t { color: var(--danger); }
+.res-tree tr.out .rn, .res-tree tr.out .rn a { text-decoration: line-through; color: var(--muted); }
+.res-tree tr.out td:nth-child(n+3) { color: var(--muted); }
+.ref-all { display: flex; gap: 6px; align-items: center; }
+.ref-t td { vertical-align: middle; }
+.ref-t tr.grp td { font-weight: 600; }
+.ref-t tr.child td:first-child { padding-left: 22px; }
+.seg { white-space: nowrap; text-align: right; width: 1%; }
+.seg-o { display: inline-flex; cursor: pointer; position: relative; }
+.seg-o input { position: absolute; opacity: 0; pointer-events: none; }
+.seg-o span { display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border: 1px solid var(--line); margin-left: -1px; font-size: 12.5px; color: var(--ink-2); background: var(--panel); }
+.seg-o:first-child span { border-radius: 8px 0 0 8px; margin-left: 0; }
+.seg-o:last-child span { border-radius: 0 8px 8px 0; }
+.seg-o:hover span { color: var(--ink); }
+.seg-o input:checked + span { position: relative; z-index: 1; font-weight: 600; }
+.seg-o.ok input:checked + span { background: var(--ok-soft); color: var(--ok); border-color: var(--ok); }
+.seg-o.refused input:checked + span { background: var(--danger-soft); color: var(--danger); border-color: var(--danger); }
+.seg-o.removed input:checked + span { background: var(--line-2); color: var(--ink); border-color: var(--line-strong); }
+.seg-o input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 1px; z-index: 2; }
+.ref-whole { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.ref-sum { font-size: 13px; font-weight: 600; }
+.ref-sum.none { color: var(--ok); }
+.ref-sum.partial, .ref-sum.full { color: var(--danger); }
+@media (max-width: 640px) {
+  .ref-t tr:not(.grp) { display: flex; flex-direction: column; gap: 6px; }
+  .seg { text-align: left; white-space: normal; width: auto; }
+}
+
+/* вид файла в списке «Сканы и файлы» — меняется прямо в строке */
+.file .meta .fkind { display: inline; margin: 0; }
+.file .meta .fkind select { font: inherit; color: inherit; width: auto; height: auto; min-height: 0; padding: 0 2px; margin: 0;
+  border: 1px dashed var(--line-2); border-radius: 4px; background: transparent; cursor: pointer; }
+.file .meta .fkind select:hover, .file .meta .fkind select:focus-visible { border-style: solid; border-color: var(--accent, #0b6670); }
+.drop .drop-as { margin-top: -6px; font-size: 12.5px; color: var(--muted); }
+.drop .drop-as b { color: var(--ink); font-weight: 600; }
+.drop.over .drop-as, .drop.over .drop-as b { color: var(--accent); }
+
+/* история: в карточке — последние записи, остальное — в окне */
+.hist-more { margin-top: 10px; width: 100%; justify-content: center; }
+.hist-dlg .db { gap: 0; }
+
+/* «Lotus и ключи E-Xat» в карточке заявки */
+.pf-emp + .pf-emp { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line-2); }
+.pf-who { font-weight: 600; margin-bottom: 6px; }
+.pfiles .upload { margin-top: 8px; }
+.pf-drop { padding: 10px; gap: 6px; font-size: 12.5px; }
+
+/* список заявок: «＋ Скан» в строке и скан, брошенный на строку */
+.files-cell { white-space: nowrap; }
+.files-cell .mono { margin-right: 6px; }
+.row-scan { display: inline; margin: 0; }
+.row-scan .btn { height: 24px; padding: 0 8px; font-size: 12px; }
+.rows-scan tr.drop-on td { background: var(--accent-soft) !important; box-shadow: inset 0 0 0 1px var(--accent); }
+
+/* «Сотрудники»: удалить всех найденных */
+.delall { display: flex; justify-content: flex-end; margin: 0 0 8px; }
+.btn.danger.solid { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn.danger.solid:hover { filter: brightness(1.08); color: #fff; }
+.btn.danger.solid:disabled { opacity: .45; cursor: not-allowed; filter: none; }
+
+/* ---- GLPI (views/glpi.py): метка в карточке, блок «Исполнение», окно создания ---- */
+.glpi-tag { background: var(--line-2); color: var(--ink-2); }
+a.glpi-tag:hover { text-decoration: none; filter: brightness(.96); }
+.glpi-tag.g1, .glpi-tag.g2, .glpi-tag.g3 { background: var(--accent-soft); color: var(--accent); }
+.glpi-tag.g4 { background: var(--warn-soft); color: var(--warn); }
+.glpi-tag.g5, .glpi-tag.g6 { background: var(--ok-soft); color: var(--ok); }
+.exec .panel-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.exec-glpi { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 12px; }
+.exec-glpi .small { flex-basis: 100%; }
+.exec-no { font-weight: 600; font-size: 15px; }
+.exec .btns form { display: contents; }
+.glpi-list { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; max-height: 180px; overflow: auto; }
+.glpi-list label { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; cursor: pointer; }
+.glpi-list .off { color: var(--muted); }
+.glpi-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 4px; }
+.glpi-link-old summary { cursor: pointer; color: var(--muted); }
+.glpi-dlg .err-text, .glpi-dlg [data-key-err] { color: var(--danger); }
+.glpi-dlg .warn-text { color: var(--warn); }
+.glpi-dlg [data-actions] { max-height: 220px; }
+.glpi-dlg [data-actions] li { display: list-item; }

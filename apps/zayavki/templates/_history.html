@@ -1,0 +1,16 @@
+{# История заявки: в карточке — последние записи, остальное — в окне «Вся история» (request_view, camera_view) #}
+{% macro history_panel(hist, n=5) %}
+    <div class="panel">
+      <div class="panel-h"><h2>История</h2>{% if hist|length > n %}<span class="muted small">{{ hist|length }}</span>{% endif %}</div>
+      <div class="panel-b">
+        <ul class="hist">{% for h in hist[:n] %}<li>{{ h.action }}<div class="small muted">{{ h.at|dt }} · {{ h.who or '' }}</div></li>{% else %}<li class="muted">Записей нет</li>{% endfor %}</ul>
+        {% if hist|length > n %}<button type="button" class="btn sm hist-more" onclick="histDlg.showModal()">Вся история · ещё {{ hist|length - n }}</button>{% endif %}
+      </div>
+    </div>
+    {% if hist|length > n %}
+    <dialog id="histDlg" aria-labelledby="histDlgT" class="hist-dlg">
+      <div class="dh"><h2 style="margin:0" id="histDlgT">История заявки</h2><button type="button" class="btn sm ghost icon" onclick="histDlg.close()" aria-label="Закрыть">✕</button></div>
+      <div class="db"><ul class="hist">{% for h in hist %}<li>{{ h.action }}<div class="small muted">{{ h.at|dt }} · {{ h.who or '' }}</div></li>{% endfor %}</ul></div>
+    </dialog>
+    {% endif %}
+{% endmacro %}

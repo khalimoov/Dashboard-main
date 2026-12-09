@@ -1,0 +1,88 @@
+{% extends 'kb_base.html' %}
+{% block title %}{{ 'Поиск: ' ~ q if mode == 'search' else (sec.name if sec else 'База знаний') }}{% endblock %}
+{# База знаний: главная (mode=home), раздел (section), поиск (search). views/kb.py #}
+{% macro art_row(r, show_sec=false) -%}
+<a class="kb-row" href="{{ url_for('kb.show', aid=r.id) }}">
+  <span class="kb-row-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h5"/></svg></span>
+  <span class="kb-row-b">
+    <b>{% if r.pinned %}<span class="kb-pin" title="Закреплена">📌</span> {% endif %}{{ r.title }}</b>
+    {% if r.hl is defined %}<span class="kb-snip">{{ hl(r.hl) }}</span>{% elif r.snip %}<span class="kb-snip">{{ r.snip }}</span>{% endif %}
+    <small>{% if show_sec %}<span class="kb-tag kb-c{{ r.color }}">{{ r.section }}</span>{% endif %}обновлена {{ when(r.updated_at) }}{% if r.tags %} · {{ r.tags }}{% endif %}</small>
+  </span>
+</a>
+{%- endmacro %}
+{% block body %}
+{% if mode == 'search' %}
+  <div class="kb-head">
+    <h1>Поиск: «{{ q }}»</h1>
+    <p class="muted">{% if sec %}В разделе «{{ sec.name }}» · <a href="{{ url_for('kb.index', q=q) }}">искать во всей базе</a>{% else %}Во всей базе знаний{% endif %} — найдено {{ found|length }}</p>
+  </div>
+  <div class="panel kb-list">
+    {% for r in found %}{{ art_row(r, show_sec=not sec) }}
+    {% else %}<div class="kb-none">Ничего не нашлось. Попробуйте другие слова или начало слова: «принт» найдёт «принтер».
+      {% if can_edit %}<br><a href="{{ url_for('kb.edit') }}">Написать статью об этом</a>{% endif %}</div>
+    {% endfor %}
+  </div>
+
+{% elif mode == 'section' %}
+  <div class="kb-head">
+    <div class="kb-head-r">
+      <h1><span class="kb-dot kb-c{{ sec.color }}"></span>{{ sec.name }}</h1>
+      {% if can_edit %}<a class="btn primary" href="{{ url_for('kb.edit', s=sec.id) }}">Новая статья</a>{% endif %}
+    </div>
+    {% if sec.descr or sec.it_only %}<p class="muted">{{ sec.descr }}{% if sec.it_only %}{{ ' · ' if sec.descr }}<b>только для ИТ-отдела</b> — другие сотрудники раздел не видят{% endif %}</p>{% endif %}
+  </div>
+  <div class="panel kb-list">
+    {% for r in rows %}{{ art_row(r) }}
+    {% else %}<div class="kb-none">В разделе пока нет статей.{% if can_edit %} <a href="{{ url_for('kb.edit', s=sec.id) }}">Написать первую</a>{% endif %}</div>
+    {% endfor %}
+  </div>
+
+{% else %}
+  <div class="kb-hero">
+    <h1>База знаний</h1>
+    <p>Инструкции, ответы на частые вопросы и решения проблем — {{ total }} {{ 'статья' if total % 10 == 1 and total % 100 != 11 else ('статьи' if total % 10 in [2,3,4] and total % 100 not in [12,13,14] else 'статей') }}.</p>
+    <form method="get" action="{{ url_for('kb.index') }}" class="kb-hero-find" role="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input type="search" name="q" placeholder="Что случилось? Например: «не печатает принтер», «пароль 1С», «VPN»" aria-label="Поиск по базе знаний" autofocus>
+      <button class="btn primary" type="submit">Найти</button>
+    </form>
+  </div>
+
+  {% if pinned %}
+  <section class="kb-block"><h2 class="kb-h2">Важное</h2>
+    <div class="kb-pinned">{% for r in pinned %}<a class="kb-card" href="{{ url_for('kb.show', aid=r.id) }}"><span class="kb-tag kb-c{{ r.color }}">{{ r.section }}</span><b>{{ r.title }}</b></a>{% endfor %}</div>
+  </section>
+  {% endif %}
+
+  {% if sections %}
+  <section class="kb-block"><h2 class="kb-h2">Разделы</h2>
+    <div class="kb-secs">
+      {% for s in sections %}
+      <div class="panel kb-sec kb-c{{ s.color }}">
+        <a class="kb-sec-h" href="{{ url_for('kb.index', s=s.id) }}"><b>{{ s.name }}</b>{% if s.it_only %}<span class="kb-it">только ИТ</span>{% endif %}<small>{{ s.n }}</small></a>
+        {% if s.descr %}<p class="kb-sec-d">{{ s.descr }}</p>{% endif %}
+        <ul>{% for r in tops.get(s.id, []) %}<li><a href="{{ url_for('kb.show', aid=r.id) }}">{{ r.title }}</a></li>{% else %}<li class="muted">Пока пусто</li>{% endfor %}</ul>
+        {% if s.n > tops.get(s.id, [])|length %}<a class="kb-more" href="{{ url_for('kb.index', s=s.id) }}">Все статьи раздела →</a>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% elif can_edit %}
+  <div class="panel kb-none">Разделов пока нет. <a href="{{ url_for('kb.sections_page') }}">Заведите первый раздел</a></div>
+  {% endif %}
+
+  {% if recent %}
+  <div class="kb-two">
+    <section class="kb-block"><h2 class="kb-h2">Недавно обновлены</h2>
+      <div class="panel kb-mini">{% for r in recent %}<a href="{{ url_for('kb.show', aid=r.id) }}"><span class="kb-dot kb-c{{ r.color }}"></span><b>{{ r.title }}</b><small>{{ when(r.updated_at) }}</small></a>{% endfor %}</div>
+    </section>
+    {% if popular %}
+    <section class="kb-block"><h2 class="kb-h2">Чаще всего читают</h2>
+      <div class="panel kb-mini">{% for r in popular %}<a href="{{ url_for('kb.show', aid=r.id) }}"><span class="kb-dot kb-c{{ r.color }}"></span><b>{{ r.title }}</b><small>{{ r.views }} 👁</small></a>{% endfor %}</div>
+    </section>
+    {% endif %}
+  </div>
+  {% endif %}
+{% endif %}
+{% endblock %}

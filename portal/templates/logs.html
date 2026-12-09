@@ -1,4 +1,6 @@
 {% extends 'base.html' %}{% block title %}Журналы{% endblock %}
+{# действие в несколько строк (история «Учёта»: «Добавлено в учёт» и все поля) — первая строка, остальное по щелчку #}
+{% macro act(text) %}{% set ls = (text or '').split('\n') %}{% if ls|length > 1 %}<details class="log-more"><summary>{{ ls[0] }} <span class="muted small">· подробно ({{ ls|length - 1 }})</span></summary><ul class="small">{% for l in ls[1:] %}<li>{{ l }}</li>{% endfor %}</ul></details>{% else %}{{ text }}{% endif %}{% endmacro %}
 {% block body %}
 <div class="head"><div class="page-h"><a class="back-btn" href="/" title="Назад" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a><div><h1>Журналы</h1><div class="sub">История действий</div></div></div></div>
 <div class="log-tabs">
@@ -13,18 +15,27 @@
   {% if tab in ('all', 'zayavki', 'asset') %}<select name="org"><option value="">Все учреждения</option>{% for o in orgs_list %}<option value="{{ o.id }}" {{ 'selected' if oid == o.id }}>{{ o.name }}</option>{% endfor %}</select>{% endif %}
   <select name="days">{% for d, n in [(1, 'Сутки'), (7, 'Неделя'), (30, 'Месяц'), (365, 'Год'), (0, 'Всё время')] %}<option value="{{ d }}" {{ 'selected' if days == d }}>{{ n }}</option>{% endfor %}</select>
   <button class="btn primary">Показать</button></form>
+{% if tab == 'logins' and paused %}
+<div class="panel pause-box"><div class="panel-h"><h2>Вход на паузе</h2></div>
+  <table class="t"><tbody>{% for p in paused %}<tr>
+    <td>{% if p.kind == 'ip' %}адрес <span class="mono">{{ p.key }}</span>{% else %}<span class="mono">{{ p.key }}</span>{% if p.name %} · {{ p.name }}{% endif %}{% endif %}</td>
+    <td class="small muted nowrap">неверных попыток: {{ p.n }} · до {{ p.until|dt }}</td>
+    <td class="act"><form method="post" action="{{ url_for('admin.logins_unpause') }}"><input type="hidden" name="kind" value="{{ p.kind }}"><input type="hidden" name="key" value="{{ p.key }}">
+      <input type="hidden" name="back" value="{{ request.full_path }}"><button class="btn sm">Снять паузу</button></form></td></tr>{% endfor %}</tbody></table>
+</div>
+{% endif %}
 <div class="panel" style="margin:0"><table class="t">
 {% if tab == 'all' %}
   <thead><tr><th>Когда</th><th>Где</th><th>Кто</th><th>Действие</th><th>Подробно</th></tr></thead>
   <tbody>{% for r in rows %}<tr><td class="nowrap small">{{ r.at|dt }}</td><td><span class="src src-{{ r.src }}">{{ SOURCES[r.src] }}</span></td><td>{{ r.who }}</td>
-    <td class="{{ 'err-text' if r.bad }}">{{ r.action }}</td><td class="small">{% if r.url %}<a href="{{ r.url }}">{{ r.details }}</a>{% else %}<span class="muted">{{ r.details }}</span>{% endif %}{% if r.org %} <span class="muted">· {{ r.org }}</span>{% endif %}</td></tr>{% else %}<tr><td colspan="5" class="empty">Записей нет</td></tr>{% endfor %}</tbody>
+    <td class="{{ 'err-text' if r.bad }}">{{ act(r.action) }}</td><td class="small">{% if r.url %}<a href="{{ r.url }}">{{ r.details }}</a>{% else %}<span class="muted">{{ r.details }}</span>{% endif %}{% if r.org %} <span class="muted">· {{ r.org }}</span>{% endif %}</td></tr>{% else %}<tr><td colspan="5" class="empty">Записей нет</td></tr>{% endfor %}</tbody>
 {% elif tab == 'zayavki' %}
   <thead><tr><th>Когда</th><th>Кто</th><th>Действие</th><th>Заявка</th><th>Учреждение</th></tr></thead>
   <tbody>{% for r in rows %}<tr><td class="nowrap small">{{ r.at|dt }}</td><td>{{ r.who }}</td><td>{{ r.action }}</td>
     <td>{% if r.rid %}<a href="/zayavki/{{ 'store' if r.kind == 'store' else 'requests' }}/{{ r.rid }}">{{ r.cat or 'Заявка' }} · {{ r.emps or '№' ~ r.rid }}</a>{% else %}<span class="muted">удалена</span>{% endif %}</td><td class="small">{{ r.org or '' }}</td></tr>{% else %}<tr><td colspan="5" class="empty">Записей нет</td></tr>{% endfor %}</tbody>
 {% elif tab == 'asset' %}
   <thead><tr><th>Когда</th><th>Кто</th><th>Действие</th><th>Запись</th><th>Учреждение</th></tr></thead>
-  <tbody>{% for r in rows %}<tr><td class="nowrap small">{{ r.at|dt }}</td><td>{{ r.who }}</td><td class="{{ 'err-text' if r.deleted }}">{{ r.action }}</td>
+  <tbody>{% for r in rows %}<tr><td class="nowrap small">{{ r.at|dt }}</td><td>{{ r.who }}</td><td class="{{ 'err-text' if r.deleted }}">{{ act(r.action) }}</td>
     <td>{{ r.type_name }}{% if r.inv %} <span class="mono small">{{ r.inv }}</span>{% endif %}<div class="small muted">{{ r.registry }}</div></td><td class="small">{{ r.org or '' }}</td></tr>{% else %}<tr><td colspan="5" class="empty">Записей нет</td></tr>{% endfor %}</tbody>
 {% elif tab == 'logins' %}
   <thead><tr><th>Когда</th><th>Логин</th><th>Кто</th><th>Адрес</th><th>Итог</th></tr></thead>

@@ -39,6 +39,41 @@
   </div>
 </dialog>
 
+<dialog id="dlgRegDel">
+  <div class="dlg-head">Удалить раздел</div>
+  <div class="dlg-body">
+    <div class="kv"><div style="grid-column:1/-1"><span>Раздел</span><b id="rd_name">—</b></div></div>
+    <div class="note" id="rd_what" style="margin-top:10px"></div>
+    <div class="field" id="rd_intoWrap" style="margin-top:14px">
+      <label for="rd_into" id="rd_intoLbl">Куда перенести всё из раздела</label>
+      <select id="rd_into"></select>
+    </div>
+    <div class="note" id="rd_hint" style="margin-top:10px"></div>
+    <div class="err" id="rd_err"></div>
+  </div>
+  <div class="dlg-foot">
+    <button id="btnRdCancel">Отмена</button>
+    <button id="btnRdOk" class="btn-danger">Удалить раздел</button>
+  </div>
+</dialog>
+
+<dialog id="dlgOpts">
+  <div class="dlg-head" id="opTitle">Варианты</div>
+  <div class="dlg-body">
+    <div id="opList"></div>
+    <div class="row" style="margin-top:8px">
+      <input id="opNew" placeholder="Новый вариант" style="flex:1;min-width:190px">
+      <button class="btn-sm" id="btnOpAdd">Добавить</button>
+    </div>
+    <div class="note" id="opNote" style="margin-top:10px"></div>
+    <div class="err" id="opErr"></div>
+  </div>
+  <div class="dlg-foot">
+    <button id="btnOpCancel">Отмена</button>
+    <button id="btnOpSave" class="btn-primary">Сохранить</button>
+  </div>
+</dialog>
+
 <dialog id="dlgReq">
   <div class="dlg-head" id="reqTitle">Правила заполнения</div>
   <div class="dlg-body">

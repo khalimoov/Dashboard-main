@@ -1,24 +1,52 @@
-{% extends 'base.html' %}{% block title %}Пользователи{% endblock %}
+{% extends 'base.html' %}{% block title %}Пользователи портала{% endblock %}
+{# Пользователи портала — кто входит и работает в портале (сотрудники ИТ). У каждого сразу видно: учреждения
+   (смотреть / работать) и доступ по разделам. Карточка — user_form.html. #}
 {% block body %}
-<div class="head"><div class="page-h"><a class="back-btn" href="/" title="Назад" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a><div><h1>Пользователи</h1><div class="sub">Учётные записи</div></div></div>
-  <div class="btns"><a class="btn primary" href="{{ url_for('admin.user_edit') }}">+ Новый пользователь</a></div></div>
+<div class="head"><div class="page-h"><a class="back-btn" href="/" title="Назад" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a><div><h1>Пользователи портала</h1><div class="sub">Кто входит и работает в портале — учреждения и доступ по разделам</div></div></div>
+  <div class="btns">
+    <input type="search" id="uQ" placeholder="Логин, имя…" aria-label="Найти пользователя">
+    <select id="uApp" aria-label="Доступ к разделу"><option value="">Все разделы</option>{% for a in apps_all %}<option value="{{ a.key }}">{{ a.title }}</option>{% endfor %}<option value="tasks">TO DO</option><option value="adm">AD</option><option value="links">Ссылки</option><option value="admin">Администраторы</option></select>
+    <a class="btn primary" href="{{ url_for('admin.user_edit') }}">+ Новый пользователь</a></div></div>
 <div class="panel" style="margin:0">
-  <table class="t mid hover">
-    <thead><tr><th class="num">№</th><th>Логин</th><th>Имя</th><th>Вход</th><th>Учреждение</th>{% for a in apps_all %}<th>{{ a.title }}</th>{% endfor %}<th>Статус</th><th>Последний вход</th></tr></thead>
+  <table class="t mid hover users-t">
+    <thead><tr><th class="num">№</th><th>Пользователь</th><th>Вход</th><th>Учреждения</th><th>Доступ</th><th>Статус</th><th>Последний вход</th></tr></thead>
     <tbody>
     {% for u in users %}
-    <tr onclick="location.href='{{ url_for('admin.user_edit', uid=u.id) }}'">
+    {% set keys = [] %}{% for a in apps_all if access[(u.id, a.key)] %}{% set _ = keys.append(a.key) %}{% endfor %}
+    {% if u.can_tasks or u.is_admin or u.is_lead %}{% set _ = keys.append('tasks') %}{% endif %}{% if u.adm_view or u.is_admin or u.is_lead %}{% set _ = keys.append('adm') %}{% endif %}
+    {% if u.links_access or u.is_admin or u.is_lead %}{% set _ = keys.append('links') %}{% endif %}{% if u.is_admin %}{% set _ = keys.append('admin') %}{% endif %}
+    <tr onclick="location.href='{{ url_for('admin.user_edit', uid=u.id) }}'" data-apps="{{ keys|join(' ') }}" data-q="{{ (u.login ~ ' ' ~ u.name)|lower }}">
       <td class="num">{{ loop.index }}.</td>
-      <td class="mono"><a href="{{ url_for('admin.user_edit', uid=u.id) }}">{{ u.login }}</a></td>
-      <td>{{ u.name }}{% if u.is_owner %} <span class="tag access" title="Всё администрирование, «Переписка», «Вид главного экрана», «Обслуживание»">главный администратор</span>{% elif u.is_admin %} <span class="tag access" title="Пользователи, учреждения, AD">админ портала</span>{% endif %}</td>
+      <td><a href="{{ url_for('admin.user_edit', uid=u.id) }}"><b>{{ u.name }}</b></a><div class="mono small muted">{{ u.login }}</div></td>
       <td>{% if u.source == 'ad' %}<span class="tag access" title="Доменный логин и пароль">AD</span>{% else %}<span class="tag">Пароль</span>{% endif %}</td>
-      <td>{{ u.org_name or '—' }}</td>
-      {% for a in apps_all %}{% set r = access[(u.id, a.key)] %}<td>{% if r %}<span class="tag st-done">{{ r }}</span>{% else %}<span class="muted small">нет доступа</span>{% endif %}</td>{% endfor %}
+      <td class="u-orgs">{% if u.is_admin or u.is_lead %}<span class="tag access">все — работать</span>{% else %}{% for n, lv in uorgs.get(u.id, []) %}<span class="tag {{ 'st-done' if lv == 'work' else '' }}" title="{{ 'работать' if lv == 'work' else 'только смотреть' }}">{{ n }}{{ '' if lv == 'work' else ' · смотреть' }}</span> {% else %}<span class="muted small">—</span>{% endfor %}{% endif %}</td>
+      <td class="u-acc">
+        {% if u.is_owner %}<span class="tag access">главный администратор</span>{% elif u.is_admin %}<span class="tag access">администратор портала</span>{% elif u.is_lead %}<span class="tag access">руководитель</span>{% endif %}
+        {% for a in apps_all %}{% set r = access[(u.id, a.key)] %}{% if r %}<span class="tag st-done">{{ a.title }}: {{ r }}</span> {% endif %}{% endfor %}
+        {% if u.can_tasks and not (u.is_admin or u.is_lead) %}<span class="tag st-done">TO DO</span> {% endif %}
+        {% if (u.adm_view or u.adm_password or u.adm_enable or u.adm_move or u.adm_create) and not (u.is_admin or u.is_lead) %}<span class="tag st-done" title="AD">AD{% if u.adm_password %}: пароли{% endif %}{% if u.adm_enable %}, отключение{% endif %}{% if u.adm_move %}, перевод{% endif %}{% if u.adm_create %}, новые{% endif %}</span> {% endif %}
+        {% if u.links_access and not (u.is_admin or u.is_lead) %}<span class="tag">Ссылки{% if u.links_acc_view %} + пароли{% endif %}</span> {% endif %}
+        {% if u.can_news %}<span class="tag">новости</span> {% endif %}{% if u.can_kb %}<span class="tag">база знаний</span> {% endif %}
+        {% if u.can_health and not u.is_owner %}<span class="tag">обслуживание</span> {% endif %}
+      </td>
       <td>{% if u.active %}<span class="tag st-done">Активен</span>{% else %}<span class="tag st-rejected">Отключён</span>{% endif %}</td>
       <td class="small muted">{{ u.last_login_at|dt or '—' }}</td>
     </tr>
-    {% else %}<tr><td colspan="9" class="empty">Пользователей нет</td></tr>{% endfor %}
+    {% else %}<tr><td colspan="7" class="empty">Пользователей нет</td></tr>{% endfor %}
     </tbody>
   </table>
 </div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const q = document.getElementById('uQ'), app = document.getElementById('uApp');
+  const rows = [...document.querySelectorAll('.users-t tbody tr[data-apps]')];
+  const run = () => {
+    const t = q.value.trim().toLowerCase(), a = app.value;
+    rows.forEach(r => { r.hidden = (t && !r.dataset.q.includes(t)) || (a && !r.dataset.apps.split(' ').includes(a)); });
+  };
+  q.addEventListener('input', run); app.addEventListener('change', run);
+})();
+</script>
 {% endblock %}

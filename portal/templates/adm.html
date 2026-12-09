@@ -1,0 +1,42 @@
+{% extends 'base.html' %}{% block title %}AD{% endblock %}
+{# «AD»: поиск, карточки и окна действий рисует static/adm.js; данные — /adm/api/* (views/adm.py) #}
+{% block layout %}
+<link rel="stylesheet" href="{{ url_for('static', filename='adm.css') }}?v=14">
+<div class="ps-body">
+  <aside class="ps-side" aria-label="Отбор">
+    <a class="ps-brand" href="/adm/"><img src="{{ url_for('static', filename='adm.svg') }}" alt=""><span>AD<small>Пароли, отключение, переводы</small></span></a>
+    <div class="ps-grp"><span>Поиск</span></div>
+    <a class="ps-ni on" href="#" data-flag="">По имени</a>
+    <a class="ps-ni" href="#" data-flag="tree">По дереву AD</a>
+    <a class="ps-ni" href="#" data-flag="locked">Заблокированные</a>
+    <a class="ps-ni" href="#" data-flag="disabled">Отключённые</a>
+    <a class="ps-ni" href="#" data-flag="mustchange">Сменить пароль при входе</a>
+    <a class="ps-ni" href="#" data-flag="pcs">Компьютеры</a>
+    {% if state.rights.c %}<div class="ps-grp"><span>Добавить</span></div>
+    <a class="ps-ni" href="#" data-new="user">+ Учётку</a>
+    <a class="ps-ni" href="#" data-new="pc">+ Компьютер</a>
+    <a class="ps-ni" href="#" data-new="ou">+ Папку (OU)</a>{% endif %}
+    <div class="ps-grp"><span>Дополнительно</span></div>
+    <a class="ps-ni" href="#" data-view="log">Журнал действий</a>
+    {% if state.rights.s %}<a class="ps-ni" href="#" data-view="settings">Настройки</a>{% endif %}
+  </aside>
+  <main class="ps-main"><div class="wrap ad-wrap">
+    {% for p in state.problems %}<div class="flash warn ad-warn">{{ p }}</div>{% endfor %}
+    <div id="adMain"></div>
+  </div></main>
+</div>
+
+<dialog class="ad-dlg" id="dlg" aria-labelledby="dlgTitle">
+  <form method="dialog" id="dlgForm" autocomplete="off" novalidate>
+    <div class="ad-dlg-h"><h2 id="dlgTitle"></h2>
+      <button class="ad-x" type="button" data-close aria-label="Закрыть"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="ad-dlg-b" id="dlgBody"></div>
+    <div class="ad-err" id="dlgErr" role="alert" hidden></div>
+    <div class="ad-dlg-f" id="dlgFoot"></div>
+  </form>
+</dialog>
+<div class="ad-toast" id="toast" role="status" hidden></div>
+<script type="application/json" id="adState">{{ state|tojson }}</script>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='adm.js') }}?v=21"></script>
+<script src="{{ url_for('static', filename='offboard-remind.js') }}?v=9" defer></script>{# напоминания об увольнениях #}{% endblock %}

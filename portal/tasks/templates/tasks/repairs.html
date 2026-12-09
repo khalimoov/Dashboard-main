@@ -1,0 +1,16 @@
+{% extends "tasks/base.html" %}
+{% block content %}
+<div class="tk-head">
+  <div class="tk-title"><h1>Ремонты</h1><span class="muted">{{ tk.org.name }}</span></div>
+  <nav class="tk-tabs" id="tkRepTabs" role="tablist" aria-label="Ремонты">
+    <button type="button" role="tab" data-st="open">В ремонте</button><button type="button" role="tab" data-st="closed">Вернули</button><button type="button" role="tab" data-st="all">Все</button>
+  </nav>
+  <span class="tk-fill"></span>
+  <input type="search" id="tkRepQ" class="tk-rep-q" placeholder="Инв. номер, техника, мастер, причина…" aria-label="Поиск по ремонтам">
+</div>
+<div class="tk-pad">
+  <div class="tk-tiles" id="tkRepTiles"></div>
+  <div class="panel tk-rep-list" id="tkRepList"><div class="tk-loading">Загрузка…</div></div>
+</div>
+{% endblock %}
+{% block scripts %}<script>TK.repairsPage(document.querySelector('.tk-pad'));</script>{% endblock %}

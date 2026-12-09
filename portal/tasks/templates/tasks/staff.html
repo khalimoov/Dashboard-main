@@ -1,0 +1,15 @@
+{% extends "tasks/base.html" %}
+{% from "tasks/_macros.html" import av with context %}
+{% block content %}
+<div class="tk-head"><div class="tk-title"><h1>Пользователи портала</h1><span class="muted">сотрудники ИТ — кто чем занят · {{ tk.org.name }}</span></div></div>
+<div class="tk-pad tk-narrow">
+  <div class="panel"><table class="t mid hover tk-staff">
+    <thead><tr><th>Сотрудник</th><th class="num">Заявки в работе</th><th class="num">Задачи в работе</th><th class="num">Срочных</th><th class="num">В ремонте у него</th><th class="num">Выполнено за 30 дней</th></tr></thead>
+    <tbody>{% for s in staff %}{% set x = stats.get(s.id) or {} %}
+      <tr onclick="location.href='{{ BASE }}/staff/{{ s.id }}'"><td><a href="{{ BASE }}/staff/{{ s.id }}" class="tk-person">{{ av(s) }}<span class="tk-person-t"><span class="tk-person-n"><b>{{ s.name }}</b>{% if s.id == tk.u.id %}<span class="tk-me" title="Это вы">вы</span>{% endif %}</span>{% if s.position %}<small class="muted">{{ s.position }}</small>{% endif %}</span></a></td>
+        <td class="num">{{ x.req_open or '' }}</td><td class="num">{{ x.task_open or '' }}</td><td class="num">{% if x.urgent %}<b class="tk-urgent">{{ x.urgent }}</b>{% endif %}</td>
+        <td class="num">{{ x.repairs or '' }}</td><td class="num muted">{{ x.done30 or '' }}</td></tr>
+    {% else %}<tr><td colspan="6" class="empty">Сотрудников ИТ нет — откройте им «TO DO» в карточке пользователя.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% endblock %}

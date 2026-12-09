@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Вход · IT-NGMK</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}?v=1">
-<link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}?v=5">
+<link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}?v=3">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='portal.svg') }}">
 <script>/* тема до отрисовки страницы: выбранная вручную или как в системе */
@@ -13,7 +13,7 @@ catch (e) { document.documentElement.dataset.theme = 'light'; }</script>
 <form method="post" action="{{ url_for('auth.login') }}">
   <input type="hidden" name="next" value="{{ next or '/' }}">
   <div class="brand" style="color:var(--ink)"><img class="brand-logo" src="{{ url_for('static', filename='portal.svg') }}" width="36" height="36" alt="">IT-NGMK</div>
-  <div class="login-sub">Заявки ИТ · Учёт ИТ-отдела</div>
+  <div class="login-sub">Mercury · Athena-отдела</div>
   {% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}{% endwith %}
   <label class="f"><span>Логин</span><input type="text" name="login" value="{{ login or '' }}" {{ 'autofocus' if not login }} autocomplete="username" required></label>
   <label class="f"><span>Пароль</span><input type="password" name="password" {{ 'autofocus' if login }} autocomplete="current-password" required></label>

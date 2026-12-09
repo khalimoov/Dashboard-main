@@ -1,5 +1,5 @@
 /* IP-адреса: пулы, сетка, карточка адреса, резерв.
-   Часть страницы «Учёт ИТ-отдела»; порядок файлов задан в web/index.html. */
+   Часть страницы «Athena-отдела»; порядок файлов задан в web/index.html. */
 "use strict";
 
 /* ================== IP-адреса ================== */
@@ -23,22 +23,48 @@ function catOptionsOf(regId, sel, empty){
       return '<option value="'+esc(c.id)+'"'+(c.id===sel?' selected':'')+'>'+esc(c.name)+'</option>';
     }).join("");
 }
-/* все пулы, подходящие характеристике: явная привязка, затем пулы категории и раздела */
-function poolsForSpec(sp){
+/* все пулы, подходящие характеристике: явная привязка, затем пулы категории и раздела.
+   Без catId/regId — для открытой карточки; для записи вне карточки — её категория и раздел. */
+function poolsForSpec(sp, catId, regId){
   if(!sp || sp.kind!=="ip") return [];
   var out = [];
   if(sp.poolId){ var one = poolById(sp.poolId); if(one) out.push(one); }
-  var catId = $("f_cat") ? $("f_cat").value : "";
+  if(catId === undefined) catId = $("f_cat") ? $("f_cat").value : "";
+  if(regId === undefined) regId = curReg;
   var byCat = [], byReg = [];
   cfg.ipPools.forEach(function(x){
     if(out.indexOf(x) !== -1) return;          /* привязанный уже первый в списке */
-    if(x.registryId !== curReg) return;
+    if(x.registryId !== regId) return;
     if(x.categoryId){ if(x.categoryId === catId) byCat.push(x); }
     else byReg.push(x);
   });
   return out.concat(byCat, byReg);
 }
 function poolForSpec(sp){ return poolsForSpec(sp)[0] || null; }
+/* адрес и пулы поля: вне диапазонов, хост вне пула, адрес чужого пула — текст ошибки, иначе пусто */
+function ipPoolProblem(val, pls){
+  if(pls.length){
+    var own = pls.find(function(x){ return val.indexOf(x.prefix)===0; });
+    if(!own) return "адрес вне диапазонов раздела: " + pls.map(function(x){ return x.prefix+"x"; }).join(", ");
+    var hostStr = val.slice(own.prefix.length), hostNum = Number(hostStr);
+    if(!/^\d{1,3}$/.test(hostStr)) return "последний октет — число от "+own.from+" до "+own.to;
+    if(hostNum < own.from || hostNum > own.to) return "хост вне диапазона "+own.from+"–"+own.to+" пула «"+own.name+"»";
+    return "";
+  }
+  var alien = poolOfIp(val);
+  return alien ? "адрес из пула «"+alien.name+"» — привяжите характеристику к этому пулу или выберите свободный адрес" : "";
+}
+/* годится ли адрес полю IP записи selfId (пусто — да): пулы, занят другой записью, в резерве */
+function ipFit(sp, val, pls, selfId){
+  var msg = formatError(sp, val) || ipPoolProblem(val, pls);
+  if(!msg && sp.uniq){
+    var d = findDuplicate(sp, val, selfId);
+    if(d) msg = "уже занят: " + (d.inv || typeName(d.type) || "другая позиция") + (d.owner ? " — "+ownerName(d.owner) : "");
+    var res = !msg && cfg.ipReserved.find(function(r){ return r.ip===val; });
+    if(res) msg = "адрес в резерве" + (resLabel(res) ? ": "+resLabel(res) : "");
+  }
+  return msg;
+}
 /* пул, выбранный в самом поле (когда диапазонов несколько) */
 function chosenPool(sp){
   var sel = document.querySelector('#specFields [data-poolsel="'+sp.id+'"]');
@@ -124,7 +150,7 @@ var IP_BASE = [
   {k:"div",    t:"Подразделение"},
   {k:"dep",    t:"Отдел"},
   {k:"inv",    t:"Инвентарный номер"},
-  {k:"type",   t:"Тип"},
+  {k:"type",   t:"Наименование"},
   {k:"status", t:"Статус"},
   {k:"src",    t:"Источник"},
   {k:"note",   t:"Примечание"}
@@ -179,17 +205,33 @@ var IP_LABELS = [
   {k:"host",    t:"Имя хоста"},
   {k:"owner",   t:"Сотрудник"},
   {k:"inv",     t:"Инвентарный номер"},
-  {k:"type",    t:"Тип"},
+  {k:"type",    t:"Наименование"},
   {k:"regName", t:"Раздел"},
   {k:"busy",    t:"Занят / свободен"}
 ];
-/* Как подписать адрес по данным опроса: имя хоста, а если его нет —
+/* Как подписать адрес по данным опроса: имя хоста, затем имя ПК, которому DNS
+   отдал этот адрес (обход спрашивает DNS по именам ПК — netPcOfIp), а если ничего —
    производитель по MAC. У камер и коммутаторов имени обычно нет вовсе,
    зато производитель известен почти всегда. */
 function netName(ip){
   var ns = netOf(ip) || {};
-  return ns.hostName || ns.vendor || "";
+  return ns.hostName || netPcOfIp(ip) || ns.vendor || "";
 }
+/* IP в карточке записан неверно: у ПК есть «Имя ПК в AD», DNS на последнем обходе отдал по нему другой адрес,
+   и ни одно поле IP записи этот адрес не содержит (второй адрес той же записи — вторая сетевая — не в счёт).
+   {pc, net} или null. То же, что подсказка «по сети … сейчас на …» под полем IP в карточке. */
+function ipWrong(it, ip){
+  var pc = pcOfItem(it), net = pc ? netIpOfPc(pc) : "";
+  if(!net || net === ip) return null;
+  var mine = ipSpecsOf(it).some(function(sp){ return String((it.specs || {})[sp.id] || "").trim() === net; });
+  return mine ? null : {pc: pc, net: net};
+}
+/* куда указать коротко: в той же /24 — только последний октет (.125), иначе адрес целиком */
+function ipShortTo(from, to){
+  var a = String(from).split("."), b = String(to).split(".");
+  return a.length === 4 && b.length === 4 && a.slice(0, 3).join(".") === b.slice(0, 3).join(".") ? "." + b[3] : to;
+}
+function ipWrongText(w){ return "по сети " + w.pc + " сейчас на " + w.net + " — IP в карточке записан неверно"; }
 function labelTitle(key){
   if(key.indexOf("spec:")===0) return key.slice(5);
   var c = IP_LABELS.find(function(x){ return x.k===key; });
@@ -355,11 +397,13 @@ function renderIps(){
   var idx = ipIndex(), keys = Object.keys(idx);
   var used = keys.filter(function(k){ return idx[k].list.length; }).length;
   var conflicts = keys.filter(function(k){ var e=idx[k]; return e.list.length>1 || (e.list.length && e.res); }).length;
+  var wrongN = keys.filter(function(k){ return idx[k].list.some(function(u){ return ipWrong(u.item, k); }); }).length;
   var cap = 0, freeTotal = 0;
   cfg.ipPools.forEach(function(x){ var c = poolCounts(x, idx); cap += c.cap; freeTotal += c.free; });
   $("ipStats").innerHTML = tile("Пулов", cfg.ipPools.length) + tile("Адресов в пулах", cap) +
     tile("Занято", used) + tile("В резерве", cfg.ipReserved.length) +
-    tile("Свободно", freeTotal) + tile("Конфликтов", conflicts);
+    tile("Свободно", freeTotal) + tile("Конфликтов", conflicts) +
+    (wrongN ? tile("Записан неверно", wrongN) : "");
 
   $("poolsBody").innerHTML = cfg.ipPools.map(function(x, i){
     var c = poolCounts(x, idx);
@@ -388,7 +432,7 @@ function renderIps(){
   var cur = poolById(curPool);
   $("gridCard").hidden = !cur;
   if(cur){
-    var cells = [], aliveN = 0, checkedN = 0;
+    var cells = [], aliveN = 0, checkedN = 0, pcIdx = pcItemIndex();
     for(var h=(cur.from|0); h<=(cur.to|0); h++){
       var ip = cur.prefix+h, e = idx[ip], cls = "free", lab = "", ttl = ip + " — свободен";
       if(e && e.list.length){
@@ -397,6 +441,9 @@ function renderIps(){
         lab = ownerName(it.owner) || it.inv || typeName(it.type) || "";
         ttl = ip + " — " + (lab||"занят") + (it.inv ? ", инв. "+it.inv : "");
         if(cls==="bad") ttl += " · конфликт";
+        var dnsPc = netPcOfIp(ip), wr = ipWrong(it, ip);
+        if(wr){ cls += " wrong"; ttl += " · " + ipWrongText(wr); }
+        if(dnsPc && dnsPc !== pcOfItem(it)) ttl += " · по DNS на этом адресе ПК " + dnsPc;
       } else if(e && e.res){
         cls = "res"; lab = resLabel(e.res) || "резерв";
         ttl = ip + " — резерв" + (resLabel(e.res) ? ": " + resLabel(e.res) : "") +
@@ -404,6 +451,14 @@ function renderIps(){
       }
       /* адреса нет в учёте, но опрос его видит: подписываем именем хоста,
          а если имени нет — производителем по MAC */
+      var pcHere = !(e && (e.list.length || e.res)) && netPcOfIp(ip), pcRec = pcHere && pcIdx[pcHere];
+      if(pcRec){
+        /* ПК из учёта, но в его карточке этот адрес не вписан — подписываем сотрудником */
+        lab = ownerName(pcRec.owner) || pcRec.inv || pcHere;
+        var vals = ipSpecsOf(pcRec).map(function(sp){ return (pcRec.specs || {})[sp.id]; }).filter(Boolean);
+        ttl = ip + " — ПК " + pcHere + " (по DNS): " + (pcRec.inv ? "инв. " + pcRec.inv + ", " : "") +
+              (ownerName(pcRec.owner) || "без сотрудника") + " — в карточке " + (vals.length ? "IP " + vals.join(", ") : "IP не вписан");
+      }
       if(!lab){
         lab = netName(ip);
         if(lab) ttl = ip + " — " + lab;
@@ -441,7 +496,7 @@ function renderIps(){
     e.list.forEach(function(u){
       data.push({ip:k, pool:pl?pl.name:"—", regName:(reg(rid(u.item))||{}).name||"", inv:u.item.inv||"",
         typeName:typeName(u.item.type), owner:ownerName(u.item.owner)||"— не указан —", src:"запись",
-        id:u.item.id, regId:rid(u.item), bad:bad});
+        id:u.item.id, regId:rid(u.item), bad:bad, wrong:ipWrong(u.item, k)});
     });
     if(e.res) data.push({ip:k, pool:pl?pl.name:"—", regName:"резерв", inv:e.res.name||"",
       typeName:e.res.kind||"", owner:ownerName(e.res.owner) || e.res.note || "резерв",
@@ -450,14 +505,18 @@ function renderIps(){
   data.sort(function(a,b){ return ipSort(a.ip,b.ip); });
   var shown = data.filter(function(r){
     if(!q) return true;
-    return [r.ip,r.pool,r.regName,r.inv,r.typeName,r.owner].join(" ").toLowerCase().indexOf(q)!==-1;
+    return [r.ip,r.pool,r.regName,r.inv,r.typeName,r.owner,r.wrong ? "неверный ip записан неверно" : ""]
+      .join(" ").toLowerCase().indexOf(q)!==-1;
   });
   $("ipsBody").innerHTML = shown.map(function(r, i){
     return '<tr'+(r.src==="запись"?' class="pick" data-item="'+esc(r.id)+'" data-reg="'+esc(r.regId)+'"'
                                  :' class="pick" data-resip="'+esc(r.ip)+'"')+'>'+
       '<td class="num">'+(i+1)+'</td>'+
-      '<td class="mono" title="'+esc(r.ip)+'">'+esc(r.ip)+(r.bad?' <span class="badge b-danger">конфликт</span>':'')+'</td>'+
-      netCell(r.ip) +
+      '<td class="mono'+(r.wrong ? ' ip-wrong' : '')+'" title="'+esc(r.wrong ? r.ip + " — " + ipWrongText(r.wrong) : r.ip)+'">'+
+        esc(r.ip)+(r.bad?' <span class="badge b-danger">конфликт</span>':'')+'</td>'+
+      /* записан неверно — вместо «в сети» говорим, где ПК на самом деле: колонка адреса для пометки узка */
+      (r.wrong ? '<td title="'+esc(ipWrongText(r.wrong))+'"><span class="badge b-warn">неверный IP</span> '+
+                 '<small class="mono">→ '+esc(ipShortTo(r.ip, r.wrong.net))+'</small></td>' : netCell(r.ip)) +
       cellText(r.pool) + cellText(r.regName) + cellText(r.owner) + cellText(r.inv) +
       '<td class="hide-md" title="'+esc(r.typeName)+'">'+esc(r.typeName)+'</td>'+
       acts(r.src==="резерв"
@@ -468,7 +527,92 @@ function renderIps(){
   ee.textContent = data.length ? "Ничего не найдено."
     : (cfg.ipPools.length ? "В этом пуле пока нет занятых адресов."
                           : "Создайте пул адресов — и адреса из карточек начнут собираться здесь.");
+  renderNetCheck();
 }
+
+/* ================== сверка с сетью ==================
+   ПК с «Имя ПК в AD» и полем IP: что вписано в карточке и где этот ПК по DNS (cfg.netNames — последний обход).
+   «Вписать» ставит адрес из сети и поверх другого — это решение человека, который смотрит на строку;
+   «Вписать во все пустые» трогает только пустые поля. Адрес, который полю не годится (пул, занят, резерв), —
+   не предлагаем, а пишем почему. */
+function netCheckRows(){
+  var out = [];
+  items.forEach(function(it){
+    var pc = pcOfItem(it); if(!pc) return;
+    ipSpecsOf(it).forEach(function(sp){
+      if(it.specsNone && it.specsNone[sp.id]) return;
+      var cur = String((it.specs || {})[sp.id] || "").trim(), net = netIpOfPc(pc);
+      var kind = !net ? "nodns" : !cur ? "empty" : cur !== net ? "other" : "";
+      if(!kind) return;
+      out.push({it: it, sp: sp, pc: pc, cur: cur, net: net, kind: kind,
+                bad: net ? ipFit(sp, net, poolsForSpec(sp, catOfType(it.type), rid(it)), it.id) : ""});
+    });
+  });
+  return out;
+}
+var NC_KIND = {empty: "IP не вписан", other: "IP другой", nodns: "нет в DNS"};
+function renderNetCheck(){
+  if($("netCheckCard").hidden) return;
+  var all = netCheckRows(), f = $("ncFilter").value, cnt = {empty: 0, other: 0, nodns: 0};
+  all.forEach(function(r){ cnt[r.kind]++; });
+  var rows = all.filter(function(r){ return f === "diff" ? r.kind !== "nodns" : r.kind === f; });
+  rows.sort(function(a, b){ return (a.kind > b.kind) - (a.kind < b.kind) || String(a.it.inv).localeCompare(String(b.it.inv)); });
+  var named = Object.keys(cfg.netNames || {}).length;
+  $("ncInfo").textContent = named ? "не вписан: " + cnt.empty + " · другой: " + cnt.other + " · нет в DNS: " + cnt.nodns : "";
+  $("btnNcFill").disabled = !all.some(function(r){ return r.kind === "empty" && !r.bad && canEdit(rid(r.it)); });
+  $("ncBody").innerHTML = rows.map(function(r, i){
+    var ns = r.net ? netOf(r.net) : null, it = r.it;
+    var net = r.net ? r.net + (ns && ns.lastCheck ? (ns.alive ? " · в сети" : " · не отвечает") : "") : "нет в DNS";
+    var act = !r.net || !canEdit(rid(it)) ? ""
+      : r.bad ? '<span class="note" style="margin:0" title="'+esc(r.bad)+'">не подходит: '+esc(r.bad)+'</span>'
+      : '<button class="btn-sm js-ncset" data-id="'+esc(it.id)+'" data-s="'+esc(r.sp.id)+'">Вписать '+esc(r.net)+'</button>';
+    return '<tr class="pick" data-item="'+esc(it.id)+'" data-reg="'+esc(rid(it))+'">' +
+      '<td class="num">'+(i+1)+'</td>' + cellText(it.inv || "—") + cellText(typeName(it.type) || "") +
+      cellText(ownerName(it.owner) || "—") + '<td class="mono">'+esc(r.pc)+'</td>' +
+      '<td class="mono">'+esc(r.cur || "—")+'</td>' +
+      '<td class="mono" title="'+esc(NC_KIND[r.kind])+'">'+esc(net)+'</td>' + '<td>'+act+'</td></tr>';
+  }).join("");
+  var ee = $("ncEmpty");
+  ee.hidden = rows.length > 0;
+  ee.textContent = !named ? "Адресов по именам ПК ещё нет — запустите обход: «◉ Опрос сети» → «Опросить сейчас»."
+    : all.length ? "В этом отборе пусто." : "Всё сходится: IP в карточках ПК совпадают с сетью.";
+}
+/* вписать адрес из сети в карточки: [{it, sp, net, pc}] — одно сохранение на всё */
+function ncSet(list){
+  var out = [], seen = {};
+  list.forEach(function(r){
+    if(seen[r.net]) return;
+    seen[r.net] = 1;
+    var o = JSON.parse(JSON.stringify(r.it)); delete o.historyAdd;
+    o.specs = o.specs || {};
+    o.specs[r.sp.id] = r.net;
+    addHistory(o, ["IP по имени ПК " + r.pc + " из сети"].concat(specLines(o, r.it)).join("\n"));
+    out.push(o);
+  });
+  if(out.length) saveItems(out).then(function(){ toast("Вписано: " + out.length); });
+}
+$("btnNetCheck").onclick = function(){
+  var c = $("netCheckCard"); c.hidden = !c.hidden;
+  renderNetCheck();
+};
+$("ncFilter").onchange = renderNetCheck;
+$("btnNcFill").onclick = function(){
+  var list = netCheckRows().filter(function(r){ return r.kind === "empty" && !r.bad && canEdit(rid(r.it)); });
+  if(!list.length) return;
+  if(!confirm("Вписать IP из сети в " + list.length + " " + plural(list.length, "карточку", "карточки", "карточек") + "?")) return;
+  ncSet(list);
+};
+$("ncBody").addEventListener("click", function(e){
+  var b = e.target.closest(".js-ncset");
+  if(b){
+    var r = netCheckRows().find(function(x){ return x.it.id === b.dataset.id && x.sp.id === b.dataset.s; });
+    if(r && r.net && !r.bad) ncSet([r]);
+    return;
+  }
+  var tr = e.target.closest("tr[data-item]"); if(!tr) return;
+  var it = items.find(function(x){ return x.id === tr.dataset.item; }); if(!it) return;
+  openReg(tr.dataset.reg, "items"); openDlg(it);
+});
 $("qIp").oninput = renderIps;
 
 function fillPoolTargets(){
@@ -615,25 +759,31 @@ $("btnIpItem").onclick = function(){
 function openIpCard(ip){
   var en = ipIndex()[ip] || {list:[], res:null};
   var it = en.list.length ? en.list[0].item : null;
-  ipCur = ip; ipItemId = it ? it.id : "";
+  /* адрес не вписан ни в одну карточку, но DNS отдал его ПК из учёта — показываем ту запись */
+  var pcName = netPcOfIp(ip), pcRec = !it && pcName ? pcItemIndex()[pcName] || null : null;
+  ipCur = ip; ipItemId = it ? it.id : (pcRec ? pcRec.id : "");
   ipDaysMap = {};
   $("ipTitle").textContent = "Адрес " + ip;
-  $("btnIpItem").hidden = !it;
+  $("btnIpItem").hidden = !it && !pcRec;
   $("ipErr").textContent = "";
   $("ipCal").innerHTML = "";
   var st = (cfg.netStatus || {})[ip] || {};
   var kv = function(k, v){ return '<div><span>'+esc(k)+'</span><b>'+esc(v||"—")+'</b></div>'; };
+  var wrongIt = it ? ipWrong(it, ip) : null;
   /* имя хоста: что вернул обход сети, иначе характеристика «PC-name» из карточки */
   var ipKvFill = function(d){
     d = d || {};
     $("ipKv").innerHTML =
-    kv("Имя хоста", d.hostName || st.hostName || (it ? specValueByName(it, "PC-name") : "")) +
+    kv("Имя хоста", d.hostName || st.hostName || pcName || (it ? specValueByName(it, "PC-name") : "")) +
     kv("Производитель", d.vendor || st.vendor || "") +
     kv("MAC-адрес", d.mac || st.mac || "") +
     kv("Последний ответ", st.lastSeen ? fmtWhen(st.lastSeen) : "") +
+    (wrongIt ? kv("По сети", ipWrongText(wrongIt)) : "") +
     kv("Оборудование", it ? ((it.inv || "—") + " · " + (typeName(it.type) || ""))
+                           : pcRec ? ((pcRec.inv || "—") + " · " + (typeName(pcRec.type) || "") + " — ПК " + pcName +
+                                      " по DNS, в карточке этот IP не вписан")
                            : (en.res ? "не привязано · в резерве" : "не привязано")) +
-    (it ? kv("Ответственный", ownerName(it.owner)) : "");
+    (it || pcRec ? kv("Ответственный", ownerName((it || pcRec).owner)) : "");
   };
   ipKvFill(null);
   fillIpMan(it ? null : (en.res || {}), !it);

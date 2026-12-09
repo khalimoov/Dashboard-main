@@ -27,7 +27,7 @@ class ImportError_(RuntimeError):
 # ------------------------------------------------------------------ откуда брать подключение
 
 def read_env_file(path):
-    """server/.env «Учёта ИТ»: PGHOST, PGPORT, PGDATABASE, PGUSER, PGPASSWORD."""
+    """server/.env «Athena»: PGHOST, PGPORT, PGDATABASE, PGUSER, PGPASSWORD."""
     out = {}
     with open(path, encoding="utf-8-sig") as f:
         for line in f:
@@ -41,7 +41,7 @@ def read_env_file(path):
 
 
 def read_zayavki_config(path):
-    """config.ini «Заявок ИТ»: раздел [database]."""
+    """config.ini «Mercury»: раздел [database]."""
     import configparser
     ini = configparser.ConfigParser(interpolation=None)
     ini.read(path, encoding="utf-8")
@@ -91,19 +91,27 @@ def schema_has_data(db, schema, table):
         bool(db.value(f"SELECT EXISTS (SELECT 1 FROM {schema}.{table})"))
 
 
-def restore_schema(db, target, source, schema, pg_bin=None, log=print):
-    """Скопировать схему public базы source в схему schema базы target (db — подключение к target)."""
+def restore_schema(db, target, source, schema, pg_bin=None, log=print, dump_file=None):
+    """Скопировать схему public базы source в схему schema базы target (db — подключение к target).
+    dump_file — готовая копия схемы public старой базы (pg_dump --schema=public --format=plain): так переносят базу,
+    до которой отсюда не достучаться (напр. старый «Учёт» в своём контейнере Docker), — source тогда не нужен."""
     if db.value("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
                 "WHERE n.nspname = 'public' AND c.relkind IN ('r', 'v', 'S')"):
         raise ImportError_("В схеме public новой базы уже есть таблицы — перенос делается в пустую public")
-    pg_dump, psql = find_pg_tool("pg_dump", pg_bin), find_pg_tool("psql", pg_bin)
+    psql = find_pg_tool("psql", pg_bin)
+    if dump_file and not os.path.isfile(dump_file):
+        raise ImportError_(f"Нет файла {dump_file}")
     with tempfile.TemporaryDirectory() as tmp:
-        dump = os.path.join(tmp, f"{schema}.sql")
-        log(f"  {schema}: копия базы {source['database']} ({source['host']}:{source['port']})…")
-        r = subprocess.run([pg_dump, "--schema=public", "--no-owner", "--no-privileges", "--format=plain",
-                            "--encoding=UTF8", f"--file={dump}"], env=_env(source), capture_output=True, text=True)
-        if r.returncode:
-            raise ImportError_(f"pg_dump {source['database']}: {r.stderr.strip()}")
+        dump = dump_file or os.path.join(tmp, f"{schema}.sql")
+        if dump_file:
+            log(f"  {schema}: копия из файла {dump_file}…")
+        else:
+            log(f"  {schema}: копия базы {source['database']} ({source['host']}:{source['port']})…")
+            r = subprocess.run([find_pg_tool("pg_dump", pg_bin), "--schema=public", "--no-owner", "--no-privileges",
+                                "--format=plain", "--encoding=UTF8", f"--file={dump}"], env=_env(source),
+                               capture_output=True, text=True)
+            if r.returncode:
+                raise ImportError_(f"pg_dump {source['database']}: {r.stderr.strip()}")
         db.run(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
         r = subprocess.run([psql, "--quiet", "--no-psqlrc", "--set=ON_ERROR_STOP=0", f"--file={dump}"],
                            env=_env(target), capture_output=True, text=True, encoding="utf-8", errors="replace")

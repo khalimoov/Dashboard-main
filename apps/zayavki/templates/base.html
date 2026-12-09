@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Заявки{% endblock %} · Mercury</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}?v=33">
-<link rel="stylesheet" href="/static/shell.css?v=2">
+<link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}?v=41">
+<link rel="stylesheet" href="/static/shell.css?v=12">
 <link rel="icon" href="{{ B }}/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='logo.svg') }}">
 <link rel="apple-touch-icon" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
@@ -26,8 +26,8 @@ window.BASE = document.documentElement.dataset.base || '';</script>
 <div class="ps-body">
 {% if user %}
 {# меню «Заявок»: категории; страницы открытой категории; общие разделы. Только то, что пользователю открыто #}
-<aside class="ps-side" aria-label="Меню «Заявок ИТ»">
-  <a class="ps-brand" href="{{ B }}/"><img src="{{ url_for('static', filename='logo.svg') }}" alt=""><span>Mercury<small>Заявки ИТ</small></span></a>
+<aside class="ps-side" aria-label="Меню «Mercury»">
+  <a class="ps-brand" href="{{ B }}/"><img src="{{ url_for('static', filename='logo.svg') }}" alt=""><span>Mercury<small>Mercury</small></span></a>
   {# категории заявок учреждения (скрытые — только пока открыта их заявка) #}
   {% set shown = cats|selectattr('active')|list if cats else [] %}
   {% if c and not c.active %}{% set shown = shown + [c] %}{% endif %}
@@ -36,13 +36,18 @@ window.BASE = document.documentElement.dataset.base || '';</script>
     {% set lists = ('requests.category', 'requests.view', 'requests.edit', 'requests.view_doc', 'cameras.view', 'cameras.edit', 'cameras.blank_view') %}
     {% set go = 'list' if ep in lists else 'new' if ep in ('requests.new', 'cameras.new') else 'objects' if ep in ('cameras.objects', 'catalog.page') else 'blank' if ep == 'cameras.builder' else 'stay' %}
     {% set a = request.args if ep == 'requests.category' else {} %}
-    {% for k in shown %}<a href="{{ url_for('requests.go', cid=k.id, page=go, next=request.full_path if go == 'stay' else None, q=a.get('q') or None, status=a.get('status') or None, year=a.get('year') or None) }}" class="ps-ni{{ ' on' if c and c.id == k.id }}" {{ 'aria-current=true' if c and c.id == k.id }} title="{{ CATEGORY_TYPES[k.type] }}"><span class="ps-nm">{{ k.name }}</span><span class="ps-c">{{ k.nreq }}</span></a>{% endfor %}
-  {% endif %}
-  {% if c %}<div class="ps-grp" title="Открытая категория">{{ c.name }}</div>
-    <a href="{{ B }}/c/{{ c.id }}" class="ps-ni{{ ' on' if ep in ('requests.category', 'requests.view', 'requests.edit', 'requests.view_doc', 'cameras.view', 'cameras.edit', 'cameras.blank_view') }}"><span class="ps-nm">Заявки</span></a>
-    {% if can(cat_page(c.id), true) %}<a href="{{ B ~ ('/requests/new?cat=' ~ c.id if c.type == 'pc' else '/c/' ~ c.id ~ '/new') }}" class="ps-ni{{ ' on' if ep in ('requests.new', 'cameras.new') }}"><span class="ps-nm">Новая заявка</span></a>{% endif %}
-    {% if c.type in STORE_TYPES %}<a href="{{ B }}/c/{{ c.id }}/objects" class="ps-ni{{ ' on' if ep == 'cameras.objects' }}"><span class="ps-nm">{{ c.objects_label or 'Объекты' }}</span></a>
-    {% if c.type == 'form' and can('directories', true) %}<a href="{{ B }}/c/{{ c.id }}/blank" class="ps-ni{{ ' on' if ep == 'cameras.builder' }}"><span class="ps-nm">Бланк</span></a>{% endif %}{% endif %}
+    {# одна строка на категорию; у открытой под ней — её страницы. Подсвечена только страница, где человек сейчас:
+       сама категория не «выбрана», а раскрыта #}
+    {% set list_eps = ('requests.category', 'requests.view', 'requests.edit', 'requests.view_doc', 'cameras.view', 'cameras.edit', 'cameras.blank_view') %}
+    {% for k in shown %}{% set open = c and c.id == k.id %}
+    <a href="{{ url_for('requests.go', cid=k.id, page=go, next=request.full_path if go == 'stay' else None, q=a.get('q') or None, status=a.get('status') or None, year=a.get('year') or None) if not open else B ~ '/c/' ~ k.id }}" class="ps-ni ps-cat{{ ' open' if open }}" {{ 'aria-expanded=true' if open else 'aria-expanded=false' }} title="{{ CATEGORY_TYPES[k.type] }}"><svg class="ps-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="ps-nm">{{ k.name }}</span><span class="ps-c">{{ k.nreq }}</span></a>
+    {% if open %}<div class="ps-subs">
+      <a href="{{ B }}/c/{{ c.id }}" class="ps-ni ps-sub{{ ' on' if ep in list_eps }}" {{ 'aria-current=page' if ep in list_eps }}><span class="ps-nm">Заявки</span></a>
+      {% if can(cat_page(c.id), true) %}<a href="{{ B ~ ('/requests/new?cat=' ~ c.id if c.type == 'pc' else '/c/' ~ c.id ~ '/new') }}" class="ps-ni ps-sub{{ ' on' if ep in ('requests.new', 'cameras.new') }}"><span class="ps-nm">Новая заявка</span></a>{% endif %}
+      {% if c.type in STORE_TYPES %}<a href="{{ B }}/c/{{ c.id }}/objects" class="ps-ni ps-sub{{ ' on' if ep == 'cameras.objects' }}"><span class="ps-nm">{{ c.objects_label or 'Объекты' }}</span></a>
+      {% if c.type == 'form' and can('directories', true) %}<a href="{{ B }}/c/{{ c.id }}/blank" class="ps-ni ps-sub{{ ' on' if ep == 'cameras.builder' }}"><span class="ps-nm">Бланк</span></a>{% endif %}{% endif %}
+    </div>{% endif %}
+    {% endfor %}
   {% endif %}
   {% set res = can('resources') and not (c and c.type in STORE_TYPES) %}
   {% if res or can('persons') or can('directories') or can('users') %}<div class="ps-grp">Данные</div>{% endif %}
@@ -63,7 +68,8 @@ window.BASE = document.documentElement.dataset.base || '';</script>
   {% block body %}{% endblock %}
 </main>
 </div>
-<script src="{{ url_for('static', filename='common.js') }}?v=11"></script>
+<script src="{{ url_for('static', filename='common.js') }}?v=12"></script>
+<link rel="stylesheet" href="/static/staff-card.css?v=10"><script src="/static/people.js?v=12"></script><script src="/static/offboard-remind.js?v=9" defer></script>{# сотрудники учреждений — общая карточка портала #}
 {% block scripts %}{% endblock %}
 </body>
 </html>

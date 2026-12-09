@@ -29,7 +29,7 @@
 </div>
 
 <div class="panel" id="haveBox" hidden>
-  <div class="panel-h"><h2>Уже есть у сотрудника</h2><span class="muted small">по прошлым заявкам · такие ресурсы ниже помечены «уже есть»</span></div>
+  <div class="panel-h"><h2>Уже есть у сотрудника</h2></div>
   <div id="haveList"></div>
 </div>
 
@@ -269,7 +269,7 @@ function rightsTable(items) {
     if (it.group) k++;
     const st = it.revoke ? '<span class="tag st-sent">На удалении</span>'
       : it.req.status === 'done' ? '<span class="tag st-done">Действует</span>'
-      : `<span class="tag st-${it.req.status}" title="Скан заявки ещё не приложен">${esc(STATUS_NAMES[it.req.status] || it.req.status)}</span>`;
+      : `<span class="tag st-${it.req.status}" title="${it.req.status === 'ready' ? 'Скан приложен, заявка ещё не исполнена' : 'Скан заявки ещё не приложен'}">${esc(STATUS_NAMES[it.req.status] || it.req.status)}</span>`;
     h += `<tr class="${it.group ? 'child' : ''}${it.revoke ? ' gone' : ''}"><td class="num">${n}.${it.group ? k : ''}</td>` +
       `<td>${esc(it.name)}</td><td class="small">${esc(it.info)}</td><td>${esc(it.perm)}</td>` +
       `<td class="nowrap small"><a href="{{ B }}/requests/${it.req.id}" target="_blank">${esc(it.req.doc_date)}${it.req.number ? ' № ' + esc(it.req.number) : ''}</a></td>` +
@@ -487,7 +487,7 @@ $('wsTable').addEventListener('click', e => { const d = e.target.dataset.del; if
 $('wsTable').addEventListener('focusin', e => { if (e.target.dataset.k === 'responsible' && !e.target.value) { fillWsFromEmp(); } });
 $('addWs').onclick = () => { S.workstations.push({ responsible: '', specs: '', inv: '', location: '' }); renderWs(); };
 
-// Инв. № → характеристики из «Учёта ИТ» (Athena): RAM, HDD, SSD, M2, CPU, GPU. Пока печатают номер — подсказки,
+// Инв. № → характеристики из «Athena»: RAM, HDD, SSD, M2, CPU, GPU. Пока печатают номер — подсказки,
 // когда номер введён — характеристики подставляются. Свои, вписанные руками, без спроса не заменяются.
 const athenaAuto = new WeakMap();  // строка → что в неё подставили из «Учёта» (чтобы отличить от вписанного руками)
 let athenaTimer = null, athenaQ = '';
@@ -512,15 +512,15 @@ $('wsTable').addEventListener('change', async e => {
   let d;
   try { d = await api('GET', '/api/athena/pc?inv=' + encodeURIComponent(inv)); } catch (err) { return; }
   if (w.inv.trim() !== inv) return;  // пока ждали ответа, номер уже поменяли
-  if (!d.found) { toast(`Инв. № ${inv} нет в «Учёте ИТ»`); return; }
-  if (!d.specs) { toast(`У ${inv} в «Учёте ИТ» не заполнены RAM, HDD, SSD, M2, CPU, GPU`); return; }
+  if (!d.found) { toast(`Инв. № ${inv} нет в «Athena»`); return; }
+  if (!d.specs) { toast(`У ${inv} в «Athena» не заполнены RAM, HDD, SSD, M2, CPU, GPU`); return; }
   if (w.specs === d.specs) return;
   const mine = w.specs.trim() && w.specs !== athenaAuto.get(w);
-  if (mine && !confirm(`Заменить характеристики на данные из «Учёта ИТ»?\n\n${d.specs}`)) return;
+  if (mine && !confirm(`Заменить характеристики на данные из «Athena»?\n\n${d.specs}`)) return;
   w.specs = d.specs; athenaAuto.set(w, d.specs);
   const el = $('wsTable').querySelector(`input[data-i="${t.dataset.i}"][data-k="specs"]`);
   if (el) el.value = d.specs;
-  toast('Характеристики взяты из «Учёта ИТ»');
+  toast('Характеристики взяты из «Athena»');
   preview();
 });
 

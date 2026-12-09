@@ -224,6 +224,8 @@ function msgHtml(m, prev, c) {
   let tick = '';
   if (mine && !m.d) tick = c.k === 'dm' ? (c.pr >= m.id ? '<i class="ch-tick read" title="Прочитано">✓✓</i>' : '<i class="ch-tick" title="Доставлено">✓</i>') : '';
   const q = m.r ? `<button type="button" class="ch-quote" data-goto="${m.r.id}"><b>${esc(short(user(m.r.u).n))}</b><span>${m.r.d ? 'сообщение удалено' : esc(m.r.b || (m.r.f ? '📎 ' + m.r.f : ''))}</span></button>` : '';
+  // одни смайлики без ответа и файлов — крупно и без «пузыря», как в Телеграме: 1 — самый крупный, 2–3 поменьше, до 12 — чуть крупнее текста
+  const n = !m.d && !m.r && !m.f.length && window.Emoji?.count ? Emoji.count(m.b) : 0, big = n > 12 ? 0 : n;
   const body = m.d ? '<span class="ch-deleted">Сообщение удалено</span>' : (q + (m.b ? `<div class="ch-text">${richText(m.b)}</div>` : '') + (m.f.length ? `<div class="ch-files">${m.f.map(f => fileHtml(f, mine)).join('')}</div>` : ''));
   const acts = m.d ? '' : `<span class="ch-acts"><button type="button" data-a="reply" title="Ответить">${ICON.reply}</button>` +
     (m.b ? `<button type="button" data-a="copy" title="Копировать текст">${ICON.copy}</button>` : '') +
@@ -231,7 +233,7 @@ function msgHtml(m, prev, c) {
     (mine || canManage(c) ? `<button type="button" data-a="del" title="Удалить">${ICON.del}</button>` : '') + '</span>';
   return `<div class="ch-m${mine ? ' mine' : ''}${grouped ? ' grp' : ''}${cur.highlight === m.id ? ' hl' : ''}" data-id="${m.id}">` +
     (!mine && c.k === 'channel' ? (grouped ? '<span class="ch-av-sp"></span>' : `<button type="button" class="ch-av-btn" data-card="${m.u}">${avatar(m.u)}</button>`) : '') +
-    `<div class="ch-bub${m.d ? ' dead' : ''}">${showName ? `<button type="button" class="ch-name ps-t${(m.u || 0) % 8}" data-card="${m.u}">${esc(user(m.u).n)}</button>` : ''}${body}` +
+    `<div class="ch-bub${m.d ? ' dead' : big ? ` jumbo j${Math.min(big, 4)}` : ''}">${showName ? `<button type="button" class="ch-name ps-t${(m.u || 0) % 8}" data-card="${m.u}">${esc(user(m.u).n)}</button>` : ''}${body}` +
     `<span class="ch-meta">${m.ed && !m.d ? 'изменено · ' : ''}${hm(d)}${tick}</span></div>${acts}</div>`;
 }
 
@@ -368,7 +370,7 @@ $('comp').addEventListener('submit', e => { e.preventDefault(); submit(); });
 $('emoBtn').addEventListener('click', () => Emoji.pick($('emoBtn'), em => {
   const t = $('text'), a = t.selectionStart ?? t.value.length, b = t.selectionEnd ?? a;
   t.value = t.value.slice(0, a) + em + t.value.slice(b); t.focus(); t.setSelectionRange(a + em.length, a + em.length); autosize();
-}));
+}, { multi: true }));  // в чате окошко не закрывается после выбора — можно набрать несколько
 
 function renderBar() {
   const bar = $('bar');
@@ -928,4 +930,13 @@ renderList();
 connect();
 const m = location.hash.match(/^#c(\d+)$/);
 if (m && convs.has(+m[1])) openConv(+m[1]);
+// #u<id> — «написать» человеку (из общего поиска портала): личная переписка, новая или уже начатая
+const mu = location.hash.match(/^#u(\d+)$/);
+if (mu) openDm(+mu[1]);
+// поиск открыли прямо в чате — меняется только адрес после #
+window.addEventListener('hashchange', () => {
+  const u = location.hash.match(/^#u(\d+)$/), c = location.hash.match(/^#c(\d+)$/);
+  if (u) openDm(+u[1]);
+  else if (c && convs.has(+c[1]) && (!cur || cur.id !== +c[1])) openConv(+c[1]);
+});
 })();

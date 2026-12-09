@@ -1,0 +1,142 @@
+/* Сотрудники учреждений — список и карточка (people.js), файл staff-card.css. Свои цвета с запасными значениями: файл подключается и в
+   портале, и в «TO DO», «Mercury», «Athena», где переменные оформления называются по-разному. */
+.psp, .psp-card {
+  --psp-bg: var(--panel, #fff); --psp-ink: var(--ink, #0f172a); --psp-muted: var(--muted, #5b6880);
+  --psp-line: var(--line, #d9dfe8); --psp-hover: var(--hover, #f1f5f9); --psp-accent: var(--accent, #0b8a8f);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .psp, :root:not([data-theme="light"]) .psp-card {
+    --psp-bg: var(--panel, #111a2b); --psp-ink: var(--ink, #e5ebf2); --psp-muted: var(--muted, #94a3b8);
+    --psp-line: var(--line, #243149); --psp-hover: var(--hover, #1a2539); }
+}
+[data-theme="dark"] .psp, [data-theme="dark"] .psp-card {
+  --psp-bg: var(--panel, #111a2b); --psp-ink: var(--ink, #e5ebf2); --psp-muted: var(--muted, #94a3b8);
+  --psp-line: var(--line, #243149); --psp-hover: var(--hover, #1a2539);
+}
+.psp { color: var(--psp-ink); }
+.psp-bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid var(--psp-line); border-radius: 12px;
+  background: var(--psp-bg); margin-bottom: 12px; }
+.psp-bar svg { width: 18px; height: 18px; color: var(--psp-muted); flex: none; }
+.psp-bar .psp-q { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; font-size: 15px; padding: 4px 0; box-shadow: none; }
+.psp-n { color: var(--psp-muted); font-size: 12.5px; white-space: nowrap; }
+.psp-list { border: 1px solid var(--psp-line); border-radius: 12px; background: var(--psp-bg); overflow: hidden; }
+.psp-row { display: grid; grid-template-columns: 36px minmax(200px, 1.3fr) minmax(160px, 1fr) auto; align-items: center; gap: 12px;
+  width: 100%; padding: 9px 14px; border: 0; border-top: 1px solid var(--psp-line); background: none; color: inherit; font: inherit;
+  text-align: left; cursor: pointer; }
+.psp-row:first-child { border-top: 0; }
+.psp-row:hover, .psp-row:focus-visible { background: var(--psp-hover); outline: none; }
+.psp-av { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%;
+  background: color-mix(in srgb, var(--psp-accent) 16%, transparent); color: var(--psp-accent); font-size: 12px; font-weight: 700; }
+.psp-av.lg { width: 46px; height: 46px; font-size: 16px; flex: none; }
+.psp-main { display: flex; flex-direction: column; min-width: 0; }
+.psp-main b { font-weight: 600; }
+.psp-main small, .psp-meta { color: var(--psp-muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.psp-badges { display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
+.psp-badges code, .psp-card code { font-size: 12px; color: var(--psp-muted); }
+.psp-b { display: inline-block; padding: 0 8px; border-radius: 9px; background: color-mix(in srgb, var(--psp-accent) 14%, transparent);
+  color: var(--psp-accent); font-size: 11.5px; font-weight: 600; line-height: 19px; white-space: nowrap; }
+.psp-empty { padding: 22px; text-align: center; color: var(--psp-muted); }
+@media (max-width: 760px) { .psp-row { grid-template-columns: 32px minmax(0, 1fr); row-gap: 2px; } .psp-meta, .psp-badges { grid-column: 2; justify-content: flex-start; } .psp-meta:empty { display: none; } }
+
+/* карточка — справа поверх страницы */
+.psp-drawer { position: fixed; inset: 0; z-index: 1000; }
+.psp-back { position: absolute; inset: 0; background: rgba(6, 14, 28, .35); }
+.psp-card { position: absolute; top: 0; right: 0; bottom: 0; width: min(620px, 100vw); display: flex; flex-direction: column;
+  background: var(--psp-bg); color: var(--psp-ink); box-shadow: -18px 0 40px rgba(6, 14, 28, .25); animation: psp-in .16s ease-out;
+  font-size: 14px; line-height: 1.45; }
+@keyframes psp-in { from { transform: translateX(28px); opacity: .5; } }
+.psp-loading { padding: 40px; text-align: center; color: var(--psp-muted); }
+.psp-h { display: flex; align-items: flex-start; gap: 12px; padding: 18px 18px 12px; border-bottom: 1px solid var(--psp-line); }
+.psp-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.psp-who b { font-size: 18px; }
+.psp-who small { color: var(--psp-muted); }
+.psp-line a { color: var(--psp-accent); }
+.psp-x { width: 32px; height: 32px; border: 1px solid var(--psp-line); border-radius: 8px; background: none; color: var(--psp-muted); cursor: pointer; flex: none; }
+.psp-x:hover { color: var(--psp-ink); background: var(--psp-hover); }
+.psp-tabs { display: flex; gap: 4px; padding: 8px 14px 0; border-bottom: 1px solid var(--psp-line); overflow-x: auto; }
+.psp-tabs button { padding: 8px 12px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--psp-muted); font: inherit;
+  font-weight: 600; cursor: pointer; white-space: nowrap; }
+.psp-tabs button[aria-selected="true"] { color: var(--psp-accent); border-bottom-color: var(--psp-accent); }
+.psp-tabs button span { padding: 0 6px; border-radius: 8px; background: var(--psp-hover); font-size: 11.5px; }
+.psp-body { flex: 1; overflow-y: auto; padding: 14px 18px 28px; }
+.psp-body h4 { margin: 16px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--psp-muted); }
+.psp-t { width: 100%; border-collapse: collapse; }
+.psp-t th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--psp-muted); padding: 6px 8px; }
+.psp-t td { padding: 8px; border-top: 1px solid var(--psp-line); vertical-align: top; }
+.psp-t td small, .psp-l small { display: block; color: var(--psp-muted); font-size: 12px; }
+.psp-t a, .psp-l a, .psp-go a { color: var(--psp-accent); text-decoration: none; }
+.psp-t a:hover, .psp-l a:hover, .psp-go a:hover { text-decoration: underline; }
+.psp-l { list-style: none; margin: 0; padding: 0; }
+.psp-l li { padding: 8px 0; border-top: 1px solid var(--psp-line); }
+.psp-l li:first-child { border-top: 0; }
+.psp-l li.closed { opacity: .6; }
+.psp-tag { display: inline-block; padding: 1px 9px; border-radius: 9px; background: var(--psp-hover); font-size: 12px; font-weight: 600; }
+.psp-tag.ok { color: #15803d; background: rgba(22, 163, 74, .14); }
+.psp-tag.warn { color: #b45309; background: rgba(217, 119, 6, .16); }
+.psp-tag.bad { color: #b91c1c; background: rgba(220, 38, 38, .14); }
+.psp-muted { color: var(--psp-muted); }
+
+/* «Показать ещё» — следующая страница списка */
+.psp .psp-more { display: block; width: 100%; margin: 8px 0 2px; justify-content: center; text-align: center; }
+
+/* учреждения слева, сотрудники выбранного справа — в своей панели с прокруткой (высота — people.js, fit) */
+.psp-wrap { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 14px; align-items: start; }
+.psp-one .psp-wrap { grid-template-columns: minmax(0, 1fr); }
+.psp-pane { min-width: 0; }
+.psp-list { overflow-y: auto; overscroll-behavior: contain; }
+.psp-orgs { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 2px; padding: 8px; overflow-y: auto;
+  border: 1px solid var(--psp-line); border-radius: 12px; background: var(--psp-bg); }
+.psp-addbtn { margin-top: 10px; padding: 8px 10px; border: 0; border-radius: 8px; background: var(--primary, #2563eb);
+  color: var(--primary-fg, #fff); font: inherit; font-weight: 600; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.psp-addbtn:hover { filter: brightness(1.08); }
+.psp-bar .psp-addbtn { margin: 0 0 0 8px; flex: none; }
+.psp-orgs-h { padding: 4px 8px 6px; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--psp-muted); }
+.psp-org { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border: 0; border-radius: 8px; background: none;
+  color: inherit; font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.psp-org span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.psp-org b { font-size: 12px; font-weight: 600; color: var(--psp-muted); font-variant-numeric: tabular-nums; }
+.psp-org:hover, .psp-org:focus-visible { background: var(--psp-hover); outline: none; }
+.psp-org[aria-pressed="true"] { background: color-mix(in srgb, var(--psp-accent) 14%, transparent); color: var(--psp-accent); font-weight: 600; }
+.psp-org[aria-pressed="true"] b { color: var(--psp-accent); }
+.psp-org[data-zero] { opacity: .45; }
+.psp-org:nth-child(2) { margin-bottom: 4px; }
+.psp-grp { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 7px 14px;
+  border-top: 1px solid var(--psp-line); background: color-mix(in srgb, var(--psp-hover) 70%, var(--psp-bg));
+  font-size: 12.5px; font-weight: 700; color: var(--psp-ink); }
+.psp-grp:first-child { border-top: 0; }
+.psp-grp span { font-weight: 600; color: var(--psp-muted); }
+.psp-grp + .psp-row { border-top: 1px solid var(--psp-line); }
+.psp-link { padding: 0; border: 0; background: none; color: var(--psp-accent); font: inherit; cursor: pointer; text-decoration: underline; }
+@media (max-width: 760px) {
+  .psp-wrap { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .psp-orgs { position: static; flex-direction: row; overflow-x: auto; padding: 6px; scrollbar-width: none; }
+  .psp-orgs-h { display: none; }
+  .psp-org { width: auto; flex: none; white-space: nowrap; }
+  .psp-org span { overflow: visible; }
+  .psp-org:nth-child(2) { margin-bottom: 0; }
+}
+
+/* телефон из AD: есть — обычным текстом, нет — «телефон отсутствует» приглушённо */
+.psp-ph { white-space: nowrap; }
+.psp-ph.none { color: var(--muted); font-style: italic; }
+
+/* увольнение: заявка заведена — красная плашка; нет — «Уволить…» (people.js obBar) */
+.psp-ob { display: block; margin: 0 16px 8px; padding: 8px 12px; border-radius: 8px; background: var(--danger-soft); color: var(--danger);
+  border: 1px solid var(--danger-line); font-size: 13px; text-decoration: none; }
+.psp-ob:hover { filter: brightness(.97); text-decoration: none; }
+.psp-ob-start { display: flex; align-items: center; gap: 10px; justify-content: flex-end; margin: 0 16px 8px; }
+.psp-ob-left { margin-right: auto; font-size: 12.5px; color: var(--danger); font-weight: 600; }
+.psp-ob-btn { padding: 4px 12px; border: 1px solid var(--danger-line); border-radius: 7px; background: var(--panel); color: var(--danger);
+  font: 600 12.5px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+.psp-ob-btn:hover { background: var(--danger-soft); }
+
+/* перевод: заявка заведена — плашка цвета раздела; «Перевести…» рядом с «Уволить…» (people.js trBar / obBar) */
+.psp-tr { background: color-mix(in srgb, var(--psp-accent) 9%, transparent); color: var(--psp-accent);
+  border-color: color-mix(in srgb, var(--psp-accent) 35%, transparent); }
+.psp-tr-btn { border-color: color-mix(in srgb, var(--psp-accent) 45%, transparent); color: var(--psp-accent); }
+.psp-tr-btn:hover { background: color-mix(in srgb, var(--psp-accent) 10%, transparent); }
+/* вкладка «Переводы»: дата · откуда → куда */
+.psp-mv li { line-height: 1.5; }
+.psp-mv-d { display: inline-block; min-width: 82px; color: var(--psp-muted); font-variant-numeric: tabular-nums; }
+.psp-mv-a { color: var(--psp-muted); }
+.psp-mv-ar { color: var(--psp-accent); font-weight: 700; padding: 0 2px; }

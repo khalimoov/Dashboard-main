@@ -1,0 +1,49 @@
+{% extends "tasks/base.html" %}
+{% block content %}
+<div class="tk-head"><div class="tk-title"><h1>Настройки</h1><span class="muted">{{ tk.org.name }}</span></div></div>
+<div class="tk-pad tk-narrow">
+  <div class="panel"><div class="panel-h"><h2>Группы</h2></div>
+    <table class="t mid hover">
+      <thead><tr><th>Группа</th><th>Ключ</th><th>Участников</th><th>Задач</th><th></th></tr></thead>
+      <tbody>{% for t in all_teams %}
+        <tr onclick="location.href='{{ BASE }}/settings/team/{{ t.key }}'"{% if t.archived_at %} class="gone"{% endif %}>
+          <td><span class="tk-team-dot tk-c{{ t.color }}"></span> <b>{{ t.name }}</b>{% if t.requests %} <span class="tag">заявки</span>{% endif %}{% if t.is_private %} <span class="tag">закрытая</span>{% endif %}{% if t.archived_at %} <span class="tag">архив</span>{% endif %}</td>
+          <td class="mono">{{ t.key }}</td><td>{{ t.n_members }}</td><td>{{ t.n_issues }}</td><td class="act"><a class="btn sm" href="{{ BASE }}/settings/team/{{ t.key }}">Настроить</a></td></tr>
+      {% else %}<tr><td colspan="5" class="empty">Групп пока нет.</td></tr>{% endfor %}</tbody>
+    </table>
+    {% if tk.settings %}
+    <form method="post" class="panel-b tk-form-row">
+      <label class="f tk-grow"><span>Новая группа</span><input type="text" name="name" required placeholder="Например: Сети и связь"></label>
+      <label class="f" style="width:110px"><span>Ключ</span><input type="text" name="key" required maxlength="6" placeholder="SET" class="mono" style="text-transform:uppercase"></label>
+      <label class="tk-inline"><input type="checkbox" name="private" value="1"> закрытая</label>
+      <label class="tk-inline" title="Статусы: Новая, В работе, Ждёт пользователя, В ремонте, Выполнена, Отменена"><input type="checkbox" name="requests" value="1"> принимает заявки</label>
+      <button class="btn primary">Завести</button>
+    </form>
+    {% endif %}
+  </div>
+
+  {% if tk.settings %}
+  <div class="panel"><div class="panel-h"><h2>Заявки пользователей</h2></div>
+    <div class="panel-b tk-form-row"><span class="tk-grow muted">Справочники формы заявки — оборудование, программы, виды проблем{% if standalone %} — и учёт техники (ПК и оборудование с инв. номерами){% endif %}.</span>
+      <a class="btn" href="{{ BASE }}/settings/requests">Справочники заявок</a>{% if standalone %}<a class="btn" href="{{ BASE }}/settings/requests?tab=devices">Техника</a>{% endif %}</div></div>
+  {% endif %}
+
+  <div class="panel" id="labels"><div class="panel-h"><h2>Общие метки</h2></div>
+    <div class="panel-b tk-labels-edit">
+      {% for lb in common_labels %}
+      <form method="post" class="tk-label-row">
+        <input type="hidden" name="id" value="{{ lb.id }}">
+        <span class="tk-label tk-lc{{ lb.color }}"><i></i>{{ lb.name }}</span><small class="muted">{{ lb.n }} задач</small>
+        {% if tk.settings %}<input type="text" name="name" value="{{ lb.name }}" aria-label="Название метки" required>
+        <select name="color" aria-label="Цвет">{% for c in range(8) %}<option value="{{ c }}"{{ ' selected' if c == lb.color }}>цвет {{ c + 1 }}</option>{% endfor %}</select>
+        <button class="btn sm" name="act" value="label">Сохранить</button>
+        <button class="btn sm ghost danger" name="act" value="label_del" onclick="return confirm('Удалить метку у всех задач?')">Удалить</button>{% endif %}
+      </form>
+      {% else %}<p class="muted">Общих меток нет.</p>{% endfor %}
+      {% if tk.settings %}<form method="post" class="tk-label-row"><input type="hidden" name="act" value="label">
+        <input type="text" name="name" placeholder="Новая метка" required><select name="color" aria-label="Цвет">{% for c in range(8) %}<option value="{{ c }}">цвет {{ c + 1 }}</option>{% endfor %}</select>
+        <button class="btn sm">Добавить</button></form>{% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

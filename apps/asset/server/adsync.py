@@ -25,8 +25,10 @@ employeeType) стоит условленное значение — так ад
 
     вкладка «Организация»  title            Должность
                            department       Отдел
-                           company          Организация -> Подразделение
+                           company          Организация (у всех РУ "Кызылкум")
+                           division         Подразделение (с 03.12.2026; раньше — из company)
                            physicalDeliveryOfficeName  Комната -> Кабинет
+    атрибут                employeeType     Тип (snp, udf…)
 
 Отделы и подразделения, которых в учёте ещё нет, заводятся сами.
 Кабинет новым не заводится: берётся место из справочника (см. _match_place),
@@ -35,6 +37,7 @@ employeeType) стоит условленное значение — так ад
 за ним может числиться техника.
 """
 import datetime
+import json
 import re
 import secrets
 
@@ -43,7 +46,7 @@ from ldap3.utils.dn import parse_dn
 
 # Атрибуты, которые забираем из домена
 ATTRS = ["givenName", "initials", "sn", "telephoneNumber", "mail",
-         "title", "department", "company", "displayName", "cn",
+         "title", "department", "company", "division", "employeeType", "displayName", "cn",
          "physicalDeliveryOfficeName",
          "sAMAccountName", "objectGUID", "userAccountControl"]
 
@@ -409,6 +412,8 @@ def fetch(cfg, limit=0, info=None):
                 "position": _one(a, "title"),
                 "department": _one(a, "department"),
                 "company": _one(a, "company"),
+                "division": _one(a, "division"),
+                "emp_type": _one(a, "employeeType"),
                 "phone": _one(a, "telephoneNumber"),
                 "email": _one(a, "mail"),
                 "office": _one(a, "physicalDeliveryOfficeName"),
@@ -562,12 +567,140 @@ def _new_id(prefix):
     return prefix + secrets.token_hex(6)
 
 
+# кавычки любого вида: в AD одно и то же подразделение пишут и «Рудник "Пистали"», и «Рудник Пистали»
+_QUOTES = re.compile("[\"'`\u00ab\u00bb\u201c\u201d\u201e\u201f\u2018\u2019\u201a]")
+
+
+def name_key(s):
+    """Название для сравнения: без кавычек, регистра, лишних пробелов и точки в конце."""
+    return " ".join(_QUOTES.sub(" ", s or "").split()).lower().rstrip(" .")
+
+
 def _find_ref(cur, table, name, org_id):
-    """Ищет справочник учреждения по названию, без учёта регистра и лишних пробелов."""
-    cur.execute("select id from %s where org_id = %%s and lower(btrim(name)) = lower(btrim(%%s))"
-                % table, (org_id, name))
-    r = cur.fetchone()
-    return r["id"] if r else None
+    """Ищет справочник учреждения по названию — без учёта кавычек, регистра и лишних пробелов.
+    У подразделения ещё и по вторым именам (aliases): названиям, слитым в него (merge_division)."""
+    key = name_key(name)
+    if not key:
+        return None
+    div = table == "division"
+    cur.execute("select id, name%s from %s where org_id = %%s order by id" % (", aliases" if div else "", table),
+                (org_id,))
+    rows = cur.fetchall()
+    for r in rows:
+        if name_key(r["name"]) == key:
+            return r["id"]
+    for r in rows if div else ():
+        if any(name_key(a) == key for a in (r["aliases"] or [])):
+            return r["id"]
+    return None
+
+
+def _ref_tables(cur, col):
+    """Таблицы с колонкой col (division_id, department_id), кроме самих справочников."""
+    cur.execute("""select c.table_name from information_schema.columns c
+                     join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name
+                    where c.table_schema = current_schema() and c.column_name = %s and t.table_type = 'BASE TABLE'
+                      and c.table_name not in ('division', 'department')""", (col,))
+    return [r["table_name"] for r in cur.fetchall()]
+
+
+def merge_department(cur, src, dst):
+    """Отдел src -> dst: всё, что было записано на src, переходит на dst; src удаляется."""
+    if src == dst:
+        return
+    for t in _ref_tables(cur, "department_id"):
+        cur.execute('update "%s" set department_id = %%s where department_id = %%s' % t, (dst, src))
+    cur.execute("""update ip_reserved set data = jsonb_set(data, '{departmentId}', to_jsonb(%s::text))
+                    where data->>'departmentId' = %s""", (dst, src))
+    cur.execute("delete from department where id = %s", (src,))
+
+
+def merge_division(cur, src, dst):
+    """Подразделение src -> dst (одно учреждение): сотрудники, техника, здания, списания, резерв IP.
+    Отделы src переходят к dst, одноимённые там — сливаются. Название src (и его вторые имена) становится
+    вторым именем dst: загрузка из AD с такой «Организацией» попадёт в dst, а не заведёт src снова."""
+    if src == dst:
+        return
+    cur.execute("select id, name, aliases, org_id from division where id = any(%s)", ([src, dst],))
+    rows = {r["id"]: r for r in cur.fetchall()}
+    if src not in rows or dst not in rows or rows[src]["org_id"] != rows[dst]["org_id"]:
+        raise ValueError("Подразделение не найдено")
+    for t in _ref_tables(cur, "division_id"):
+        cur.execute('update "%s" set division_id = %%s where division_id = %%s' % t, (dst, src))
+    cur.execute("""update ip_reserved set data = jsonb_set(data, '{divisionId}', to_jsonb(%s::text))
+                    where data->>'divisionId' = %s""", (dst, src))
+    cur.execute("select id, name from department where division_id = %s", (dst,))
+    have = {name_key(r["name"]): r["id"] for r in cur.fetchall()}
+    cur.execute("select id, name from department where division_id = %s order by id", (src,))
+    for d in cur.fetchall():
+        k = name_key(d["name"])
+        if k in have:
+            merge_department(cur, d["id"], have[k])
+        else:
+            cur.execute("update department set division_id = %s where id = %s", (dst, d["id"]))
+            have[k] = d["id"]
+    seen, keep = {name_key(rows[dst]["name"])}, []
+    for n in [rows[src]["name"]] + list(rows[src]["aliases"] or []) + list(rows[dst]["aliases"] or []):
+        k = name_key(n)
+        if k and k not in seen:
+            seen.add(k)
+            keep.append(" ".join(str(n).split()))
+    cur.execute("update division set aliases = %s where id = %s", (json.dumps(keep, ensure_ascii=False), dst))
+    cur.execute("delete from division where id = %s", (src,))
+
+
+def dedupe(cur, org_id):
+    """Сливает одинаковые подразделения учреждения («Рудник Пистали» и «Рудник "Пистали"»; и то, что совпало
+    со вторым именем другого) и одинаковые отделы внутри подразделения. Остаётся то, на чём больше людей и
+    техники. -> строки для журнала."""
+    log = []
+    cur.execute("""select d.id, d.name, d.aliases,
+                          (select count(*) from person p where p.division_id = d.id)
+                        + (select count(*) from item i where i.division_id = d.id) as n
+                     from division d where d.org_id = %s order by d.id""", (org_id,))
+    divs = cur.fetchall()
+    owner = {}                                   # второе имя -> подразделение, которому оно принадлежит
+    for r in divs:
+        for a in r["aliases"] or []:
+            owner.setdefault(name_key(a), r)
+    groups = {}
+    for r in divs:
+        k = name_key(r["name"])
+        if k:
+            groups.setdefault(k, []).append(r)
+    gone = {}                                    # слитое -> куда слили (цепочкой)
+    for k, g in groups.items():
+        if k in owner and owner[k] not in g:     # «РУ Кызылкум» уже слили в другое — туда же и воскресшее
+            g = [owner[k]] + g
+        elif len(g) > 1:
+            g = sorted(g, key=lambda r: -r["n"])
+        else:
+            continue
+        dst = g[0]["id"]
+        while dst in gone:
+            dst = gone[dst]
+        for r in g[1:]:
+            if r["id"] == dst or r["id"] in gone:
+                continue
+            merge_division(cur, r["id"], dst)
+            gone[r["id"]] = dst
+            log.append("подразделение «%s» объединено с «%s»" % (r["name"], g[0]["name"]))
+    cur.execute("""select d.id, d.name, coalesce(d.division_id, '') as div,
+                          (select count(*) from person p where p.department_id = d.id)
+                        + (select count(*) from item i where i.department_id = d.id) as n
+                     from department d where d.org_id = %s order by d.id""", (org_id,))
+    groups = {}
+    for r in cur.fetchall():
+        k = name_key(r["name"])
+        if k:
+            groups.setdefault((r["div"], k), []).append(r)
+    for g in groups.values():
+        if len(g) > 1:
+            g.sort(key=lambda r: -r["n"])
+            for r in g[1:]:
+                merge_department(cur, r["id"], g[0]["id"])
+                log.append("отдел «%s» объединён с «%s»" % (r["name"], g[0]["name"]))
+    return log
 
 
 def _norm(s):
@@ -644,10 +777,10 @@ def _find_dep(cur, name, div_id, org_id):
     Подразделения у человека нет — неразмеченный или единственный одноимённый;
     если их несколько в разных подразделениях, чужой наугад не берём.
     """
-    cur.execute("""select id, division_id from department
-                    where org_id = %s and lower(btrim(name)) = lower(btrim(%s))
-                    order by division_id nulls first, id""", (org_id, name))
-    found = cur.fetchall()
+    key = name_key(name)
+    cur.execute("""select id, name, division_id from department where org_id = %s
+                    order by division_id nulls first, id""", (org_id,))
+    found = [r for r in cur.fetchall() if name_key(r["name"]) == key]
     if not div_id:
         free = [r for r in found if not r["division_id"]]
         if free:
@@ -663,48 +796,44 @@ def _find_dep(cur, name, div_id, org_id):
     return None
 
 
-def sync(cur, cfg, org_id):
-    """Переносит выборку AD в справочник пользователей учреждения."""
-    people = fetch(cfg)
+def sync(cur, cfg, org_id, people=None):
+    """Переносит выборку AD в справочник пользователей учреждения.
+
+    people — уже прочитанные учётки (в портале — одна загрузка AD на все разделы, portal/apps.py AssetApp.ad_sync);
+    без них — своё чтение по настройкам cfg.
+    """
+    if people is None:
+        people = fetch(cfg)
     log = []
     stats = {"found": len(people), "added": 0, "updated": 0, "skipped": 0,
              "divisions": 0, "departments": 0, "places": 0}
+    # одинаковые подразделения — в одно; сбой слияния не должен останавливать саму загрузку
+    cur.execute("savepoint dedupe")
+    try:
+        log.extend(dedupe(cur, org_id))
+        cur.execute("release savepoint dedupe")
+    except Exception as e:  # noqa: BLE001
+        cur.execute("rollback to savepoint dedupe")
+        log.append("объединение одинаковых подразделений не удалось: %s" % e)
     rooms = _place_index(cur, org_id)
     missed = {}   # (комната, почему) -> сколько человек: в журнал одной строкой
+    elsewhere = {}  # учреждение -> имена: учётка уже числится там (папки AD учреждений пересекаются)
+    stats["elsewhere"] = 0
 
     for p in people:
         if not p["name"]:
             stats["skipped"] += 1
             log.append("пропущен: у записи нет ни имени, ни фамилии")
             continue
-
-        div_id = dep_id = None
-        if p["company"]:
-            div_id = _find_ref(cur, "division", p["company"], org_id)
-            if not div_id:
-                div_id = _new_id("d")
-                cur.execute("insert into division (id, name, org_id) values (%s,%s,%s)",
-                            (div_id, p["company"].strip(), org_id))
-                stats["divisions"] += 1
-                log.append("новое подразделение: " + p["company"].strip())
-        if p["department"]:
-            dep_id = _find_dep(cur, p["department"], div_id, org_id)
-            if not dep_id:
-                dep_id = _new_id("p")
-                cur.execute("insert into department (id, name, org_id, division_id) values (%s,%s,%s,%s)",
-                            (dep_id, p["department"].strip(), org_id, div_id))
-                stats["departments"] += 1
-                log.append("новый отдел: " + p["department"].strip() +
-                           (" (" + p["company"].strip() + ")" if div_id else ""))
-
-        # кабинет — только из уже заведённых мест: опечатка в домене не должна
-        # плодить на плане помещения
-        place_id, why = _match_place(rooms, p.get("office"), div_id)
-        if place_id:
-            stats["places"] += 1
-        elif why:
-            k = (p["office"].strip(), why)
-            missed[k] = missed.get(k, 0) + 1
+        # objectGUID у человека один на всю базу (person_ad_guid_idx): если он уже в другом учреждении —
+        # второй раз не заводим (раньше загрузка падала на этом целиком), а говорим, где он
+        if p["guid"]:
+            cur.execute("select org_id from person where ad_guid = %s", (p["guid"],))
+            r = cur.fetchone()
+            if r and r["org_id"] != org_id:
+                elsewhere.setdefault(r["org_id"], []).append(p["name"])
+                stats["elsewhere"] += 1
+                continue
 
         # ищем, кого обновляем: сначала по GUID, потом по почте, потом по ФИО
         pid = None
@@ -724,24 +853,67 @@ def sync(cur, cfg, org_id):
             r = cur.fetchone()
             pid = r["id"] if r else None
 
+        div_id = dep_id = None
+        # Подразделение — атрибут division (с 03.12.2026). company — «Организация», у всех РУ "Кызылкум",
+        # подразделений не заводит. division в AD пуст — у человека остаётся прежнее подразделение.
+        div_name = (p.get("division") or "").strip()
+        if not div_name and pid:
+            cur.execute("select p.division_id, d.name from person p left join division d on d.id = p.division_id "
+                        "where p.id = %s", (pid,))
+            r = cur.fetchone()
+            if r and r["division_id"]:
+                div_id, div_name = r["division_id"], r["name"] or ""
+        elif div_name:
+            div_id = _find_ref(cur, "division", div_name, org_id)
+            if not div_id:
+                div_id = _new_id("d")
+                cur.execute("insert into division (id, name, org_id) values (%s,%s,%s)",
+                            (div_id, div_name, org_id))
+                stats["divisions"] += 1
+                log.append("новое подразделение: " + div_name)
+        if p["department"]:
+            dep_id = _find_dep(cur, p["department"], div_id, org_id)
+            if not dep_id:
+                dep_id = _new_id("p")
+                cur.execute("insert into department (id, name, org_id, division_id) values (%s,%s,%s,%s)",
+                            (dep_id, p["department"].strip(), org_id, div_id))
+                stats["departments"] += 1
+                log.append("новый отдел: " + p["department"].strip() +
+                           (" (" + div_name + ")" if div_id else ""))
+
+        # кабинет — только из уже заведённых мест: опечатка в домене не должна
+        # плодить на плане помещения
+        place_id, why = _match_place(rooms, p.get("office"), div_id)
+        if place_id:
+            stats["places"] += 1
+        elif why:
+            k = (p["office"].strip(), why)
+            missed[k] = missed.get(k, 0) + 1
+
+        company, emp_type = (p.get("company") or "").strip(), (p.get("emp_type") or "").strip()
         if pid:
             cur.execute("""update person set name = %s, position = %s, division_id = %s,
                                   department_id = %s, phone = %s, email = %s,
-                                  place_id = coalesce(%s, place_id),
+                                  place_id = coalesce(%s, place_id), company = %s, emp_type = %s,
                                   ad_guid = coalesce(%s, ad_guid), ad_synced_at = now()
                             where id = %s""",
                         (p["name"], p["position"], div_id, dep_id, p["phone"], p["email"],
-                         place_id, p["guid"] or None, pid))
+                         place_id, company, emp_type, p["guid"] or None, pid))
             stats["updated"] += 1
         else:
             cur.execute("""insert into person (id, name, position, division_id, department_id,
-                                               phone, email, place_id, ad_guid, ad_synced_at, org_id)
-                           values (%s,%s,%s,%s,%s,%s,%s,%s,%s, now(), %s)""",
+                                               phone, email, place_id, company, emp_type, ad_guid, ad_synced_at, org_id)
+                           values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s, now(), %s)""",
                         (_new_id("u"), p["name"], p["position"], div_id, dep_id,
-                         p["phone"], p["email"], place_id, p["guid"] or None, org_id))
+                         p["phone"], p["email"], place_id, company, emp_type, p["guid"] or None, org_id))
             stats["added"] += 1
             log.append("добавлен: " + p["name"])
 
+    for oid, names in elsewhere.items():
+        cur.execute("select name from org where id = %s", (oid,))
+        o = cur.fetchone()
+        log.append("уже числятся в учреждении «%s» — не добавлены второй раз: %d чел. (%s%s)"
+                   % (o["name"] if o else oid, len(names), ", ".join(names[:5]), " и др." if len(names) > 5 else ""))
     for (office, why), n in sorted(missed.items()):
         log.append("кабинет «%s»: %s — у %d чел. остался прежний" % (office, why, n))
     if any(why != "нет в справочнике «Место»" for _, why in missed):

@@ -1,4 +1,4 @@
-{% extends 'base.html' %}{% block title %}{{ cat.name }}{% endblock %}
+{% extends 'base.html' %}{% from '_status.html' import store_status_tags with context %}{% block title %}{{ cat.name }}{% endblock %}
 {% block body %}
 <div class="head">
   <div><h1>{{ cat.name }}</h1><div class="sub">{{ rows|length }} найдено</div></div>
@@ -20,6 +20,7 @@
       <a class="chip {{ 'on' if not status }}" href="{{ base }}">Все</a>
       <a class="chip {{ 'on' if status == 'done' }}" href="{{ base }}&status=done">Скан приложен <i>{{ counts.done }}</i></a>
       <a class="chip {{ 'on' if status == 'created' }} {{ 'hot' if counts.created }}" href="{{ base }}&status=created">Без скана <i>{{ counts.created }}</i></a>
+      {% for k, v in REFUSALS.items() if counts[k] or status == k %}<a class="chip refusal {{ 'on' if status == k }}" href="{{ base }}&status={{ k }}">{{ v }} <i>{{ counts[k] }}</i></a>{% endfor %}
     </div>
   </form>
   {% if rows %}
@@ -34,7 +35,7 @@
       <td>{% if r.action == 'revoke' %}<span class="tag revoke">Прекращение</span>{% else %}<span class="tag store">Доступ</span>{% endif %}</td>
       <td>{% for e in r.employees %}<div><b>{% if e.person_id and can('persons') %}<a href="{{ B }}/persons/{{ e.person_id }}" onclick="event.stopPropagation()">{{ e.short_fio or e.fio }}</a>{% else %}{{ e.short_fio or e.fio }}{% endif %}</b> <span class="muted small">{{ e.position }}{% if e.subdivision %}, {{ e.subdivision }}{% endif %}</span></div>{% endfor %}</td>
       <td class="small">{{ r.display_label or '—' }}</td>
-      <td>{% if r.status == 'done' %}<span class="tag st-done">Приложен</span>{% else %}<span class="tag st-created">Без скана</span>{% endif %}</td>
+      <td class="st-cell">{{ store_status_tags(r, short=True) }}</td>
       <td class="small muted">{{ r.author or '' }}</td>
     </tr>
     {% endfor %}

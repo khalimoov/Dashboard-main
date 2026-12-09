@@ -5,10 +5,12 @@
 в GRANTS (пользователи и учреждения портала, история приложений для журналов портала).
 
     <admin>_core     портал            схема core
-    <admin>_zayavki  «Заявки ИТ»       схема zayavki
-    <admin>_asset    «Учёт ИТ»         схема asset
+    <admin>_zayavki  «Mercury»       схема zayavki
+    <admin>_asset    «Athena»         схема asset
     <admin>_links    «Ссылки»          схема links
     <admin>_chat     чат               схема chat
+    <admin>_kb       база знаний       схема kb
+    <admin>_tasks    «Задачи»          схема tasks
 
 <admin> — общий пользователь из config.ini ([database] user, обычно it_ngmk). Он остаётся «хозяином»: состоит во всех
 ролях приложений и читает всё — им делаются резервные копии, перенос данных и обслуживание; сами приложения
@@ -25,12 +27,28 @@ GRANTS = {
         ("SELECT", "core.orgs"),
         ("SELECT", "core.settings"),                   # подключение к AD
         ("SELECT, INSERT, UPDATE", "core.org_settings"),  # папки и исключения AD учреждений
+        ("SELECT, INSERT, REFERENCES", "core.employees"),  # общий список сотрудников (portal/employees.py link_apps)
     ],
     "asset": [
         ("SELECT, REFERENCES", "core.users"),
         ("SELECT", "core.orgs"),
+        ("SELECT, INSERT, REFERENCES", "core.employees"),
     ],
     "links": [],
+    "kb": [],
+    # «Задачи»: исполнители и учреждения — портала; ПК и инв. номера заявок — записи «Athena»,
+    # ремонт меняет их статус и пишет строку в их историю (portal/tasks/host.py)
+    "tasks": [
+        ("SELECT (id), REFERENCES (id)", "core.users"),
+        ("SELECT (id), REFERENCES (id)", "core.orgs"),
+        ("SELECT, INSERT, UPDATE, REFERENCES", "core.employees"),  # «Для кого», за кем техника; без AD — вручную
+        ("SELECT", "asset.item"), ("SELECT", "asset.item_type"), ("SELECT", "asset.category"),
+        ("SELECT", "asset.registry"), ("SELECT", "asset.model"), ("SELECT", "asset.person"),
+        ("SELECT", "asset.department"), ("SELECT", "asset.place"), ("SELECT", "asset.spec"),
+        ("SELECT (id, core_user_id, role_id, is_master, active)", "asset.staff"),
+        ("UPDATE (status, status_date, status_note, master_id, updated_at, updated_by_name)", "asset.item"),
+        ("INSERT", "asset.item_history"), ("UPDATE", "asset.item_history_id_seq"),
+    ],  # авторов и правщиков (core.users) портал берёт сам — по id, без чтения чужой схемы
     # чат ссылается на пользователей портала; ФИО, фото и статус берёт сам портал (core), чату они не нужны —
     # только id и «активен» (канал «для всех»), без паролей
     "chat": [

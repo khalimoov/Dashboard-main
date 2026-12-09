@@ -150,7 +150,24 @@ def api_state():
                     b=(last["body"] or "")[:200], f=last["file"] or "", at=last["created_at"].isoformat())
     ev = events_url()
     wait = (ev if ev.startswith("http") else _base() + ev) + "/wait" if ev else ""
-    return jsonify(n=store.unread_total(cdb, d["user_id"]), last=last, wait=wait, name=d["name"])
+    return jsonify(n=store.unread_total(cdb, d["user_id"]), last=last, wait=wait, name=d["name"],
+                   tasks=_tasks_state(db, d["user_id"]))
+
+
+def _tasks_state(db, user_id):
+    """«TO DO» для программы: непрочитанное во «Входящих» и самое новое — {n, last: {id, at, title, body, url}}.
+    Раздел не открыт — None (программа о «TO DO» молчит)."""
+    from .. import tasks
+    from ..tasks import inbox as tinbox
+    u = db.one("SELECT id, is_admin, is_lead, can_tasks FROM users WHERE id = :id", id=user_id)
+    if not tasks.can_use(u):
+        return None
+    try:
+        tdb = tasks.get_db()
+        n = tinbox.count(tdb, user_id)
+        return dict(n=n, last=tinbox.last_unread(tdb, user_id) if n else None)
+    except Exception:  # noqa: BLE001 — сбой «TO DO» не должен ломать уведомления чата
+        return None
 
 
 @bp.route("/api/device/forget", methods=["POST"])

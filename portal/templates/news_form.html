@@ -43,6 +43,27 @@
         </div>
       </div>
 
+      {% set opts = poll.options if poll.options else [] %}
+      <div class="f poll-edit" id="pollEdit">
+        <label class="check poll-on"><input type="checkbox" name="poll_on" value="1" id="pollOn"{% if poll.on %} checked{% endif %}> <b>Добавить опрос</b> <span class="muted">— сотрудники ответят прямо в новости</span></label>
+        <div class="poll-edit-b" id="pollBody">
+          {% if poll.locked %}<div class="flash warn small">Уже проголосовали: {{ poll.total }}. Варианты можно переименовать и добавить; убранный вариант удалится вместе с голосами за него. «Несколько вариантов» и «анонимный» менять уже нельзя.</div>{% endif %}
+          <label class="f"><span>Вопрос</span><input type="text" name="poll_q" maxlength="200" value="{{ poll.question }}" placeholder="Пусто — вопросом станет заголовок новости"></label>
+          <div class="f"><span>Варианты ответа</span>
+            <div class="poll-opts" id="pollOpts">
+              {% for o in opts %}<div class="poll-o"><input type="hidden" name="opt_id" value="{{ o.id or '' }}"><input type="text" name="opt_text" maxlength="200" value="{{ o.text }}" placeholder="Вариант {{ loop.index }}">{% if o.n %}<small class="muted">{{ o.n }} гол.</small>{% endif %}<button type="button" class="btn icon sm ghost poll-x" title="Убрать вариант" aria-label="Убрать вариант">×</button></div>{% endfor %}
+              {% for i in range(opts|length, [opts|length + 1, 3]|max) %}<div class="poll-o"><input type="hidden" name="opt_id" value=""><input type="text" name="opt_text" maxlength="200" placeholder="Вариант {{ i + 1 }}"><button type="button" class="btn icon sm ghost poll-x" title="Убрать вариант" aria-label="Убрать вариант">×</button></div>{% endfor %}
+            </div>
+            <button type="button" class="btn sm" id="pollAdd" data-max="{{ poll_max }}">+ Вариант</button>
+          </div>
+          <div class="poll-flags">
+            <label class="check"><input type="checkbox" name="poll_multi" value="1"{% if poll.multi %} checked{% endif %}{% if poll.locked %} disabled{% endif %}> Можно выбрать несколько вариантов</label>
+            <label class="check" title="Никто, даже автор, не увидит, кто как ответил"><input type="checkbox" name="poll_anon" value="1"{% if poll.anonymous %} checked{% endif %}{% if poll.locked %} disabled{% endif %}> Анонимный — не показывать, кто как голосовал</label>
+            <label class="f poll-until"><span>Голосование до (включительно)</span><input type="date" name="poll_until" value="{{ poll.until }}"><small>Пусто — пока не закроете вручную</small></label>
+          </div>
+        </div>
+      </div>
+
       <label class="check"><input type="checkbox" name="pinned" value="1"{% if n and n.pinned %} checked{% endif %}> Закрепить — новость всегда будет сверху</label>
     </div>
     <div class="panel-b news-form-f">
@@ -53,6 +74,30 @@
 </div>
 {% endblock %}
 {% block scripts %}<script>
+(() => {  // опрос: показать/скрыть блок, добавить и убрать вариант
+  const on = document.getElementById('pollOn'), body = document.getElementById('pollBody'), list = document.getElementById('pollOpts'), add = document.getElementById('pollAdd');
+  if (!on) return;
+  const sync = () => { body.hidden = !on.checked; body.querySelectorAll('input[name=opt_text]').forEach(i => { i.required = false; }); };
+  on.addEventListener('change', () => { sync(); if (on.checked) { const i = list.querySelector('input[name=opt_text]'); if (i) i.focus(); } });
+  sync();
+  // «Опрос» как раздел — сразу с опросом
+  document.querySelectorAll('input[name=category]').forEach(r => r.addEventListener('change', () => { if (r.checked && r.value === 'poll' && !on.checked) { on.checked = true; sync(); } }));
+  add.addEventListener('click', () => {
+    if (list.children.length >= +add.dataset.max) return;
+    const row = list.lastElementChild.cloneNode(true);
+    row.querySelector('input[name=opt_id]').value = '';
+    const t = row.querySelector('input[name=opt_text]'); t.value = ''; t.placeholder = 'Вариант ' + (list.children.length + 1);
+    const n = row.querySelector('small'); if (n) n.remove();
+    list.appendChild(row); t.focus();
+  });
+  list.addEventListener('click', e => {
+    const x = e.target.closest('.poll-x'); if (!x) return;
+    const row = x.closest('.poll-o'), votes = row.querySelector('small');
+    if (votes && !confirm('За этот вариант уже голосовали. Убрать его вместе с голосами?')) return;
+    if (list.children.length > 2) row.remove(); else { row.querySelector('input[name=opt_text]').value = ''; row.querySelector('input[name=opt_id]').value = ''; }
+  });
+  list.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.name === 'opt_text') { e.preventDefault(); add.click(); } });
+})();
 (() => {
   const input = document.getElementById('nfIn'), list = document.getElementById('nfList'), drop = document.getElementById('nfDrop');
   const MAX = {{ max_mb }} * 1024 * 1024, MAXN = {{ max_files }};

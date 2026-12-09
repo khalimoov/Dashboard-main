@@ -26,7 +26,7 @@
 .pf-strow { display: flex; gap: 8px; margin-bottom: 12px; }
 .pf-strow input { flex: 1; min-width: 0; }
 .pf-embtn { width: 44px; height: 38px; flex: none; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel);
-  font: 20px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; cursor: pointer; }
+  font: 20px "Twemoji Country Flags", "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; cursor: pointer; }
 .pf-embtn:hover { border-color: var(--accent); }
 .pf-presets-h { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; font-size: 12.5px; font-weight: 600; color: var(--ink-2); margin-bottom: 6px; }
 .pf-link { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; font-weight: 500; cursor: pointer; }

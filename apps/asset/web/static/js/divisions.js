@@ -1,5 +1,5 @@
 /* Подразделения, отделы, места.
-   Часть страницы «Учёт ИТ-отдела»; порядок файлов задан в web/index.html. */
+   Часть страницы «Athena-отдела»; порядок файлов задан в web/index.html. */
 "use strict";
 
 /* ================== подразделения и отделы ================== */
@@ -188,14 +188,21 @@ function renderSimple(key){
     return head + (function(){
     var used = items.filter(function(i){ return i[conf.field]===o.id; }).length;
     var staff = conf.userField ? cfg.users.filter(function(u){ return u[conf.userField]===o.id; }).length : null;
+    /* у подразделения — его вторые имена: названия из AD, слитые в него кнопкой «Объединить» */
+    var al = key === "divisions" && (o.aliases||[]).length ? o.aliases : null;
     return '<tr data-id="'+esc(o.id)+'"><td class="num">'+(i+1)+'</td>'+
-      cellText(o.name)+
+      (al ? '<td title="'+esc(o.name+" · также: "+al.join(", "))+'">'+esc(o.name)+
+              ' <span class="chip" title="Так это подразделение называется в AD у части сотрудников">также: '+
+              esc(al.join(", "))+'</span></td>'
+          : cellText(o.name))+
       (conf.division ? '<td><select class="js-depdiv"'+(canDict(key)?'':' disabled')+'>'+
                        divOptions(o.divisionId||"")+'</select></td>' : '')+
       (staff===null ? '' : '<td>'+staff+'</td>')+'<td>'+used+'</td>'+
       acts(canDict(key)
-        ? ['<button class="ic js-ren" title="Переименовать">✎</button>',
-           '<button class="ic btn-danger js-del" title="Удалить">✕</button>']
+        ? (key === "divisions" && cfg.divisions.length > 1
+            ? ['<button class="ic js-merge" title="Объединить с другим подразделением">⇄</button>'] : []).concat(
+          ['<button class="ic js-ren" title="Переименовать">✎</button>',
+           '<button class="ic btn-danger js-del" title="Удалить">✕</button>'])
         : [])+'</tr>';
     })();
   }).join("");
@@ -249,6 +256,7 @@ Object.keys(SIMPLE).forEach(function(key){
     if(!canDict(key)) return;
     var tr = e.target.closest("tr"); if(!tr) return;
     var o = cfg[key].find(function(x){ return x.id===tr.dataset.id; }); if(!o) return;
+    if(e.target.classList.contains("js-merge")){ openDivMerge(o); return; }
     if(e.target.classList.contains("js-ren")){
       var n = prompt("Новое название:", o.name); if(!n || !n.trim()) return;
       if(simpleDup(key, n, simpleGrp(key, o), o.id)){ toast(simpleDupMsg(key, simpleGrp(key, o))); return; }
@@ -258,10 +266,23 @@ Object.keys(SIMPLE).forEach(function(key){
       if(!confirm("Удалить "+conf.title+" «"+o.name+"»?"+(used?"\nИспользуется в "+used+" позициях.":""))) return;
       cfg[key] = cfg[key].filter(function(x){ return x.id!==o.id; });
       if(conf.userField) cfg.users.forEach(function(u){ if(u[conf.userField]===o.id) u[conf.userField]=""; });
+      dropSimpleRefs(key, [o.id]);
       saveCfg();
     }
   });
 });
+
+/* Удалённое подразделение / отдел — убрать и ссылки на него: иначе сохранение прислало бы отделы и списания со
+   ссылкой на то, чего уже нет (сервер такие ссылки и сам обнуляет). В базе у записей ссылка обнуляется сама. */
+function dropSimpleRefs(key, ids){
+  var f = key==="divisions" ? ["divisionId", "division"] : key==="departments" ? ["departmentId", "department"] : null;
+  if(!f) return;
+  var clr = function(o, k){ if(o && ids.indexOf(o[k]) !== -1) o[k] = ""; };
+  if(key==="divisions") (cfg.departments||[]).forEach(function(d){ clr(d, f[0]); });
+  (cfg.writeoffs||[]).forEach(function(w){ clr(w, f[0]); });
+  (cfg.buildings||[]).forEach(function(b){ clr(b, f[0]); });
+  (items||[]).forEach(function(i){ clr(i, f[1]); });
+}
 
 /* ---------- массовые действия ----------
    Удалить разом; отделу — подразделение, месту — здание и этаж. Название, которое
@@ -324,8 +345,40 @@ Object.keys(SIMPLE).forEach(function(key){
         (staff ? "\nУ сотрудников ("+staff+") это поле очистится." : ""))) return;
       cfg[key] = cfg[key].filter(function(x){ return ids.indexOf(x.id) === -1; });
       cfg.users.forEach(function(u){ if(ids.indexOf(u[conf.userField]) !== -1) u[conf.userField] = ""; });
+      dropSimpleRefs(key, ids);
       saveCfg(); toast("Удалено: "+ids.length); done();
     },
     fields:fields
   });
 });
+
+/* ---------- «Объединить с…»: одно подразделение под разными названиями ----------
+   В AD поле «Организация» пишут по-разному («Рудник Пистали», «Рудник "Пистали"», «РУ Кызылкум» у части
+   людей площадки) — каждое название становилось своим подразделением. Объединяем на сервере: сотрудники,
+   техника, отделы, здания и списания переходят к выбранному, а название остаётся у него вторым именем —
+   следующая загрузка из AD с ним попадёт сюда же. Одинаковые с точностью до кавычек сервер сливает сам. */
+var divMergeFrom = null;
+function openDivMerge(o){
+  divMergeFrom = o;
+  var cnt = function(id){
+    return cfg.users.filter(function(u){ return u.divisionId===id; }).length + " сотр., " +
+           items.filter(function(i){ return i.division===id; }).length + " поз.";
+  };
+  $("dm_from").textContent = o.name + " (" + cnt(o.id) + ")";
+  $("dm_into").innerHTML = cfg.divisions.filter(function(d){ return d.id !== o.id; }).sort(byName)
+    .map(function(d){ return '<option value="'+esc(d.id)+'">'+esc(d.name)+' — '+esc(cnt(d.id))+'</option>'; }).join("");
+  $("dm_err").textContent = "";
+  $("dlgDivMerge").showModal();
+}
+$("btnDmCancel").onclick = function(){ $("dlgDivMerge").close(); };
+$("btnDmOk").onclick = function(){
+  var o = divMergeFrom, into = $("dm_into").value; if(!o || !into) return;
+  $("btnDmOk").disabled = true;
+  api("/api/divisions/merge", {fromId:o.id, intoId:into}).then(function(j){
+    $("dlgDivMerge").close();
+    toast("«" + j.from + "» объединено с «" + j.into + "»");
+    return loadState();
+  }).catch(function(e){
+    $("dm_err").textContent = "Не объединено" + (e && e.message ? " — " + e.message : apiWhy(e));
+  }).then(function(){ $("btnDmOk").disabled = false; });
+};

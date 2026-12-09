@@ -1,5 +1,5 @@
 /* Общий дашборд.
-   Часть страницы «Учёт ИТ-отдела»; порядок файлов задан в web/index.html. */
+   Часть страницы «Athena-отдела»; порядок файлов задан в web/index.html. */
 "use strict";
 
 /* ================== общий дашборд ================== */
@@ -35,10 +35,10 @@ function renderDash(){
       '<td>'+cnt+'</td>'+
       '<td>'+(sup ? '<span class="chip">вне подсчёта оборудования</span>'
                   : '<div class="bar" title="'+pct+'%"><i style="width:'+pct+'%"></i></div>')+'</td>'+
-      '<td class="act col-adm"><button class="ic js-cfgreg" title="Настройки раздела">⚙</button>'+
-        (r.builtin
-          ? '<button class="ic" disabled title="Заводской раздел — удалить нельзя">✕</button>'
-          : '<button class="ic btn-danger js-delreg" title="Удалить раздел">✕</button>')+'</td></tr>';
+      '<td class="act col-adm col-cfg"><button class="ic js-cfgreg" title="Настройки раздела">⚙</button>'+
+        (canDelReg()
+          ? '<button class="ic btn-danger js-delreg" title="Удалить раздел">✕</button>'
+          : '<button class="ic" disabled title="Удалять разделы может только главный администратор">✕</button>')+'</td></tr>';
   }).join("");
   var divs = cfg.divisions.map(function(d){
     return {id:d.id, name:d.name, cnt:assets.filter(function(i){ return i.division===d.id; }).length};
@@ -83,7 +83,7 @@ function renderDashWide(){
       (g.rep ? ' <span class="chip">в ремонте '+g.rep+'</span>' : '')+'</td>'+
       '<td>'+g.cnt+'</td>'+
       '<td><div class="bar" title="'+pct+'%"><i style="width:'+pct+'%"></i></div></td>'+
-      '<td class="act col-adm"></td></tr>';
+      '<td class="act col-adm col-cfg"></td></tr>';
   }).join("");
 
   var divs = {}, dorder = [];
@@ -149,8 +149,8 @@ function drillItems(list, repair){
      заводов в одном списке не различить. */
   var wide = scopeWide();
   var tail = repair
-    ? ["Инв. номер","Тип","Мастер","Отправлен","Дней","Примечание"]
-    : ["Инв. номер","Тип","Статус","Сотрудник","Подразделение"];
+    ? ["Инв. номер","Наименование","Мастер","Отправлен","Дней","Примечание"]
+    : ["Инв. номер","Наименование","Статус","Сотрудник","Подразделение"];
   var head = (wide ? ["Учреждение","Раздел"] : ["Раздел"]).concat(tail);
   var rows = list.map(function(i){
     var rn = wide ? (i.regName || "") : ((reg(rid(i))||{}).name || "");
@@ -249,7 +249,7 @@ function openDrill(key){
   else if(key==="ips"){
     var used = usedIps().slice().sort(function(a,b){ return ipSort(a.ip,b.ip); });
     title = "Занятые IP-адреса — " + used.length;
-    body = miniTable(["IP-адрес","Раздел","Сотрудник","Инв. номер","Тип"],
+    body = miniTable(["IP-адрес","Раздел","Сотрудник","Инв. номер","Наименование"],
       used.map(function(u){
         var it = u.item;
         return [u.ip, (reg(rid(it))||{}).name||"", ownerName(it.owner)||"", it.inv||"", typeName(it.type)||""];

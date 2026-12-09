@@ -23,6 +23,8 @@ InterfaceError = pg8000.native.InterfaceError
 MIGRATIONS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "migrations")
 LINKS_MIGRATIONS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "links_migrations")
 CHAT_MIGRATIONS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "chat", "migrations")
+KB_MIGRATIONS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kb", "migrations")
+TASKS_MIGRATIONS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tasks", "migrations")
 MIGRATION_LOCK = 7_351_101  # ключ pg_advisory_lock: две копии программы не накатывают миграции одновременно
 
 

@@ -1,5 +1,5 @@
 /* Справочники раздела: категории, подкатегории, типы, модели, характеристики, наборы.
-   Часть страницы «Учёт ИТ-отдела»; порядок файлов задан в web/index.html. */
+   Часть страницы «Athena-отдела»; порядок файлов задан в web/index.html. */
 "use strict";
 
 /* ================== категории ================== */
@@ -108,7 +108,7 @@ $("subcategoriesBody").addEventListener("click", function(e){
         sCnt = subSpecs(g.id).length;
     if(!confirm("Удалить подкатегорию «"+g.name+"»?"+
         (sCnt?"\nБудут удалены её стандартные характеристики: "+sCnt+".":"")+
-        (tCnt?"\nТипов внутри: "+tCnt+" — они останутся, но потеряют стандартные характеристики.":""))) return;
+        (tCnt?"\nНаименований внутри: "+tCnt+" — они останутся, но потеряют стандартные характеристики.":""))) return;
     cfg.types.forEach(function(t){ if(t.subcategoryId===g.id){ t.categoryId = t.categoryId || g.categoryId || ""; t.subcategoryId=""; } });
     cfg.specs = cfg.specs.filter(function(x){ return x.subcategoryId!==g.id; });
     cfg.subcategories = cfg.subcategories.filter(function(x){ return x.id!==g.id; });
@@ -262,7 +262,7 @@ function openModelItems(m){
     kv("На складе", String(list.filter(function(x){ return x.status===ST_STOCK; }).length));
   $("mi_count").textContent = list.length ? "всего: " + list.length : "";
   $("mi_items").innerHTML = miniTable(
-    ["Инв. номер","Тип","Статус","Ответственный","Склад","Подразделение"],
+    ["Инв. номер","Наименование","Статус","Ответственный","Склад","Подразделение"],
     list.map(function(x){
       var h = holderOf(x), who = h.kind==="place" ? "⌖ " + (h.placeName||"") : h.kind==="item" ? (h.root ? ownerName(h.root.owner) : "") + (h.parent ? " (за инв. " + (h.parent.inv||"—") + ")" : "") : ownerName(x.owner);
       return [x.inv||"", typeName(x.type)||"", x.status||"", who, whCode(x.warehouse)||"", nameById("divisions", (h.kind==="item" && h.root) ? h.root.division : x.division)||""];
@@ -403,7 +403,7 @@ $("btnAddType").onclick = function(){
     toast("Такой тип уже есть в этой подкатегории"); return; }
   cfg.types.push({id:uid("t"), name:n, subcategoryId:gid, registryId:curReg,
     categoryId: g ? (g.categoryId||"") : $("newTypeCat").value});
-  $("newType").value=""; saveCfg(); toast("Тип добавлен");
+  $("newType").value=""; saveCfg(); toast("Наименование добавлено");
 };
 $("newTypeCat").onchange = function(){ $("newTypeSub").innerHTML = subOptions(this.value, "", "— без подкатегории —"); };
 $("newType").addEventListener("keydown", function(e){ if(e.key==="Enter") $("btnAddType").click(); });
@@ -460,11 +460,111 @@ function kindCell(sp, editable){
   return '<td><select data-kindsel>'+Object.keys(KIND).map(function(k){
     return '<option value="'+k+'"'+(k===sp.kind?' selected':'')+'>'+esc(KIND[k])+'</option>'; }).join("")+'</select></td>';
 }
+/* Единицу можно поправить в любой момент: это только подпись к значению, сами значения в записях не меняются */
 function unitCell(sp, editable){
-  if(sp.kind!=="ip") return '<td title="'+esc(sp.unit||"—")+'">'+esc(sp.unit||"—")+'</td>';
+  if(sp.kind!=="ip"){
+    if(editable) return '<td><input class="unit-in" data-unitin value="'+esc(sp.unit||"")+'" list="unitHints" '+
+      'maxlength="20" placeholder="—" title="Единица измерения — исправьте и нажмите Enter"></td>';
+    return '<td title="'+esc(sp.unit||"—")+'">'+esc(sp.unit||"—")+'</td>';
+  }
   if(!editable) return '<td title="'+esc(poolLabel(sp.poolId))+'">'+esc(poolLabel(sp.poolId))+'</td>';
   return '<td><select data-poolsel>'+poolOptions(sp.poolId||"")+'</select></td>';
 }
+/* Варианты выбора: правятся в любой момент кнопкой ✎ (окно dlgOpts) — добавить, переименовать, переставить, убрать */
+function optsCell(sp, editable){
+  /* весь список виден: ячейка переносит строки, кнопка — первой, чтобы не уезжала за край */
+  var chips = (sp.options&&sp.options.length)
+    ? sp.options.map(function(o){ return '<span class="chip">'+esc(o)+'</span>'; }).join("") : "—";
+  var btn = (editable && sp.kind==="list")
+    ? '<button class="ic js-opts" title="Изменить варианты">✎</button>' : "";
+  return '<td class="opts" title="'+esc((sp.options||[]).join(", "))+'">'+btn+chips+'</td>';
+}
+var optsTarget = null, optsDraft = [];
+function openOptsDlg(sp, inPreset){
+  optsTarget = {sp:sp, preset:!!inPreset};
+  optsDraft = (sp.options||[]).map(function(o){ return {old:o, cur:o}; });
+  $("opTitle").textContent = "Варианты: " + sp.name;
+  $("opNote").textContent = inPreset
+    ? "Набор — заготовка: новые варианты попадут в характеристики при следующем «Применить». Уже заведённые характеристики правятся на вкладке «Характеристики»."
+    : "Переименованный вариант поменяется и в уже заведённых записях. Убранный вариант в записях останется как было — его просто нельзя будет выбрать заново.";
+  $("opNew").value = ""; $("opErr").textContent = "";
+  renderOpts();
+  $("dlgOpts").showModal();
+  setTimeout(function(){ $("opNew").focus(); }, 30);
+}
+function renderOpts(){
+  if(!optsDraft.length){ $("opList").innerHTML = '<div class="note">Вариантов пока нет — добавьте ниже.</div>'; return; }
+  $("opList").innerHTML = optsDraft.map(function(d, i){
+    return '<div class="stat-row" data-i="'+i+'">'+
+      '<span class="num" style="width:16px;text-align:center">'+(i+1)+'</span>'+
+      '<input class="op-in" value="'+esc(d.cur)+'" maxlength="120">'+
+      (d.old && d.old!==d.cur.trim() ? '<span class="chip" title="было">было: '+esc(d.old)+'</span>' : '')+
+      '<button class="ic js-up" title="Выше"'+(i===0?' disabled':'')+'>↑</button>'+
+      '<button class="ic js-down" title="Ниже"'+(i===optsDraft.length-1?' disabled':'')+'>↓</button>'+
+      '<button class="ic btn-danger js-delop" title="Убрать">✕</button></div>';
+  }).join("");
+}
+$("opList").addEventListener("input", function(e){
+  var row = e.target.closest(".stat-row"); if(!row || !e.target.classList.contains("op-in")) return;
+  optsDraft[parseInt(row.dataset.i, 10)].cur = e.target.value;
+});
+$("opList").addEventListener("change", function(e){ if(e.target.classList.contains("op-in")) renderOpts(); });
+$("opList").addEventListener("click", function(e){
+  var row = e.target.closest(".stat-row"); if(!row) return;
+  var i = parseInt(row.dataset.i, 10), t;
+  if(e.target.classList.contains("js-up") && i>0){ t = optsDraft[i-1]; optsDraft[i-1] = optsDraft[i]; optsDraft[i] = t; }
+  else if(e.target.classList.contains("js-down") && i<optsDraft.length-1){ t = optsDraft[i+1]; optsDraft[i+1] = optsDraft[i]; optsDraft[i] = t; }
+  else if(e.target.classList.contains("js-delop")) optsDraft.splice(i, 1);
+  else return;
+  renderOpts();
+});
+$("btnOpAdd").onclick = function(){
+  /* можно вставить сразу несколько — через запятую */
+  var add = $("opNew").value.split(",").map(function(x){ return x.trim(); }).filter(Boolean);
+  if(!add.length){ $("opNew").focus(); return; }
+  var dup = [];
+  add.forEach(function(v){
+    if(optsDraft.some(function(d){ return d.cur.trim().toLowerCase()===v.toLowerCase(); })) dup.push(v);
+    else optsDraft.push({old:null, cur:v});
+  });
+  $("opNew").value = ""; $("opErr").textContent = dup.length ? "Уже есть: " + dup.join(", ") : "";
+  renderOpts(); $("opNew").focus();
+};
+$("opNew").addEventListener("keydown", function(e){ if(e.key==="Enter"){ e.preventDefault(); $("btnOpAdd").click(); } });
+$("btnOpCancel").onclick = function(){ $("dlgOpts").close(); };
+$("btnOpSave").onclick = function(){
+  if(!optsTarget) return;
+  var sp = optsTarget.sp, seen = {}, out = [], renames = {};
+  for(var i = 0; i < optsDraft.length; i++){
+    var v = optsDraft[i].cur.trim();
+    if(!v){ $("opErr").textContent = "Пустой вариант №" + (i+1) + " — впишите название или уберите его"; return; }
+    if(seen[v.toLowerCase()]){ $("opErr").textContent = "Вариант «" + v + "» повторяется"; return; }
+    seen[v.toLowerCase()] = 1; out.push(v);
+    if(optsDraft[i].old && optsDraft[i].old !== v) renames[optsDraft[i].old] = v;
+  }
+  if(!optsTarget.preset && !canEdit(curReg)){ toast("Раздел открыт вам только на просмотр"); return; }
+  sp.options = out;
+  var touched = [];
+  if(!optsTarget.preset && Object.keys(renames).length){
+    /* переименование — и в заведённых записях (ключи значений: id характеристики или «id#2» у нескольких) */
+    items.forEach(function(it){
+      var hit = false;
+      Object.keys(it.specs || {}).forEach(function(k){
+        if(k.split("#")[0] !== sp.id) return;
+        var was = it.specs[k], nv = renames[was];
+        if(nv !== undefined){
+          it.specs[k] = nv; hit = true;
+          addHistory(it, "«" + sp.name + "»: вариант «" + was + "» переименован в «" + nv + "»");
+        }
+      });
+      if(hit) touched.push(it);
+    });
+  }
+  saveCfg();
+  if(touched.length) saveItems(touched);
+  $("dlgOpts").close();
+  toast("Варианты сохранены" + (touched.length ? " · исправлено записей: " + touched.length : ""));
+};
 function reqChip(sp){
   if(!sp.req) return "";
   var rs = sp.reqStatuses;
@@ -473,8 +573,36 @@ function reqChip(sp){
   if(!rs || !rs.length) return "";
   return '<span class="chip" title="обязательна при: '+esc(rs.join(", "))+'">при: '+esc(rs.join(", "))+'</span>';
 }
-/* off — унаследованная характеристика, отключённая у этого типа */
-function specRow(sp, std, editable, i, inheritType, off){
+/* подсказки единиц: все, что уже где-то заведены, и обычные */
+function fillUnitHints(){
+  var dl = $("unitHints"); if(!dl) return;
+  var seen = {}, out = [];
+  ["ГБ", "ТБ", "МБ", "ГГц", "МГц", "дюйм", "Вт", "мм", "шт"].concat(
+    cfg.specs.map(function(s){ return s.unit; }),
+    [].concat.apply([], cfg.presets.map(function(p){ return (p.specs||[]).map(function(s){ return s.unit; }); }))
+  ).forEach(function(u){
+    u = (u||"").trim(); if(!u || seen[u.toLowerCase()]) return;
+    seen[u.toLowerCase()] = 1; out.push(u);
+  });
+  dl.innerHTML = out.map(function(u){ return '<option value="'+esc(u)+'">'; }).join("");
+}
+/* стрелки порядка: first/last — крайняя строка, туда двигать некуда */
+function moveBtns(first, last){
+  return '<button class="ic js-up" title="Выше"'+(first?' disabled':'')+'>↑</button>'+
+         '<button class="ic js-down" title="Ниже"'+(last?' disabled':'')+'>↓</button>';
+}
+/* Переставить элемент на шаг внутри своей группы (list — элементы arr в их порядке):
+   меняем местами в общем массиве его и соседа по группе — порядок остальных не трогается. */
+function moveIn(arr, list, id, dir){
+  var i = list.findIndex(function(x){ return x.id===id; }), j = i + dir;
+  if(i < 0 || j < 0 || j >= list.length) return false;
+  var a = arr.indexOf(list[i]), b = arr.indexOf(list[j]);
+  arr[a] = list[j]; arr[b] = list[i];
+  return true;
+}
+/* off — унаследованная характеристика, отключённая у этого типа;
+   pos — {first, last}: место строки среди тех, что двигаются вместе */
+function specRow(sp, std, editable, i, inheritType, off, pos){
   return '<tr data-s="'+esc(sp.id)+'"><td class="num">'+((i|0)+1)+'</td>'+
     '<td title="'+esc(sp.name)+(sp.group?" · "+esc(sp.group):"")+'">'+esc(sp.name)+
       (sp.group?' <span class="chip">'+esc(sp.group)+'</span>':'')+'</td>'+
@@ -489,11 +617,10 @@ function specRow(sp, std, editable, i, inheritType, off){
       : ((sp.req?'<span class="chip">обяз.</span>'+reqChip(sp):'')+(sp.uniq?'<span class="chip">уник.</span>':'')+
          (sp.opt?'<span class="chip">можно без значения</span>':'')+
          (sp.multi?'<span class="chip">несколько</span>':'') || "—"))+'</td>'+
-    kindCell(sp, editable) + unitCell(sp, editable) +
-    '<td title="'+esc((sp.options||[]).join(", "))+'">'+
-      ((sp.options&&sp.options.length)?sp.options.map(function(o){return '<span class="chip">'+esc(o)+'</span>';}).join(""):"—")+'</td>'+
+    kindCell(sp, editable) + unitCell(sp, editable) + optsCell(sp, editable) +
     acts(editable
-      ? ['<button class="ic js-reqcfg" title="Группа и статусы обязательности">⚙</button>',
+      ? [moveBtns(pos && pos.first, pos && pos.last),
+         '<button class="ic js-reqcfg" title="Группа и статусы обязательности">⚙</button>',
          '<button class="ic btn-danger js-delspec" title="Удалить">✕</button>']
       : (inheritType
           ? [off
@@ -512,19 +639,21 @@ function renderSpecs(){
   if(lvl==="sub"){
     var g = byId("subcategories", id) || {};
     var tCnt = regTypes().filter(function(t){ return (t.subcategoryId||"")===g.id; }).length;
-    hint = "Эти характеристики автоматически действуют для всех типов подкатегории «"+(g.name||"")+"». Типов внутри: "+tCnt+".";
-    rows = subSpecs(id).map(function(sp, i){ return specRow(sp, true, true, i); });
+    hint = "Эти характеристики автоматически действуют для всех наименований подкатегории «"+(g.name||"")+"». Наименований внутри: "+tCnt+".";
+    var ss = subSpecs(id);
+    rows = ss.map(function(sp, i){ return specRow(sp, true, true, i, null, false, {first:i===0, last:i===ss.length-1}); });
     emptyMsg = "Стандартные характеристики для этой подкатегории ещё не заданы.";
   } else if(lvl==="type"){
     var t = byId("types", id) || {}, gname = nameById("subcategories", t.subcategoryId);
     hint = t.subcategoryId
       ? "Стандартные характеристики подкатегории «"+gname+"» действуют здесь автоматически и меняются только на её уровне. Ниже можно добавить характеристики, уникальные для типа."
-      : "У типа нет подкатегории — укажите её на вкладке «Типы», чтобы он получил стандартные характеристики.";
+      : "У типа нет подкатегории — укажите её на вкладке «Наименования», чтобы он получил стандартные характеристики.";
     /* показываем и отключённые: иначе их не вернуть */
     var inh = (t.subcategoryId ? subSpecs(t.subcategoryId) : []);
     rows = inh.map(function(sp, i){
         return specRow(sp, true, false, i, t, specHidden(t, sp.id)); })
-      .concat(ownSpecs(id).map(function(sp, i){ return specRow(sp, false, true, inh.length + i); }));
+      .concat(ownSpecs(id).map(function(sp, i, own){
+        return specRow(sp, false, true, inh.length + i, null, false, {first:i===0, last:i===own.length-1}); }));
     emptyMsg = "Для этого типа характеристики ещё не заданы.";
   } else {
     emptyMsg = "Сначала заведите подкатегории или типы.";
@@ -544,6 +673,7 @@ function renderSpecs(){
       ? (lvl==="sub" ? "станут стандартными для всей подкатегории" : "добавятся только этому типу")
       : "создайте набор на вкладке «Наборы»";
   }
+  fillUnitHints();
   $("specsBody").innerHTML = rows.join("");
   var se = $("specsEmpty"); se.hidden = rows.length>0; se.textContent = emptyMsg;
 }
@@ -582,6 +712,11 @@ function syncSpecForm(){
   $("optWrap").hidden = k!=="list";
   $("poolWrap").hidden = k!=="ip";
   if(k==="ip"){ var keep = $("newSpecPool").value; $("newSpecPool").innerHTML = poolOptions(keep); }
+  $("adKindNote").hidden = !AD_KIND[k];
+  $("adKindNote").textContent = k==="adlogin"
+    ? "В карточке выбрали ответственного сотрудника — подставится его логин из AD."
+    : "В карточке выбрали ответственного сотрудника — подставится его компьютер из AD " +
+      "(у которого в «Описании» Ф.И.О. сотрудника); если их несколько — предложит выбрать.";
   var req = $("newSpecReq").checked;
   $("reqStWrap").hidden = !req;
   if(req && !$("newSpecReqSts").children.length) statusChecks("newSpecReqSts", statusesOf(), null);
@@ -619,14 +754,17 @@ $("specsBody").addEventListener("change", function(e){
   var target = cfg.specs.find(function(x){ return x.id===tr0.dataset.s; }); if(!target) return;
   if(e.target.hasAttribute("data-kindsel")){
     target.kind = e.target.value;
-    if(target.kind==="list" && !(target.options||[]).length){
-      var o = prompt("Варианты через запятую:", "");
-      target.options = o ? String(o).split(",").map(function(x){ return x.trim(); }).filter(Boolean) : [];
-    }
     if(target.kind!=="ip") target.poolId = "";
-    saveCfg(); toast("Вид значения изменён"); return;
+    saveCfg(); toast("Вид значения изменён");
+    if(target.kind==="list" && !(target.options||[]).length) openOptsDlg(target, false);
+    return;
   }
   if(e.target.hasAttribute("data-poolsel")){ target.poolId = e.target.value; saveCfg(); return; }
+  if(e.target.hasAttribute("data-unitin")){
+    var nu = e.target.value.trim();
+    if(nu === (target.unit||"")) return;
+    target.unit = nu; saveCfg(); toast(nu ? "Единица: " + nu : "Единица убрана"); return;
+  }
   var rule = e.target.dataset && e.target.dataset.rule; if(!rule) return;
   var sp = target;
   sp[rule] = e.target.checked;
@@ -643,6 +781,19 @@ $("specsBody").addEventListener("change", function(e){
 });
 var editingReq = null;
 $("specsBody").addEventListener("click", function(e){
+  if(e.target.closest(".js-opts")){
+    if(!canEdit(curReg)){ toast("Раздел открыт вам только на просмотр"); return; }
+    var os = cfg.specs.find(function(x){ return x.id===e.target.closest("tr").dataset.s; });
+    if(os) openOptsDlg(os, false);
+    return;
+  }
+  var mv = e.target.closest(".js-up, .js-down");
+  if(mv){
+    var ms = cfg.specs.find(function(x){ return x.id===mv.closest("tr").dataset.s; }); if(!ms) return;
+    var grp = ms.subcategoryId ? subSpecs(ms.subcategoryId) : ownSpecs(ms.typeId);
+    if(moveIn(cfg.specs, grp, ms.id, mv.classList.contains("js-up") ? -1 : 1)) saveCfg();
+    return;
+  }
   if(e.target.classList.contains("js-reqcfg")){
     var sp = cfg.specs.find(function(x){ return x.id===e.target.closest("tr").dataset.s; }); if(!sp) return;
     editingReq = sp.id;
@@ -732,6 +883,7 @@ function renderPresets(){
   if(prev && mine.some(function(p){ return p.id===prev; })) sel.value = prev;
   curPreset = sel.value;
   var p = curPresetObj(), list = p ? (p.specs||[]) : [];
+  fillUnitHints();
   $("presetSpecsBody").innerHTML = list.map(function(sp, i){
     return '<tr data-s="'+esc(sp.id)+'"><td class="num">'+(i+1)+'</td>'+cellText(sp.name)+
       '<td class="rules">'+
@@ -739,10 +891,9 @@ function renderPresets(){
         '<label class="chk"><input type="checkbox" data-rule="uniq"'+(sp.uniq?' checked':'')+'> уник.</label>'+
         '<label class="chk"><input type="checkbox" data-rule="opt"'+(sp.opt?' checked':'')+'> «нет значения»</label>'+
         '<label class="chk"><input type="checkbox" data-rule="multi"'+(sp.multi?' checked':'')+'> несколько</label></td>'+
-      kindCell(sp, false) + unitCell(sp, false) +
-      '<td title="'+esc((sp.options||[]).join(", "))+'">'+
-        ((sp.options&&sp.options.length)?sp.options.map(function(o){return '<span class="chip">'+esc(o)+'</span>';}).join(""):"—")+'</td>'+
-      acts(['<button class="ic btn-danger js-delpspec" title="Убрать из набора">✕</button>'])+'</tr>';
+      kindCell(sp, true) + unitCell(sp, true) + optsCell(sp, true) +
+      acts([moveBtns(i===0, i===list.length-1),
+            '<button class="ic btn-danger js-delpspec" title="Убрать из набора">✕</button>'])+'</tr>';
   }).join("");
   var pe = $("presetsEmpty"); pe.hidden = list.length>0;
   pe.textContent = mine.length ? "В этом наборе ещё нет характеристик."
@@ -808,12 +959,39 @@ $("btnPresetHere").onclick = function(){
   saveCfg(); toast("Набор «" + p.name + "» закреплён за разделом «" + (reg(curReg)||{}).name + "»");
 };
 $("presetSpecsBody").addEventListener("change", function(e){
-  var rule = e.target.dataset && e.target.dataset.rule; if(!rule) return;
   var p = curPresetObj(); if(!p) return;
   var sp = (p.specs||[]).find(function(x){ return x.id===e.target.closest("tr").dataset.s; }); if(!sp) return;
+  /* набор — заготовка: правка здесь меняет то, что добавится при следующем «Применить»;
+     уже заведённые по нему характеристики правятся на вкладке «Характеристики» */
+  if(e.target.hasAttribute("data-unitin")){
+    var nu = e.target.value.trim();
+    if(nu === (sp.unit||"")) return;
+    sp.unit = nu; saveCfg(); toast(nu ? "Единица: " + nu : "Единица убрана"); return;
+  }
+  if(e.target.hasAttribute("data-kindsel")){
+    sp.kind = e.target.value;
+    if(sp.kind!=="ip") sp.poolId = "";
+    saveCfg();
+    if(sp.kind==="list" && !(sp.options||[]).length) openOptsDlg(sp, true);
+    return;
+  }
+  if(e.target.hasAttribute("data-poolsel")){ sp.poolId = e.target.value; saveCfg(); return; }
+  var rule = e.target.dataset && e.target.dataset.rule; if(!rule) return;
   sp[rule] = e.target.checked; saveCfg();
 });
 $("presetSpecsBody").addEventListener("click", function(e){
+  if(e.target.closest(".js-opts")){
+    var po = curPresetObj(); if(!po) return;
+    var ps = (po.specs||[]).find(function(x){ return x.id===e.target.closest("tr").dataset.s; });
+    if(ps) openOptsDlg(ps, true);
+    return;
+  }
+  var mv = e.target.closest(".js-up, .js-down");
+  if(mv){
+    var pp = curPresetObj(); if(!pp) return;
+    if(moveIn(pp.specs, pp.specs.slice(), mv.closest("tr").dataset.s, mv.classList.contains("js-up") ? -1 : 1)) saveCfg();
+    return;
+  }
   if(!e.target.classList.contains("js-delpspec")) return;
   var p = curPresetObj(); if(!p) return;
   var id = e.target.closest("tr").dataset.s;
@@ -856,7 +1034,7 @@ bulkList("subcategoriesBody", {
         sCnt = cfg.specs.filter(function(s){ return ids.indexOf(s.subcategoryId) !== -1; }).length;
     if(!confirm("Удалить: "+bulkNoun(BULK.subcategoriesBody, ids.length)+"?"+
         (sCnt ? "\nБудут удалены их стандартные характеристики: "+sCnt+"." : "")+
-        (tCnt ? "\nТипов внутри: "+tCnt+" — они останутся, но потеряют стандартные характеристики." : ""))) return;
+        (tCnt ? "\nНаименований внутри: "+tCnt+" — они останутся, но потеряют стандартные характеристики." : ""))) return;
     cfg.types.forEach(function(t){
       if(ids.indexOf(t.subcategoryId) === -1) return;
       var g = byId("subcategories", t.subcategoryId);
@@ -887,7 +1065,7 @@ bulkList("typesBody", {
   },
   fields:[
     {label:"Подкатегория",
-     note:"Тип получит стандартные характеристики новой подкатегории, категория — её же.",
+     note:"Наименование получит стандартные характеристики новой подкатегории, категория — её же.",
      empty:"В разделе нет подкатегорий.",
      options:function(){
        return regSubs().map(function(g){ return [g.id, (nameById("categories", g.categoryId) ? nameById("categories", g.categoryId) + " › " : "") + g.name]; })

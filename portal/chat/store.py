@@ -220,64 +220,35 @@ def send(db, uid, cid, body, reply_to=None, files=()):
     return mid
 
 
-# ---------------------------------------------------------------- архив (для администратора портала)
+# ---------------------------------------------------------------- исправление и удаление
+# Удалённое удаляется по-настоящему: текст стирается, файлы — с диска сразу; прежний текст исправленного
+# не хранится. Копий переписки «для администратора» нет.
 
-def _archive(db, where, how, by, **params):
-    """Скопировать в архив ещё не удалённые сообщения (условие where по x — messages, c — convs) и описания их
-    файлов. Вызывается внутри write() до самого удаления. -> сколько сообщений."""
-    rows = db.all(
-        "INSERT INTO archive(msg_id, conv_id, conv_kind, conv_title, people, author_id, body, sent_at, edited_at, how, done_by) "
-        "SELECT x.id, c.id, c.kind, c.title, coalesce((SELECT array_agg(m.user_id ORDER BY m.user_id) FROM members m "
-        "WHERE m.conv_id = c.id), '{}'), x.user_id, x.body, x.created_at, x.edited_at, :how, :by "
-        f"FROM messages x JOIN convs c ON c.id = x.conv_id WHERE x.deleted_at IS NULL AND ({where}) RETURNING id",
-        how=how, by=by, **params)
-    if rows:
-        db.run("INSERT INTO archive_files(archive_id, token, name, size, mime, image, sent_at, removed_at) "
-               "SELECT a.id, f.token, f.name, f.size, f.mime, f.image, f.created_at, f.removed_at "
-               "FROM archive a JOIN files f ON f.message_id = a.msg_id WHERE a.id = ANY(CAST(:ids AS bigint[]))",
-               ids=[r["id"] for r in rows])
-    return len(rows)
+def _drop_files(db, where, **params):
+    """Отметить файлы сообщений удалёнными. -> их токены (стереть с диска — после записи)."""
+    return [r["token"] for r in db.all(
+        f"UPDATE files SET removed_at = now() WHERE removed_at IS NULL AND ({where}) RETURNING token", **params)]
 
 
-def edit(db, msg, body, by=None):
-    """Исправить сообщение; прежний текст — в архив."""
+def edit(db, msg, body):
+    """Исправить сообщение (прежний текст не сохраняется)."""
     with write(db) as rev:
         n = rev()
-        if msg["body"] != body:
-            db.run("INSERT INTO archive(msg_id, conv_id, conv_kind, conv_title, people, author_id, body, sent_at, "
-                   "edited_at, how, done_by) SELECT x.id, c.id, c.kind, c.title, coalesce((SELECT array_agg(m.user_id "
-                   "ORDER BY m.user_id) FROM members m WHERE m.conv_id = c.id), '{}'), x.user_id, x.body, x.created_at, "
-                   "x.edited_at, 'edited', :by FROM messages x JOIN convs c ON c.id = x.conv_id WHERE x.id = :id",
-                   by=by if by is not None else msg["user_id"], id=msg["id"])
         db.run("UPDATE messages SET body = :b, edited_at = now(), rev = :n WHERE id = :id", b=body, n=n, id=msg["id"])
         db.run("UPDATE convs SET rev = :n WHERE id = :c", n=n, c=msg["conv_id"])
         notify(db, c=msg["conv_id"])
 
 
-def delete(db, cfg, msg, by, how):
-    """Удалить сообщение: в переписке остаётся «сообщение удалено», текст и файлы участникам больше не видны.
-    Текст и описание файлов — в архив (how: author | group | admin, by — кто удалил); сами файлы лежат на диске
-    обычный срок хранения (cleanup) — администратор портала может их открыть."""
+def delete(db, cfg, msg):
+    """Удалить сообщение: в переписке остаётся «сообщение удалено», текст стирается, файлы — с диска."""
     with write(db) as rev:
         n = rev()
-        _archive(db, "x.id = :id", how, by, id=msg["id"])
         db.run("UPDATE messages SET body = '', deleted_at = now(), rev = :n WHERE id = :id", n=n, id=msg["id"])
-        db.run("UPDATE files SET removed_at = coalesce(removed_at, now()) WHERE message_id = :m", m=msg["id"])
+        tokens = _drop_files(db, "message_id = :m", m=msg["id"])
         db.run("UPDATE convs SET rev = :n WHERE id = :c", n=n, c=msg["conv_id"])
         notify(db, c=msg["conv_id"])
-
-
-def clear_conv(db, cid, by):
-    """Удалить все сообщения переписки (администратор портала); сама переписка и участники остаются. -> сколько."""
-    with write(db) as rev:
-        n = rev()
-        k = _archive(db, "x.conv_id = :c", "conv_cleared", by, c=cid)
-        db.run("UPDATE messages SET body = '', deleted_at = now(), rev = :n WHERE conv_id = :c AND deleted_at IS NULL",
-               n=n, c=cid)
-        db.run("UPDATE files SET removed_at = coalesce(removed_at, now()) WHERE conv_id = :c", c=cid)
-        db.run("UPDATE convs SET rev = :n WHERE id = :c", n=n, c=cid)
-        notify(db, c=cid)
-    return k
+    for t in tokens:
+        remove_file(cfg, t)
 
 
 def mark_read(db, uid, conv, mid):
@@ -356,16 +327,16 @@ def set_photo(db, cid, data):
         notify(db, c=cid)
 
 
-def delete_channel(db, cfg, cid, by, how="group_deleted"):
-    """Удалить группу (или личную переписку — how=conv_deleted) целиком. Сообщения — в архив, файлы — на диске
-    до конца срока хранения (cleanup по archive_files). -> сколько сообщений ушло в архив."""
+def delete_channel(db, cfg, cid):
+    """Удалить группу (или личную переписку) целиком — со всеми сообщениями и файлами."""
     people = [r["user_id"] for r in db.all("SELECT user_id FROM members WHERE conv_id = :c", c=cid)]
     with write(db) as rev:
         rev()
-        k = _archive(db, "x.conv_id = :c", how, by, c=cid)
+        tokens = [r["token"] for r in db.all("SELECT token FROM files WHERE conv_id = :c AND removed_at IS NULL", c=cid)]
         db.run("DELETE FROM convs WHERE id = :c", c=cid)
         notify(db, u=people)
-    return k
+    for t in tokens:
+        remove_file(cfg, t)
 
 
 def channel_people(db, cid):
@@ -489,7 +460,7 @@ def cleanup(cfg, db, log=None):
         remove_file(cfg, r["token"])
     if rows:
         db.run("UPDATE files SET removed_at = now() WHERE id = ANY(CAST(:ids AS bigint[]))", ids=[r["id"] for r in rows])
-    # файлы удалённых сообщений (архив) — тот же срок, считая от отправки
+    # файлы из прежнего архива удалённых сообщений (пока таблица есть) — тот же срок, считая от отправки
     arch = db.all("SELECT id, token FROM archive_files WHERE removed_at IS NULL AND sent_at < :e", e=edge)
     for r in arch:
         remove_file(cfg, r["token"])

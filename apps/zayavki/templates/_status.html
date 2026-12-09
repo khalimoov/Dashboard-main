@@ -1,0 +1,8 @@
+{# Статус заявки ПК метками: «Отказано полностью» — вместо статуса; «Частично отказано» — рядом со статусом #}
+{% macro status_tags(r) %}{% if r.refusal == 'full' %}<span class="tag st-rejected" title="{{ r.refusal_note }}">{{ REFUSALS.full }}</span>{% else %}<span class="tag st-{{ r.status }}">{{ STATUSES[r.status] }}</span>{% if r.refusal == 'partial' %} <span class="tag st-partial" title="{{ r.refusal_note }}">{{ REFUSALS.partial }}</span>{% endif %}{% endif %}{% endmacro %}
+
+{# Отметка строки ресурса #}
+{% macro outcome_tag(o) %}{% if o %} <span class="tag {{ 'st-rejected' if o == 'refused' else 'out-removed' }}">{{ OUTCOMES[o] }}</span>{% endif %}{% endmacro %}
+
+{# Заявка хранения: скан есть / нет (short — «Приложен» в таблицах) + отказ #}
+{% macro store_status_tags(r, short=False) %}{% if r.status == 'done' %}<span class="tag st-done">{{ 'Приложен' if short else 'Скан приложен' }}</span>{% else %}<span class="tag st-created">Без скана</span>{% endif %}{% if r.refusal %} <span class="tag {{ 'st-rejected' if r.refusal == 'full' else 'st-partial' }}" title="{{ r.refusal_note }}">{{ REFUSALS[r.refusal] }}</span>{% endif %}{% endmacro %}

@@ -39,9 +39,9 @@
       <div class="field"><label for="sp_cost">Стоимость</label>
         <input id="sp_cost" inputmode="decimal" placeholder="цена за единицу"></div>
       <div class="field"><label for="sp_model">Модели</label>
-        <div class="row" style="gap:6px">
-          <select id="sp_model" style="flex:1"></select>
-          <button class="btn-sm" id="btnSpModelAdd" title="Добавить модель к материалу">+</button>
+        <div class="row pick-add">
+          <select id="sp_model"></select>
+          <button class="btn-primary btn-plus" id="btnSpModelAdd" title="Добавить модель к материалу">+</button>
         </div>
         <div class="chips" id="spModelList"></div>
         <label class="chk"><input type="checkbox" id="spNoModel"> Без модели</label></div>

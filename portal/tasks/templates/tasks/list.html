@@ -1,0 +1,27 @@
+{% extends "tasks/base.html" %}
+{% block content %}
+<div class="tk-head">
+  <div class="tk-title">
+    {% if team %}<span class="tk-team-dot tk-c{{ team.color }}"></span>{% endif %}
+    <h1>{{ team.name if team else 'Мои задачи' }}</h1>
+    {% if team %}<span class="tk-key">{{ team.key }}</span>{% endif %}
+  </div>
+  <nav class="tk-tabs" aria-label="Вид">
+    {% if mode == 'my' %}
+      <a href="?tab=assigned" class="{{ 'on' if tab == 'assigned' }}">Назначены мне</a>
+      <a href="?tab=created" class="{{ 'on' if tab == 'created' }}">Создал(а)</a>
+      <a href="?tab=subscribed" class="{{ 'on' if tab == 'subscribed' }}">Слежу</a>
+    {% else %}
+      <a href="?view=all" class="{{ 'on' if view == 'all' }}">Все</a>
+      <a href="?view=active" class="{{ 'on' if view == 'active' }}">В работе</a>
+      <a href="?view=backlog" class="{{ 'on' if view == 'backlog' }}">Бэклог</a>
+      <a href="{{ BASE }}/team/{{ team.key }}/board">Доска</a>
+      {% if team.role == 'lead' or tk.settings %}<a href="{{ BASE }}/settings/team/{{ team.key }}" class="tk-tab-set" title="Настройки группы">Настройки</a>{% endif %}
+    {% endif %}
+  </nav>
+</div>
+<div class="tk-bar" id="tkBar"></div>
+<div id="tkList" class="tk-list" data-mode="{{ mode }}" data-tab="{{ tab or '' }}" data-team="{{ team.id if team else '' }}" data-view="{{ view or '' }}"
+     aria-label="Список задач"><div class="tk-loading">Загрузка…</div></div>
+{% endblock %}
+{% block scripts %}<script>TK.listPage(document.getElementById('tkList'));</script>{% endblock %}

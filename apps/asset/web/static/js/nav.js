@@ -1,5 +1,5 @@
 /* Навигация: меню, разделы, вкладки, где человек находится.
-   Часть страницы «Учёт ИТ-отдела»; порядок файлов задан в web/index.html. */
+   Часть страницы «Athena-отдела»; порядок файлов задан в web/index.html. */
 "use strict";
 
 /* ================== навигация ================== */
@@ -63,7 +63,7 @@ function renderNav(){
   $("cntDeps").textContent  = cfg.departments.length;
   document.querySelectorAll("aside.side button[data-nav]").forEach(function(b){
     var v = b.dataset.nav;
-    if(v.indexOf("reg:") !== 0) b.hidden = !navAllowed(v);
+    if(v.indexOf("reg:") !== 0) b.hidden = !navAllowed(v) || (v==="repairs" && !(me && me.canTasks));
     b.classList.toggle("on", v === (nav==="reg" ? "reg:"+curReg : nav));
     b.onclick = function(){ go(v); };
   });
@@ -90,8 +90,9 @@ var NAV_PERM = {staff:"staff.view", roles:"staff.view", dels:"deletions.view", a
   departments:"departments.view", places:"places.view", plan:"places.view", models:"models.view",
   acttpl:"acttpl.view"};
 function navAllowed(v){
-  /* пользователи ИТ, подключение к AD и сами учреждения — в портале IT-NGMK */
-  if(v === "staff" || v === "ad" || v === "orgs") return false;
+  /* пользователи ИТ, их права (галочки по разделам — в карточке пользователя портала), подключение к AD и сами
+     учреждения — в портале IT-NGMK; своих ролей внутри «Athena» нет */
+  if(v === "staff" || v === "roles" || v === "ad" || v === "orgs") return false;
   /* сводка по всем учреждениям — начальнику отдела, а не только администратору */
   if(v === "all") return !!(me && me.seesAllOrgs);
   var need = NAV_PERM[v];
@@ -228,6 +229,8 @@ function forgetScreen(){
 
 function go(v){
   if(v.indexOf("reg:")===0){ openReg(v.slice(4)); return; }
+  /* ремонты ведутся из заявок в «TO DO» (отправить, вернуть, журнал) — здесь только ссылка туда */
+  if(v==="repairs"){ location.href = "/tasks/repairs"; return; }
   if(!navAllowed(v)){ toast("Раздел закрыт: нет прав"); return; }
   nav = v; rememberScreen(); renderAll();
 }
@@ -258,6 +261,9 @@ function render(){
   if(cur!=="reg") document.body.classList.remove("nosubs");
   applyPerms();
   VIEWS.forEach(function(v){ $("v-"+v).hidden = (v !== cur); });
+  $("planTools").hidden = cur !== "plan";
+  $("planPath").hidden = cur !== "plan";
+  $("ttlBox").hidden = cur === "plan";
   RTABS.forEach(function(t){ $("r-"+t).hidden = (cur!=="reg" || t !== regTab); });
   document.querySelectorAll("#regTabs button").forEach(function(b){ b.classList.toggle("on", b.dataset.rt===regTab); });
   $("s-stock").hidden    = !(cur==="sup" && supTab==="stock");
@@ -270,6 +276,8 @@ function render(){
   /* импорт есть только там, куда его осмысленно грузить */
   $("btnImport").hidden = (cur==="dash") || (cur==="ips") || (cur==="repairs") ||
                           (cur==="dels") || (cur==="sup" && supTab!=="stock");
+  /* шаблон для заполнения — для записей раздела оборудования */
+  $("btnTemplate").hidden = !(cur==="reg" && regTab==="items");
   var TT = {dash:["Общий дашборд","Сводка учёта"],
             notices:["Уведомления","События ремонта"],
             repairs:["Ремонты","Журнал ремонтов"],
@@ -284,12 +292,12 @@ function render(){
             all:["Все учреждения","Общая сводка"],
             orgs:["Учреждения","Список учреждений"],
             ad:["LDAP","Active Directory"],
-            staff:["Пользователи ИТ","Сотрудники ИТ"],
+            staff:["Пользователи портала","Сотрудники ИТ, кто работает в портале"],
             roles:["Роли и доступ","Наборы прав"],
             divisions:["Подразделения","Общий справочник"],
             departments:["Отделы","Общий справочник"],
             places:["Место","Кабинеты и посты"],
-            plan:["План зданий","Здания и этажи"],
+            plan:["План территории",""],
             models:["Модели","Справочник моделей"]};
   if(nav==="reg"){
     var r = reg();

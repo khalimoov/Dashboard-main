@@ -1,0 +1,41 @@
+{% extends 'base.html' %}{% block title %}Первый запуск{% endblock %}
+{% block body %}
+<div class="head"><div class="page-h"><div><h1>Первый запуск портала</h1><div class="sub">Сначала — учреждения: без них не работают ни «Заявки», ни «Учёт»</div></div></div></div>
+<form method="post" class="panel panel-b form-stack" style="max-width:560px" autocomplete="off" id="setupForm">
+  <p class="muted" style="margin:0">Впишите учреждения, которые обслуживает ИТ-отдел, — одно или сразу несколько. Каждое
+    появится и в «Mercury», и в «Athena». Позже их можно переименовать, добавить, объединить или удалить
+    в «Администрирование → Учреждения».</p>
+  <div id="setupRows" class="form-stack">
+    {% for n in names %}<div class="setup-row" style="display:flex;gap:8px">
+      <input type="text" name="name" value="{{ n }}" placeholder="Название учреждения" style="flex:1" {{ 'autofocus' if loop.first }}>
+      <button type="button" class="btn ghost" data-del title="Убрать строку" aria-label="Убрать строку">×</button>
+    </div>{% endfor %}
+  </div>
+  <div class="btns">
+    <button type="button" class="btn ghost" id="setupAdd">＋ Ещё учреждение</button>
+    <button class="btn primary" style="margin-left:auto">Завести и открыть портал</button>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const rows = document.getElementById('setupRows');
+  document.getElementById('setupAdd').addEventListener('click', () => {
+    const r = rows.firstElementChild.cloneNode(true);
+    r.querySelector('input').value = '';
+    rows.appendChild(r);
+    r.querySelector('input').focus();
+  });
+  rows.addEventListener('click', e => {
+    const b = e.target.closest('[data-del]');
+    if (!b) return;
+    if (rows.children.length > 1) b.parentElement.remove(); else b.parentElement.querySelector('input').value = '';
+  });
+  // Enter в строке — новая строка, а не отправка (отправляет кнопка)
+  rows.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && e.target.name === 'name') { e.preventDefault(); document.getElementById('setupAdd').click(); }
+  });
+})();
+</script>
+{% endblock %}

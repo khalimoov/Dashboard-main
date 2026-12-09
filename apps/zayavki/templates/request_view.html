@@ -1,8 +1,8 @@
-{% extends 'base.html' %}{% from '_files.html' import files_panel with context %}{% block title %}Заявка от {{ fmt_date(r.doc_date) }}{% endblock %}
+{% extends 'base.html' %}{% from '_files.html' import files_panel with context %}{% from '_status.html' import status_tags, outcome_tag with context %}{% from '_refusal.html' import refusal_button, refusal_box, refusal_dialog, refusal_script with context %}{% from '_history.html' import history_panel %}{% block title %}Заявка от {{ fmt_date(r.doc_date) }}{% endblock %}
 {% block body %}
 <div class="head">
   <div>
-    <div class="btns" style="margin-bottom:6px"><span class="tag {{ r.kind }}">{{ KINDS[r.kind] }}</span>{% if r.action == 'revoke' %}<span class="tag revoke">Удаление полномочий</span>{% endif %}<span class="tag st-{{ r.status }}">{{ STATUSES[r.status] }}</span></div>
+    <div class="btns" style="margin-bottom:6px"><span class="tag {{ r.kind }}">{{ KINDS[r.kind] }}</span>{% if r.action == 'revoke' %}<span class="tag revoke">Удаление полномочий</span>{% endif %}{{ status_tags(r) }}{% if r.glpi_id %}<a class="tag glpi-tag g{{ r.glpi_status or 0 }}" href="{{ glpi_url }}" target="_blank" rel="noopener" title="Открыть заявку в GLPI">GLPI № {{ r.glpi_id }} · {{ GLPI_STATUS.get(r.glpi_status, '…') }}</a>{% endif %}</div>
     <h1>Заявка {{ 'на удаление полномочий' if r.action == 'revoke' else 'на' }} {{ r.employees|map(attribute='short_fio')|join(', ') }}</h1>
     <div class="sub">от {{ fmt_date(r.doc_date) }}{% if r.number %} · № {{ r.number }}{% endif %}{% if label %} · {{ label }}{% endif %} · создал {{ author }}</div>
   </div>
@@ -15,11 +15,14 @@
         <button type="button" role="menuitem" data-fmt="pdf">PDF</button>
       </div>
     </div>
-    {% if can(cat_page(r.category_id), true) %}<a class="btn" href="{{ B }}/requests/{{ r.id }}/edit">Редактировать</a>
+    {% if can(cat_page(r.category_id), true) %}{% if r.status == 'done' %}<span class="tag st-done done-lock" title="Исполненная заявка завершена: изменить, удалить, приложить файлы нельзя. Можно смотреть, печатать и создать новую по образцу">🔒 Заявка завершена</span>{% else %}{{ refusal_button(r) }}
+    <a class="btn" href="{{ B }}/requests/{{ r.id }}/edit">Редактировать</a>{% endif %}
     <a class="btn" href="{{ B }}/requests/new?from={{ r.id }}" title="Новая заявка с теми же ресурсами и подписантами">Создать по образцу</a>
-    <form method="post" action="{{ B }}/requests/{{ r.id }}/delete" onsubmit="return confirm('Удалить заявку и все её файлы?')"><button class="btn danger">Удалить</button></form>{% endif %}
+    {% if r.status != 'done' %}<form method="post" action="{{ B }}/requests/{{ r.id }}/delete" onsubmit="return confirm('Удалить заявку и все её файлы?')"><button class="btn danger">Удалить</button></form>{% endif %}{% endif %}
   </div>
 </div>
+
+{{ refusal_box(r, refused) }}
 
 <div class="grid-side">
   <div>
@@ -45,10 +48,10 @@
         <tbody>
         {% for n in r.resources %}{% set i = loop.index %}
           {% if n.children %}
-            <tr class="grp"><td class="num">{{ i }}.</td><td colspan="3">{{ n.name }}</td></tr>
-            {% for c in n.children %}<tr class="child"><td class="num">{{ i }}.{{ loop.index }}</td><td>{{ c.name }}</td><td>{{ c.info }}</td><td>{{ c.perm }}</td></tr>{% endfor %}
+            <tr class="grp{{ ' out' if n.outcome }}"><td class="num">{{ i }}.</td><td colspan="3"><span class="rn">{{ n.name }}</span>{{ outcome_tag(n.outcome) }}</td></tr>
+            {% for c in n.children %}<tr class="child{{ ' out' if c.outcome }}"><td class="num">{{ i }}.{{ loop.index }}</td><td><span class="rn">{{ c.name }}</span>{{ outcome_tag(c.outcome) if not n.outcome }}</td><td>{{ c.info }}</td><td>{{ c.perm }}</td></tr>{% endfor %}
           {% else %}
-            <tr><td class="num">{{ i }}.</td><td>{{ n.name }}</td><td>{{ n.info }}</td><td>{{ n.perm }}</td></tr>
+            <tr class="{{ 'out' if n.outcome }}"><td class="num">{{ i }}.</td><td><span class="rn">{{ n.name }}</span>{{ outcome_tag(n.outcome) }}</td><td>{{ n.info }}</td><td>{{ n.perm }}</td></tr>
           {% endif %}
         {% else %}<tr><td colspan="4" class="muted">Ресурсы не указаны</td></tr>{% endfor %}
         </tbody>
@@ -77,8 +80,60 @@
   </div>
 
   <div>
-    {{ files_panel(r, files, 'Скан приложен — заявка исполнена.' if r.status == 'done' else 'Приложите «Скан заявки» — заявка станет исполненной.',
-                   'passport' if r.kind == 'exat' else 'scan') }}
+    {% set cat_edit = can(cat_page(r.category_id), true) %}{% set glpi_can = can('glpi', true) and glpi_ready and r.status != 'done' %}
+    {% if r.refusal != 'full' and (r.glpi_id or glpi_can or (cat_edit and r.status in ('ready', 'done'))) %}
+    <div class="panel exec">
+      <div class="panel-h"><h2>Исполнение</h2>{{ status_tags(r) }}</div>
+      <div class="panel-b">
+        {% if r.glpi_id %}
+        <div class="exec-glpi">
+          <a class="exec-no" href="{{ glpi_url }}" target="_blank" rel="noopener">GLPI № {{ r.glpi_id }} ↗</a>
+          <span class="tag glpi-tag g{{ r.glpi_status or 0 }}">{{ GLPI_STATUS.get(r.glpi_status, 'статус ещё не известен') }}</span>
+          <div class="small muted">{% if glpi_by %}создал {{ glpi_by }}{% if r.glpi_at %} {{ r.glpi_at|dt }}{% endif %} · {% endif %}статус GLPI проверен {{ r.glpi_checked_at|dt if r.glpi_checked_at else '—' }}</div>
+        </div>
+        {% elif glpi_can %}
+        {% endif %}
+        <div class="btns">
+          {% if not r.glpi_id and glpi_can %}<button type="button" class="btn primary" id="glpiBtn">Создать заявку в GLPI</button>{% endif %}
+          {% if cat_edit and r.status == 'ready' %}<form method="post" action="{{ B }}/requests/{{ r.id }}/done" onsubmit="return confirm('Отметить заявку исполненной без GLPI?')"><input type="hidden" name="on" value="1"><button class="btn{{ '' if r.glpi_id else ' sm' }}" title="Исполнена без GLPI — отметить вручную">Отметить исполненной</button></form>{% endif %}
+          {% if cat_edit and r.status == 'done' and r.glpi_status not in (5, 6) and user.role == 'admin' %}<form method="post" action="{{ B }}/requests/{{ r.id }}/done" onsubmit="return confirm('Вернуть статус «Готова к исполнению»?')"><input type="hidden" name="on" value="0"><button class="btn sm ghost" title="Отметили исполненной по ошибке">Вернуть «Готова к исполнению»</button></form>{% endif %}
+          {% if r.glpi_id and can('glpi', true) and r.status != 'done' %}<button type="button" class="btn sm ghost" id="glpiUnlinkBtn" title="Отвязать от заявки; если в GLPI с ней ещё ничего не делали — удалить и там">Отвязать</button>{% endif %}
+        </div>
+      </div>
+    </div>
+    {% endif %}
+    {{ files_panel(r, files, 'Отказано полностью — скан заявки с отказом храните здесь.' if r.refusal == 'full'
+                   else 'Скан приложен — заявка исполнена.' if r.status == 'done' else 'Скан приложен — заявка готова к исполнению.' if r.status == 'ready' else 'Приложите «Скан заявки» — заявка станет готовой к исполнению.',
+                   'scan' if files|selectattr('kind', 'eq', 'scan')|list|length == 0 else 'passport' if r.kind == 'exat' else 'other') }}
+
+    {% if pfiles %}
+    {# файлы сотрудников заявки (Lotus .id, ключи E-Xat) — те же, что в карточке сотрудника; загружать можно прямо отсюда #}
+    <div class="panel pfiles">
+      <div class="panel-h"><h2>Lotus и ключи E-Xat</h2></div>
+      <div class="panel-b">
+        {% for e in r.employees if e.person_id in pfiles %}{% set fl = pfiles[e.person_id] %}
+        <section class="pf-emp">
+          <div class="pf-who"><a href="{{ B }}/persons/{{ e.person_id }}" title="Карточка сотрудника">{{ e.short_fio or e.fio }}</a></div>
+          <div class="files">
+            {% for f in fl %}
+            <div class="file">
+              <div class="fi" aria-hidden="true">{{ (f.filename.rsplit('.', 1)[-1] if '.' in f.filename else 'file')[:4] }}</div>
+              <div class="meta"><a href="{{ B }}/persons/files/{{ f.id }}" title="Скачать {{ f.filename }}">{{ f.filename }}</a><div class="small muted">{{ PERSON_FILE_KINDS.get(f.kind, f.kind) }} · {{ (f.size / 1024)|round(1) }} КБ · {{ f.uploaded_at|date }}</div></div>
+              <a class="btn sm ghost icon" href="{{ B }}/persons/files/{{ f.id }}" title="Скачать" aria-label="Скачать {{ f.filename }}">⭳</a>
+            </div>
+            {% else %}<div class="file-none">Файлов пока нет</div>{% endfor %}
+          </div>
+          <form method="post" action="{{ B }}/persons/{{ e.person_id }}/files" enctype="multipart/form-data" class="upload">
+            <input type="hidden" name="back" value="/requests/{{ r.id }}">
+            <div class="drop pf-drop">Перетащите .id или ключ сюда
+              <button type="button" class="btn sm" data-pick>Выбрать файлы</button>
+              <input type="file" name="files" multiple accept="{{ PERSON_FILE_EXT|join(',') }}" aria-label="Файлы Lotus или E-Xat для {{ e.short_fio or e.fio }}"></div>
+          </form>
+        </section>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
 
     <div class="panel">
       <div class="panel-h"><h2>Файл Word</h2></div>
@@ -86,15 +141,20 @@
     </div>
 
 
-    <div class="panel">
-      <div class="panel-h"><h2>История</h2></div>
-      <div class="panel-b"><ul class="hist">{% for h in hist %}<li>{{ h.action }}<div class="small muted">{{ h.at|dt }} · {{ h.who or '' }}</div></li>{% endfor %}</ul></div>
-    </div>
+    {{ history_panel(hist) }}
   </div>
 </div>
+
+{% if can(cat_page(r.category_id), true) %}{{ refusal_dialog(r, leaves) }}{% endif %}
+{% if not r.glpi_id and can('glpi', true) and glpi_ready %}{% include '_glpi_dialog.html' %}{% endif %}
+{% if r.glpi_id and can('glpi', true) and r.status != 'done' %}{% include '_glpi_unlink.html' %}{% endif %}
 {% endblock %}
 {% block scripts %}
+
+{% if not r.glpi_id and can('glpi', true) and glpi_ready %}<script>{% include '_glpi_dialog.js' %}</script>{% endif %}
+{% if r.glpi_id and can('glpi', true) and r.status != 'done' %}<script>{% include '_glpi_unlink.js' %}</script>{% endif %}
 <script>
+{{ refusal_script() }}
 const mailBtn = document.getElementById('mailBtn'), mailMenu = document.getElementById('mailMenu');
 const mailLabel = mailBtn.textContent;
 const showMenu = open => { mailMenu.hidden = !open; mailBtn.setAttribute('aria-expanded', open); };

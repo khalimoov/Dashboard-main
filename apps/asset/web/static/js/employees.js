@@ -1,5 +1,5 @@
 /* Сотрудники.
-   Часть страницы «Учёт ИТ-отдела»; порядок файлов задан в web/index.html. */
+   Часть страницы «Athena-отдела»; порядок файлов задан в web/index.html. */
 "use strict";
 
 /* ================== сотрудники ================== */
@@ -8,7 +8,7 @@ function renderUsers(){
   var list = cfg.users.slice().sort(function(a,b){ return a.name.toLowerCase()<b.name.toLowerCase()?-1:1; })
     .filter(function(u){
       if(!q) return true;
-      return [u.name,u.position,u.phone,u.email,
+      return [u.name,u.position,u.phone,u.email,u.empType,
               nameById("divisions",u.divisionId),nameById("departments",u.departmentId)]
         .join(" ").toLowerCase().indexOf(q)!==-1;
     });
@@ -18,6 +18,7 @@ function renderUsers(){
       cellText(nameById("divisions", u.divisionId)||"—")+
       '<td class="hide-md" title="'+esc(nameById("departments", u.departmentId)||"—")+'">'+
         esc(nameById("departments", u.departmentId)||"—")+'</td>'+
+      '<td class="mono" title="'+esc(u.empType||"")+'">'+esc(u.empType||"")+'</td>'+
       '<td class="hide-md mono" title="'+esc(u.phone||"")+'">'+esc(u.phone||"")+'</td>'+
       '<td class="hide-md" title="'+esc(u.email||"")+'">'+esc(u.email||"")+'</td>'+
       '<td>'+itemsOfUser(u.id)+
@@ -76,9 +77,13 @@ function openUserInfo(u){
   editingUser = u.id;
   $("uiTitle").textContent = u.name;
   $("btnUiEdit").hidden = !canDict("employees");
+  /* общая карточка портала — поверх окна не встать (окно модальное): закрываем окно и открываем её */
+  $("btnUiAll").hidden = !window.PSPeople;
+  $("btnUiAll").onclick = function(){ $("dlgUserInfo").close(); window.PSPeople.open("a" + u.id, {tab: "items"}); };
   $("ui_pos").textContent = u.position || "—";
   $("ui_div").textContent = nameById("divisions", u.divisionId) || "—";
   $("ui_dep").textContent = nameById("departments", u.departmentId) || "—";
+  $("ui_type").textContent = u.empType || "—";
   $("ui_place").textContent = placeLabel(u.placeId) || "—";
   $("ui_phone").textContent = u.phone || "—";
   /* почта — ссылкой: по клику сразу письмо */
@@ -86,7 +91,7 @@ function openUserInfo(u){
     ? '<a href="mailto:'+esc(u.email)+'">'+esc(u.email)+'</a>' : "—";
   var own = itemsOfPerson(u.id);
   $("ui_items").innerHTML = miniTable(
-    ["Раздел","Инв. номер","Тип","Статус"],
+    ["Раздел","Инв. номер","Наименование","Статус"],
     own.map(function(i){
       var h = holderOf(i);
       return [(reg(rid(i))||{}).name||"", i.inv||"",
@@ -105,7 +110,7 @@ function openUserInfo(u){
   $("dlgUserInfo").showModal();
 }
 
-/* заявки на доступ из программы «Заявки ИТ»: сервер сам ходит в её API */
+/* заявки на доступ из программы «Mercury»: сервер сам ходит в её API */
 var REQ_BADGE = {done:"b-ok", created:"b-warn"};
 var RIGHT_BADGE = {requested:"b-warn", revoking:"b-danger"};
 function loadUserRequests(u){
@@ -139,7 +144,7 @@ function loadUserRequests(u){
     say("Заявки не загрузились"+apiWhy(e));
   });
 }
-/* Полномочия столбиком, нумерация — как в «Заявках ИТ» (и в бланке заявки):
+/* Полномочия столбиком, нумерация — как в «Mercury» (и в бланке заявки):
    система — «1.», её подпункты — «1.1», «1.2»…; ресурс без системы — следующий номер.
    Снятые (flat) — там же простым списком «1.», «2.» с «Система → ресурс». Порядок — как отдаёт API. */
 function rightsList(list, emptyMsg, flat){
@@ -235,7 +240,7 @@ $("btnUserDel").onclick = function(){
     toast("Нельзя удалить: за сотрудником числится техника — "+active.length+". Сначала переведите её на склад, на другого сотрудника или спишите.");
     return;
   }
-  /* полномочия в «Заявках ИТ» должны быть сняты (или на снятии); сервер проверит то же самое */
+  /* полномочия в «Mercury» должны быть сняты (или на снятии); сервер проверит то же самое */
   api("/api/persons/"+encodeURIComponent(u.id)+"/requests").then(function(d){
     var keep = d.found ? d.rights.filter(function(x){ return x.keep; }) : [];
     if(keep.length){ showUserBlock(u, d, keep); return; }
@@ -252,11 +257,11 @@ $("btnUserDel").onclick = function(){
     $("dlgUser").close(); toast("Удалено");
   }, function(e){
     if(e && e.auth) return;
-    toast("Не удалось проверить полномочия в «Заявках ИТ» — сотрудник не удалён"+apiWhy(e));
+    toast("Не удалось проверить полномочия в «Mercury» — сотрудник не удалён"+apiWhy(e));
   });
 };
 function showUserBlock(u, d, keep){
-  $("ub_msg").textContent = "В «Заявках ИТ» у «"+u.name+"» действуют полномочия — "+keep.length+
+  $("ub_msg").textContent = "В «Mercury» у «"+u.name+"» действуют полномочия — "+keep.length+
     ". Сначала сделайте в «Заявках» заявку на снятие полномочий, потом удалите сотрудника.";
   $("ub_rights").innerHTML = rightsList(keep, "");
   $("ub_link").hidden = !d.url; if(d.url) $("ub_link").href = d.url;
@@ -299,7 +304,7 @@ $("btnCollectUsers").onclick = function(){
 
 /* ---------- массовые действия над сотрудниками ----------
    Удаление — с теми же проверками, что в карточке: за кем числится техника или
-   действуют полномочия в «Заявках ИТ», тот остаётся, и об этом говорится. */
+   действуют полномочия в «Mercury», тот остаётся, и об этом говорится. */
 function namesShort(list){
   return list.slice(0, 5).map(function(u){ return u.name; }).join(", ") + (list.length > 5 ? " и ещё " + (list.length - 5) : "");
 }
@@ -330,7 +335,7 @@ bulkList("usersBody", {
         else { ok.push(r.u); off += rights.length; }
       });
       var skipped = (busy.length ? "\n\nОстанутся — за ними числится техника ("+busy.length+"): "+namesShort(busy) : "")+
-        (keep.length ? "\n\nОстанутся — в «Заявках ИТ» действуют полномочия ("+keep.length+"): "+namesShort(keep)+
+        (keep.length ? "\n\nОстанутся — в «Mercury» действуют полномочия ("+keep.length+"): "+namesShort(keep)+
                        "\nСначала заявка на снятие полномочий." : "");
       if(!ok.length){ alert("Удалить некого."+skipped); return; }
       var gone = ok.map(function(u){ return u.id; });
@@ -349,7 +354,7 @@ bulkList("usersBody", {
       done();
     }, function(e){
       if(e && e.auth) return;
-      toast("Не удалось проверить полномочия в «Заявках ИТ» — никто не удалён"+apiWhy(e));
+      toast("Не удалось проверить полномочия в «Mercury» — никто не удалён"+apiWhy(e));
     });
   },
   fields:[

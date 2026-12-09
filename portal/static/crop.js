@@ -17,7 +17,7 @@ function build() {
     <label class="pf-zoom"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M8 11h6"/></svg>
       <input type="range" id="cropZoom" min="1" max="4" step="0.01" value="1" aria-label="Приблизить">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M11 8v6"/></svg></label>
-    <small class="muted" id="cropTip">Передвиньте фото мышью, колесом или ползунком — приблизьте.</small>
+    <small class="muted" id="cropTip" hidden></small>
     <div class="pf-err" id="cropErr" role="alert" hidden></div>
   </div>
   <div class="pf-dlg-f"><button type="button" class="btn" id="cropCancel">Отмена</button><button type="button" class="btn primary" id="cropOk">Сохранить фото</button></div>`;

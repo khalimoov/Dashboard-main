@@ -1,5 +1,5 @@
 /* Выгрузка и загрузка: Excel, CSV.
-   Часть страницы «Учёт ИТ-отдела»; порядок файлов задан в web/index.html. */
+   Часть страницы «Athena-отдела»; порядок файлов задан в web/index.html. */
 "use strict";
 
 /* ================== выгрузка в Excel (.xlsx) ==================
@@ -82,8 +82,24 @@ function asNumber(v, textCol){
   return t;
 }
 
-/* t = {sheet, head, rows, band:{from,title}, textCols:[i,...]} */
+/* ячейка листа: числа — числом (кроме текстовых колонок), остальное — строкой */
+function xCell(ref, style, val, textCol){
+  var num = asNumber(val, textCol);
+  if(num !== null) return '<c r="'+ref+'" s="'+style+'"><v>'+num+'</v></c>';
+  var txt = String(val == null ? "" : val);
+  if(!txt) return '<c r="'+ref+'" s="'+style+'"/>';
+  return '<c r="'+ref+'" s="'+style+'" t="inlineStr"><is><t xml:space="preserve">'+
+         xesc(txt)+'</t></is></c>';
+}
+function xCols(widths){
+  return widths.map(function(w, i){
+    return '<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+Math.min(46, Math.max(9, w + 2))+'" customWidth="1"/>';
+  }).join("");
+}
+
+/* t = {sheet, head, rows, band:{from,title}, textCols:[i,...]}; несколько списков — t.blocks (xlsxBlocks) */
 function xlsxSheet(t){
+  if(t.blocks) return xlsxBlocks(t);
   var head = t.head, rows = t.rows;
   /* сводный отчёт приходит «рваным» — строки разной длины; дотягиваем до общей ширины */
   var nc = head.length;
@@ -101,14 +117,7 @@ function xlsxSheet(t){
               Math.min(46, Math.max(9, w + 2))+'" customWidth="1"/>');
   }
 
-  function cell(ref, style, val, textCol){
-    var num = asNumber(val, textCol);
-    if(num !== null) return '<c r="'+ref+'" s="'+style+'"><v>'+num+'</v></c>';
-    var txt = String(val == null ? "" : val);
-    if(!txt) return '<c r="'+ref+'" s="'+style+'"/>';
-    return '<c r="'+ref+'" s="'+style+'" t="inlineStr"><is><t xml:space="preserve">'+
-           xesc(txt)+'</t></is></c>';
-  }
+  var cell = xCell;
 
   if(band){
     var b = ['<row r="1" ht="18" customHeight="1">'];
@@ -143,10 +152,56 @@ function xlsxSheet(t){
     '</worksheet>';
 }
 
+/* Несколько списков на одном листе — записи разных наименований, у каждого свои характеристики:
+   t = {sheet, blocks:[{title, head, rows, band:{from,title}}], textCols}. Список — строка с названием
+   (над его характеристиками — полоса «Характеристики»), свои заголовки, записи; между списками — пустая строка.
+   Автофильтр в Excel бывает один на лист, поэтому у списков его нет. Импорт такой файл читает (importRows). */
+function xlsxBlocks(t){
+  var widths = [], out = [], merges = [], rn = 0, textCols = t.textCols || [];
+  t.blocks.forEach(function(b){
+    [b.head].concat(b.rows).forEach(function(r){
+      r.forEach(function(v, i){
+        var w = String(v == null ? "" : v).length;
+        if(!(widths[i] >= w)) widths[i] = w;
+      });
+    });
+  });
+  t.blocks.forEach(function(b, bi){
+    if(bi) rn++;
+    rn++;
+    var nc = b.head.length, from = b.band ? b.band.from : nc;
+    var line = ['<row r="'+rn+'" ht="22" customHeight="1">', xCell("A"+rn, 4, b.title, true)];
+    for(var k = Math.max(from, 1); k < nc; k++)
+      line.push('<c r="'+colLetter(k)+rn+'" s="2"'+
+                (k === from ? ' t="inlineStr"><is><t>'+xesc(b.band.title)+'</t></is></c>' : '/>'));
+    if(nc - from > 1) merges.push(colLetter(from)+rn+':'+colLetter(nc-1)+rn);
+    out.push(line.join("") + '</row>');
+    rn++;
+    out.push('<row r="'+rn+'" ht="28" customHeight="1">' +
+             b.head.map(function(v, i){ return xCell(colLetter(i)+rn, 1, v, true); }).join("") + '</row>');
+    b.rows.forEach(function(r){
+      rn++;
+      var cells = [];
+      for(var i=0; i<nc; i++) cells.push(xCell(colLetter(i)+rn, 3, r[i], textCols.indexOf(i) !== -1));
+      out.push('<row r="'+rn+'">' + cells.join("") + '</row>');
+    });
+  });
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<sheetViews><sheetView tabSelected="1" workbookViewId="0"/></sheetViews>' +
+    '<sheetFormatPr defaultRowHeight="15"/>' +
+    '<cols>'+xCols(widths)+'</cols>' +
+    '<sheetData>'+out.join("")+'</sheetData>' +
+    (merges.length ? '<mergeCells count="'+merges.length+'">' +
+      merges.map(function(m){ return '<mergeCell ref="'+m+'"/>'; }).join("") + '</mergeCells>' : '') +
+    '</worksheet>';
+}
+
 var XL_STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
   '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-  '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font>' +
-  '<font><b/><sz val="11"/><name val="Calibri"/></font></fonts>' +
+  '<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font>' +
+  '<font><b/><sz val="11"/><name val="Calibri"/></font>' +
+  '<font><b/><sz val="12"/><name val="Calibri"/></font></fonts>' +
   '<fills count="4"><fill><patternFill patternType="none"/></fill>' +
   '<fill><patternFill patternType="gray125"/></fill>' +
   '<fill><patternFill patternType="solid"><fgColor rgb="FFDDEBF7"/><bgColor indexed="64"/></patternFill></fill>' +
@@ -156,11 +211,12 @@ var XL_STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
   '<top style="thin"><color rgb="FFB7B7B7"/></top><bottom style="thin"><color rgb="FFB7B7B7"/></bottom>' +
   '<diagonal/></border></borders>' +
   '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-  '<cellXfs count="4">' +
+  '<cellXfs count="5">' +
   '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
   '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
   '<xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
   '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top"/></xf>' +
+  '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>' +
   '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 
 function saveXlsx(t, fname){
@@ -205,6 +261,8 @@ function saveXlsx(t, fname){
 var expFmt = "csv";
 function saveTable(t, base){
   if(expFmt === "xlsx") saveXlsx(t, base + ".xlsx");
+  else if(t.blocks) saveCSV(t.blocks.map(function(b){
+    return csvBlock([[b.title]]) + "\r\n" + csvLines(b.head, b.rows); }).join("\r\n\r\n"), base + ".csv");
   else saveCSV(csvLines(t.head, t.rows), base + ".csv");
 }
 /* отчёты со строками разной длины (сводка, карта пула) */
@@ -216,9 +274,10 @@ function saveBlock(sheet, rows, base){
 
 /* ================== CSV ================== */
 var BASE = [["inv","Инвентарный номер"],["cost","Стоимость"],
+  ["receivedAt","Дата прихода"],["warrantyUntil","Гарантия до"],
   ["catName","Категория"],["subName","Подкатегория"],
-  ["modelName","Модель"],["typeName","Тип"],["status","Статус"],["ownerName","Ответственный сотрудник"],
-  ["divName","Подразделение"],["depName","Отдел"],["notes","Примечание"]];
+  ["modelName","Модель"],["typeName","Наименование"],["status","Статус"],["ownerName","Ответственный сотрудник"],
+  ["whName","Склад"],["divName","Подразделение"],["depName","Отдел"],["notes","Примечание"]];
 
 /* Каждая характеристика уезжает в собственную колонку: ОЗУ, диск, IP, имя ПК —
    так их видно в Excel по отдельности. Одноимённые характеристики из разных
@@ -245,20 +304,94 @@ function colVal(it, col){
   return "";
 }
 
+/* Записи — по наборам характеристик: у кого колонки характеристик одни и те же (одноимённые из разных
+   подкатегорий — одна колонка, как в specColumns), те идут одним списком. Порядок — как в таблице. */
+function specGroups(list){
+  var groups = [], byKey = {}, keyOfType = {};
+  list.forEach(function(it){
+    var tk = it.type || "";
+    if(keyOfType[tk] === undefined)
+      keyOfType[tk] = specColumns([], specsOf(it.type)).map(function(c){ return c.title.toLowerCase(); }).join("\n");
+    var g = byKey[keyOfType[tk]];
+    if(!g){ g = byKey[keyOfType[tk]] = {items: [], types: []}; groups.push(g); }
+    g.items.push(it);
+    var tn = it.typeName || "без наименования";
+    if(g.types.indexOf(tn) === -1) g.types.push(tn);
+  });
+  return groups;
+}
+function exportTable(list, seed){
+  var cols = specColumns(list, seed);
+  return {
+    head: BASE.map(function(c){ return c[1]; }).concat(cols.map(function(c){ return c.title; })),
+    rows: list.map(function(it){
+      return BASE.map(function(c){
+          if(DATE_COLS[c[0]]) return isoRu(it[c[0]]);
+          return it[c[0]] == null ? "" : String(it[c[0]]); })
+        .concat(cols.map(function(c){ return colVal(it, c); }));
+    }),
+    band: {from: BASE.length, title: "Характеристики"}
+  };
+}
+/* Записи с разными характеристиками (системные блоки, мониторы, принтеры) — отдельными списками на одном листе:
+   у каждого только свои колонки, а не все характеристики раздела подряд. Один набор — одна таблица, как раньше. */
 function exportCSV(){
   showHiddenAttached = true;
   var list = filtered(); showHiddenAttached = false;
   var ft = $("fType").value, fg = $("fSub").value;
-  var cols = specColumns(list, ft ? specsOf(ft) : fg ? subSpecs(fg) : []);
-  var head = BASE.map(function(c){ return c[1]; })
-    .concat(cols.map(function(c){ return c.title; }));
-  var rows = list.map(function(it){
-    return BASE.map(function(c){ return it[c[0]] == null ? "" : String(it[c[0]]); })
-      .concat(cols.map(function(c){ return colVal(it, c); }));
+  var groups = specGroups(list);
+  if(groups.length < 2){
+    var t = exportTable(list, ft ? specsOf(ft) : fg ? subSpecs(fg) : []);
+    t.sheet = reg().name; t.textCols = [0];
+    saveTable(t, fileName(""));
+    return;
+  }
+  var blocks = groups.map(function(g){
+    var b = exportTable(g.items, []);
+    b.title = (g.types.length > 4 ? g.types.slice(0, 4).join(", ") + " и ещё " + (g.types.length - 4)
+                                  : g.types.join(", ")) + " — " + g.items.length + " шт.";
+    return b;
   });
-  saveTable({sheet: reg().name, head: head, rows: rows, textCols: [0],
-             band: {from: BASE.length, title: "Характеристики"}}, fileName(""));
+  saveTable({sheet: reg().name, blocks: blocks, textCols: [0]}, fileName(""));
 }
+
+/* «Шаблон»: пустая книга Excel с колонками раздела — заполнить и загрузить «Импортом». Характеристики — выбранного в
+   фильтре наименования или подкатегории, иначе всех наименований раздела. Вторая строка — подсказка: что писать в
+   колонке; при импорте она пропускается (номер начинается со слова «Подсказка»). */
+function exportTemplate(){
+  var ft = $("fType").value, fg = $("fSub").value, seed = [];
+  if(ft) seed = specsOf(ft);
+  else if(fg) seed = subSpecs(fg);
+  else regTypes().forEach(function(t){ seed = seed.concat(specsOf(t.id)); });
+  var cols = specColumns([], seed);
+  var some = function(list, n){
+    var names = list.map(function(x){ return x.name; }).filter(Boolean).slice(0, n || 3);
+    return names.length ? "например: " + names.join("; ") + (list.length > names.length ? "…" : "") : "";
+  };
+  var hint = {
+    inv: "Подсказка (строку можно не удалять). Номер: 10 цифр — инвентарный, 7 — номенклатурный",
+    cost: "число, сум", receivedAt: "ДД.ММ.ГГГГ", warrantyUntil: "ДД.ММ.ГГГГ",
+    catName: "как в «Категориях»; " + some(regCats()), subName: "как в «Подкатегориях»",
+    modelName: "из справочника моделей",
+    typeName: "обязательно, если нет номера; новое — заведётся. " + some(regTypes()),
+    status: statusesOf().join(" / "), ownerName: "Ф.И.О. как в «Сотрудниках»",
+    whName: "код или название склада", divName: "как в «Подразделениях»", depName: "как в «Отделах»",
+    notes: "любой текст"
+  };
+  var specHint = function(c){
+    var sp = cfg.specs.find(function(s){ return s.id === c.ids[0]; }) || {};
+    if(sp.kind === "list" && (sp.options||[]).length) return sp.options.join(" / ");
+    return (KIND[sp.kind] || "") + (sp.opt ? "; «нет» — нет значения" : "");
+  };
+  var head = BASE.map(function(c){ return c[1]; }).concat(cols.map(function(c){ return c.title; }));
+  var row = BASE.map(function(c){ return hint[c[0]] || ""; }).concat(cols.map(specHint));
+  var keep = expFmt; expFmt = "xlsx";
+  saveTable({sheet: reg().name, head: head, rows: [row], textCols: [0],
+             band: {from: BASE.length, title: "Характеристики"}}, fileName("шаблон"));
+  expFmt = keep;
+  toast("Шаблон скачан: заполните строки под подсказкой и загрузите кнопкой «Импорт»");
+}
+$("btnTemplate").onclick = exportTemplate;
 
 /* имя файла без расширения — его добавит saveTable по выбранному формату */
 function fileName(suffix){
@@ -286,6 +419,27 @@ function csvBlock(rows){
   var sep=";", q=function(v){ return '"'+String(v==null?"":v).replace(/"/g,'""')+'"'; };
   return rows.map(function(r){ return r.map(q).join(sep); }).join("\r\n");
 }
+/* даты записей в файле — ДД.ММ.ГГГГ, как в карточке */
+var DATE_COLS = {receivedAt:1, warrantyUntil:1};
+function isoRu(v){
+  var m = String(v||"").match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? m[3]+"."+m[2]+"."+m[1] : "";
+}
+/* Дата из ячейки: ДД.ММ.ГГГГ (и Д.М.ГГ, через / или -), ГГГГ-ММ-ДД или число-дата Excel. null — не разобрать. */
+function importDate(v){
+  v = String(v==null ? "" : v).trim(); if(!v) return "";
+  var m, y, mo, d;
+  if((m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))){ y = +m[1]; mo = +m[2]; d = +m[3]; }
+  else if((m = v.match(/^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{2}|\d{4})$/))){
+    d = +m[1]; mo = +m[2]; y = +m[3]; if(y < 100) y += 2000; }
+  else if(/^\d{4,5}(\.\d+)?$/.test(v)){
+    var t = new Date(Date.UTC(1899, 11, 30) + Math.floor(+v) * 86400000);
+    y = t.getUTCFullYear(); mo = t.getUTCMonth() + 1; d = t.getUTCDate();
+  } else return null;
+  var chk = new Date(Date.UTC(y, mo - 1, d));
+  if(y < 1980 || y > 2100 || chk.getUTCMonth() !== mo - 1 || chk.getUTCDate() !== d) return null;
+  return y + "-" + (mo < 10 ? "0" : "") + mo + "-" + (d < 10 ? "0" : "") + d;
+}
 function parseDateCell(v){
   v = String(v||"").trim(); if(!v) return "";
   var m = v.match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
@@ -297,85 +451,171 @@ function csvLines(head, rows){
   return [head.map(q).join(sep)].concat(rows.map(function(r){ return r.map(q).join(sep); })).join("\r\n");
 }
 
-/* ---------- расходные материалы: склад и выдачи ---------- */
+/* ---------- расходные материалы: склад и выдачи ----------
+   Выгружается всё, что видно в таблицах вкладки, теми же колонками:
+   строка остатков — связка «материал + номенклатурный номер + стоимость»
+   (lots), у каждой свои «поступило / выдано / остаток». Так файл можно
+   поправить в Excel и загрузить обратно — importSupplies читает те же колонки. */
+function lotsSorted(){
+  return lots().sort(function(a,b){
+    var an = (supplyById(a.supplyId)||{}).name || "", bn = (supplyById(b.supplyId)||{}).name || "";
+    if(an.toLowerCase() !== bn.toLowerCase()) return an.toLowerCase()<bn.toLowerCase()?-1:1;
+    if(a.sku !== b.sku) return a.sku < b.sku ? -1 : 1;
+    return (a.cost||0) - (b.cost||0);
+  });
+}
+function supModelsText(m){ return supplyModelsOf(m).map(modelName).filter(Boolean).join(", "); }
+var SUP_STOCK_HEAD = ["Материал","Номенклатурный","Стоимость","Единица","Поступило","Выдано","Остаток","Примечание","Модели"];
+var SUP_ISSUED = "Выдано и установлено", SUP_ACTS = "Списания по актам";
+
 function exportSupplies(){
-  var head, rows, suffix;
+  var byDate = function(a,b){ return (b.date||"").localeCompare(a.date||""); };
   if(supTab==="receipts"){
-    head = ["Дата","Материал","Кол-во","Единица","Примечание"];
-    rows = cfg.receipts.slice()
-      .sort(function(a,b){ return (b.date||"").localeCompare(a.date||""); })
-      .map(function(x){
-        var m = supplyById(x.supplyId) || {};
-        return [fmtDate(x.date), m.name||"", x.qty||0, m.unit||"", x.note||""];
-      });
-    suffix = "поступления";
-  } else {
-    head = ["Материал","Единица","Поступило","Выдано","Остаток","Примечание"];
-    rows = cfg.supplies.slice()
-      .sort(function(a,b){ return a.name.toLowerCase()<b.name.toLowerCase()?-1:1; })
-      .map(function(m){ return [m.name, m.unit||"шт", m.qty||0, issuedCount(m.id), stockLeft(m), m.note||""]; });
-    suffix = "склад";
-    /* на «Таблице факт» под остатками лежат выдачи — выгружаем их тем же листом */
-    if(supTab==="stock"){
-      var iss = cfg.issues.slice()
-        .sort(function(a,b){ return (b.date||"").localeCompare(a.date||""); })
-        .map(function(x){
-          var t = issueTarget(x), m = supplyById(x.supplyId) || {};
-          return [fmtDate(x.date), m.name||"", x.qty||1, t.name||"", t.div, t.dep, x.note||""];
-        });
-      if(!rows.length && !iss.length){ toast("Выгружать нечего — список пуст"); return; }
-      saveBlock("факт", [head].concat(rows, [[], ["Выдано и установлено"],
-        ["Дата","Материал","Кол-во","Кому","Подразделение","Отдел","Примечание"]], iss), fileName("факт"));
-      return;
-    }
+    var rows = cfg.receipts.slice().sort(byDate).map(function(x){
+      var m = supplyById(x.supplyId) || {};
+      return [fmtDate(x.date), m.name||"", x.sku||"", x.cost==null ? "" : x.cost, x.qty||0, m.unit||"шт",
+              lineSum(x.cost, x.qty||0) == null ? "" : lineSum(x.cost, x.qty||0), x.note||""];
+    });
+    if(!rows.length){ toast("Выгружать нечего — список пуст"); return; }
+    saveTable({sheet:"поступления", head:["Дата","Материал","Номенклатурный","Стоимость","Кол-во","Единица","Сумма","Примечание"],
+               rows:rows, textCols:[0, 2]}, fileName("поступления"));
+    return;
   }
-  if(!rows.length){ toast("Выгружать нечего — список пуст"); return; }
-  saveTable({sheet: suffix, head: head, rows: rows}, fileName(suffix));
+  if(supTab==="wh"){
+    /* «Таблица склада»: остатки по документам и списания по актам */
+    var st = lotsSorted().filter(function(l){ return lotDocLeft(l) > 0; }).map(function(l){
+      var m = supplyById(l.supplyId) || {}, left = lotDocLeft(l), sum = lineSum(l.cost, left);
+      return [m.name||"", l.sku||"", l.cost===null ? "" : l.cost, m.unit||"шт", l.got, l.off, left,
+              sum == null ? "" : sum, m.note||"", supModelsText(m)];
+    });
+    var acts = writeoffActs().map(function(x){
+      return [x.act||"", fmtDate(x.date), x.kinds, x.qty, x.sum || "", x.note||""];
+    });
+    if(!st.length && !acts.length){ toast("Выгружать нечего — список пуст"); return; }
+    saveBlock("склад", [["Материал","Номенклатурный","Стоимость","Единица","Поступило","Списано","Числится","Сумма","Примечание","Модели"]]
+      .concat(st, [[], [SUP_ACTS], ["Номер акта","Дата","Материалов","Количество","Сумма","Примечание"]], acts), fileName("склад"));
+    return;
+  }
+  /* «Таблица факт»: остатки по связкам, под ними — выдачи тем же листом */
+  var rows2 = lotsSorted().map(function(l){
+    var m = supplyById(l.supplyId) || {};
+    return [m.name||"", l.sku||"", l.cost===null ? "" : l.cost, m.unit||"шт", l.got, l.out, lotLeft(l), m.note||"", supModelsText(m)];
+  });
+  var iss = cfg.issues.slice().sort(byDate).map(function(x){
+    var t = issueTarget(x), m = supplyById(x.supplyId) || {};
+    return [fmtDate(x.date), m.name||"", x.sku||"", x.cost==null ? "" : x.cost, x.qty||1, t.name||"", t.div||"", t.dep||"", x.note||""];
+  });
+  if(!rows2.length && !iss.length){ toast("Выгружать нечего — список пуст"); return; }
+  saveBlock("факт", [SUP_STOCK_HEAD].concat(rows2, [[], [SUP_ISSUED],
+    ["Дата","Материал","Номенклатурный","Стоимость","Кол-во","Кому","Подразделение","Отдел","Примечание"]], iss), fileName("факт"));
 }
 
+/* Загрузка материалов из файла — того же вида, что выгрузка.
+   • Файл остатков («Таблица факт» / «Таблица склада»): строка — связка
+     материал + номенклатурный + стоимость. Новой связки заводится приход
+     на «Поступило» (нет колонки — на «Остаток»), а уже выданное до загрузки
+     («Выдано») — выдачей без получателя, чтобы остаток сошёлся с файлом.
+     У связки, что уже есть, количества не трогаем — они складываются из
+     приходов и выдач; меняются единица, примечание, модели.
+   • Файл «Истории поступлений» (есть «Дата» и «Кол-во»): строка — приход;
+     такой же приход (дата, материал, номер, цена, количество) второй раз
+     не заводится.
+   Блоки под остатками («Выдано и установлено», «Списания по актам») не
+   загружаются: выдачи уже учтены колонкой «Выдано», а акты заводят на складе. */
 function importSupplies(rows){
-  if(rows.length<2){ toast("В файле нет данных"); return; }
-  var head = rows[0].map(function(h){ return h.trim().toLowerCase(); });
+  var hr = 0;
+  for(var i=0; i<Math.min(rows.length, 5); i++){
+    if(rows[i].some(function(c){ return /^(материал|наименование|название)$/i.test(String(c||"").trim()); })){ hr = i; break; }
+  }
+  if(rows.length < hr + 2){ toast("В файле нет данных"); return; }
+  var head = rows[hr].map(function(h){ return String(h==null ? "" : h).trim().toLowerCase(); });
   var find = function(names){
     for(var i=0;i<names.length;i++){ var k = head.indexOf(names[i]); if(k!==-1) return k; }
     return -1;
   };
-  var iName = find(["материал","название","наименование"]);
-  var iUnit = find(["единица","ед","ед. изм."]);
-  var iQty  = find(["поступило","количество","кол-во","приход"]);
-  var iNote = find(["примечание","комментарий"]);
-  var iDate = find(["дата","дата поступления"]);
-  if(iName===-1){ toast("Нужна колонка «Материал»"); return; }
-  var added = 0, updated = 0;
-  rows.slice(1).forEach(function(r){
-    var nm = (r[iName]||"").trim(); if(!nm) return;
-    var qty = iQty===-1 ? 0 : Math.max(0, parseInt(String(r[iQty]||"").replace(/[^0-9-]/g,""), 10) || 0);
-    var unit = iUnit===-1 ? "" : (r[iUnit]||"").trim();
-    var note = iNote===-1 ? "" : (r[iNote]||"").trim();
+  var I = {
+    name: find(["материал","название","наименование"]), unit: find(["единица","ед","ед. изм.","ед.изм."]),
+    sku: find(["номенклатурный","номенклатурный номер","номенклатура"]), cost: find(["стоимость","цена"]),
+    got: find(["поступило","приход"]), out: find(["выдано"]), left: find(["остаток","числится"]),
+    qty: find(["кол-во","количество"]), note: find(["примечание","комментарий"]),
+    date: find(["дата","дата поступления"]), models: find(["модели","модель"])
+  };
+  if(I.name===-1){ toast("Нужна колонка «Материал»"); return; }
+  var receiptsFile = I.date !== -1 && I.qty !== -1 && I.got === -1 && I.left === -1;
+  var cell = function(r, k){ return k===-1 ? "" : String(r[k]==null ? "" : r[k]).trim(); };
+  var int = function(v){ return Math.max(0, parseInt(String(v||"").replace(/[^0-9-]/g,""), 10) || 0); };
+  var known = {};
+  lots().forEach(function(l){ if(l.got || l.out || l.off) known[l.key] = true; });
+  var stats = {mat:0, lot:0, rec:0, same:0, upd:0, iss:0};
+
+  var body = [];
+  for(var j = hr + 1; j < rows.length; j++){
+    var first = String(rows[j][0]==null ? "" : rows[j][0]).trim().toLowerCase();
+    if(first === SUP_ISSUED.toLowerCase() || first === SUP_ACTS.toLowerCase()) break;  /* дальше — другие блоки */
+    body.push(rows[j]);
+  }
+  body.forEach(function(r){
+    var nm = cell(r, I.name); if(!nm) return;
+    var unit = cell(r, I.unit), note = cell(r, I.note), sku = cell(r, I.sku), cost = numVal(cell(r, I.cost));
     var m = cfg.supplies.find(function(x){ return x.name.toLowerCase()===nm.toLowerCase(); });
     if(unit && cfg.units.indexOf(unit) === -1) cfg.units.push(unit);
-    if(m){
-      if(unit) m.unit = unit;
-      if(note) m.note = note;
-      updated++;                      /* количество не трогаем — оно складывается из приходов */
-    } else {
+    if(!m){
       m = {id:uid("m"), name:nm, unit:unit||"шт", qty:0, note:note};
-      cfg.supplies.push(m);
-      if(qty > 0) cfg.receipts.push({id:uid("rc"), supplyId:m.id, qty:qty,
-        date: (iDate===-1 ? "" : parseDateCell(r[iDate])) || today(),
-        note: note || "загружено из файла"});
-      recalcSupply(m);
-      added++;
+      cfg.supplies.push(m); stats.mat++;
+    } else {
+      var ch = false;
+      if(unit && unit !== m.unit){ m.unit = unit; ch = true; }
+      if(note && note !== (m.note||"") && !receiptsFile){ m.note = note; ch = true; }
+      if(ch) stats.upd++;
     }
+    if(I.models !== -1 && !supplyModelsOf(m).length){
+      var ids = cell(r, I.models).split(/\s*,\s*/).map(function(n){
+        var mm = n && cfg.models.find(function(x){ return x.name.toLowerCase()===n.toLowerCase(); });
+        return mm ? mm.id : "";
+      }).filter(Boolean);
+      if(ids.length){ m.models = ids; m.model = ids[0]; }
+    }
+    var date = parseDateCell(cell(r, I.date)) || today();
+    if(receiptsFile){
+      var q = int(cell(r, I.qty)); if(!q) return;
+      var dup = cfg.receipts.some(function(x){
+        return x.supplyId===m.id && (x.date||"")===date && String(x.sku||"").trim()===sku &&
+               numVal(x.cost)===cost && (x.qty||0)===q;
+      });
+      if(dup){ stats.same++; return; }
+      cfg.receipts.push({id:uid("rc"), supplyId:m.id, qty:q, sku:sku, cost:cost, date:date, note:note});
+      stats.rec++;
+    } else {
+      var key = lotKey(m.id, sku, cost);
+      if(known[key]){ stats.same++; return; }
+      known[key] = true;
+      var out = int(cell(r, I.out)), got = I.got !== -1 ? int(cell(r, I.got)) : int(cell(r, I.left)) + out;
+      if(got > 0) cfg.receipts.push({id:uid("rc"), supplyId:m.id, qty:got, sku:sku, cost:cost, date:date,
+                                     note: "загружено из файла"});
+      if(out > 0){
+        cfg.issues.push({id:uid("is"), supplyId:m.id, sku:sku, cost:cost, qty:Math.min(out, got || out), date:date,
+                         note:"выдано до загрузки из файла"});
+        stats.iss++;
+      }
+      if(got > 0 || out > 0) stats.lot++;
+    }
+    recalcSupply(m);
   });
   saveCfg();
-  toast("Материалов добавлено: "+added+", обновлено: "+updated+
-    (updated ? ". Остатки у существующих не менялись — количество вносится приходом." : ""));
+  var msg = receiptsFile
+    ? "Приходов добавлено: "+stats.rec+(stats.same ? ", уже были: "+stats.same : "")
+    : "Строк остатков добавлено: "+stats.lot+(stats.same ? ", уже были (количество не менялось): "+stats.same : "");
+  if(stats.mat) msg += ". Новых материалов: "+stats.mat;
+  if(stats.upd) msg += ". Обновлено единиц и примечаний: "+stats.upd;
+  if(stats.iss) msg += ". Выдачи до загрузки записаны без получателя: "+stats.iss;
+  toast(msg);
 }
 
 function parseCSV(text){
   text = text.replace(/^﻿/,"");
-  var h = text.split("\n")[0], sep = h.split(";").length > h.split(",").length ? ";" : ",";
+  /* разделитель — по нескольким первым строкам: в выгрузке из нескольких списков первая — название списка
+     («Системный блок, Моноблок — 24 шт.»), по одной ней запятая победила бы точку с запятой */
+  var h = text.split("\n").slice(0, 5).join("\n"), sep = h.split(";").length > h.split(",").length ? ";" : ",";
   var rows=[], row=[], cur="", inQ=false;
   for(var i=0;i<text.length;i++){
     var ch=text[i];
@@ -417,6 +657,16 @@ function importOwner(name){
   var u = cfg.users.find(function(x){ return x.name.toLowerCase()===name.toLowerCase(); });
   if(!u){ u = {id:uid("u"), name:name, position:"", divisionId:"", departmentId:""}; cfg.users.push(u); }
   return u.id;
+}
+/* Склад по номеру или названию — только из справочника: склад принадлежит
+   учреждению, заводится из накладной или вручную, а не из строки файла */
+function importWarehouse(name){
+  name = String(name||"").trim(); if(!name) return null;
+  var low = name.toLowerCase();
+  return (cfg.warehouses || []).find(function(w){
+    return (w.code||"").toLowerCase() === low || (w.name||"").toLowerCase() === low ||
+           ((w.code ? w.code + " · " : "") + (w.name||"")).toLowerCase() === low;
+  }) || null;
 }
 /* Модель берём только из справочника: опечатка не должна плодить модели */
 function importModel(name){
@@ -465,7 +715,8 @@ function invKey(v){
 function headRow(rows){
   for(var i=0; i<Math.min(rows.length, 5); i++){
     var h = rows[i].map(function(x){ return String(x==null ? "" : x).trim().toLowerCase(); });
-    if(h.indexOf("инвентарный номер")!==-1 || h.indexOf("тип")!==-1 || h.indexOf("inv")!==-1) return i;
+    if(h.indexOf("инвентарный номер")!==-1 || h.indexOf("наименование")!==-1 || h.indexOf("тип")!==-1 ||
+       h.indexOf("inv")!==-1) return i;
   }
   return 0;
 }
@@ -476,18 +727,39 @@ function headRow(rows){
    скопированная строка с тем же номером — это ещё одна единица, сервер
    допишет ей следующий хвост /N. Пустая ячейка ничего не стирает, ячейка
    как в выгрузке ничего не меняет. */
-function importRows(rows){
-  var hr = headRow(rows);
-  if(rows.length < hr + 2){ toast("В файле нет данных"); return; }
-  var head = rows[hr].map(function(h){ return String(h==null ? "" : h).trim().toLowerCase(); });
+/* Выгрузка с несколькими списками (exportCSV: свои колонки характеристик у каждого) — у каждого списка свои
+   заголовки, а над ними строка с названием списка. Заголовок узнаём по «Инвентарный номер» вместе с «Статус»
+   или «Наименование»; строку прямо над ним (одна-две заполненные ячейки — название и «Характеристики») пропускаем. */
+function cellsLow(r){ return r.map(function(x){ return String(x==null ? "" : x).trim().toLowerCase(); }); }
+function isHeadRow(r){
+  var h = cellsLow(r);
+  return h.indexOf("инвентарный номер") !== -1 && (h.indexOf("статус") !== -1 || h.indexOf("наименование") !== -1);
+}
+function importMap(head){
   var map = {};
   BASE.forEach(function(c){
     var i = head.indexOf(c[1].toLowerCase()); if(i===-1) i = head.indexOf(c[0]);
+    /* файлы, выгруженные до переименования, — с колонкой «Тип» */
+    if(i===-1 && c[0]==="typeName") i = head.indexOf("тип");
     if(i!==-1) map[c[0]] = i;
   });
-  if(map.inv===undefined && map.typeName===undefined){ toast("Нужна колонка «Инвентарный номер» или «Тип»"); return; }
+  return map;
+}
+function importRows(rows){
+  var hr = headRow(rows);
+  if(rows.length < hr + 2){ toast("В файле нет данных"); return; }
+  var head = cellsLow(rows[hr]);
+  var map = importMap(head);
+  if(map.inv===undefined && map.typeName===undefined){ toast("Нужна колонка «Инвентарный номер» или «Наименование»"); return; }
+  var heads = {}, titles = {};
+  for(var ri0 = hr + 1; ri0 < rows.length; ri0++){
+    if(!isHeadRow(rows[ri0])) continue;
+    heads[ri0] = true;
+    var above = rows[ri0 - 1];
+    if(ri0 - 1 > hr && above && cellsLow(above).filter(Boolean).length <= 2) titles[ri0 - 1] = true;
+  }
   var sts = statusesOf(), queue = [], added = 0, updated = 0, same = 0;
-  var badInv = [], noModel = {}, shown = {}, byInv = {}, used = {};
+  var badInv = [], badDate = [], noModel = {}, noWh = {}, shown = {}, byInv = {}, used = {};
   decorated().forEach(function(o){ shown[o.id] = o; });
   regItems().forEach(function(it){
     var k = invKey(it.inv); if(!k) return;
@@ -496,12 +768,19 @@ function importRows(rows){
   var low = function(v){ return String(v==null ? "" : v).trim().toLowerCase(); };
 
   rows.slice(hr + 1).forEach(function(r, ri){
+    if(titles[hr + 1 + ri]) return;
+    if(heads[hr + 1 + ri]){ head = cellsLow(r); map = importMap(head); return; }
     var g = function(k){ return map[k]!==undefined ? String(r[map[k]]==null ? "" : r[map[k]]).trim() : ""; };
     var inv = g("inv"), tn = g("typeName");
     if(!inv && !tn) return;
+    if(/^подсказка/i.test(inv)) return;              /* строка-подсказка из шаблона */
+    var rd = importDate(g("receivedAt")), wd = importDate(g("warrantyUntil"));
+    if(rd === null || wd === null){ badDate.push(hr + ri + 2); rd = rd || ""; wd = wd || ""; }
     var prev = inv ? (byInv[invKey(inv)] || []).find(function(x){ return !used[x.id]; }) : null;
     var mn = g("modelName"), model = importModel(mn);
     if(mn && !model) noModel[mn] = true;
+    var wn = g("whName"), wh = importWarehouse(wn);
+    if(wn && !wh) noWh[wn] = true;
 
     if(!prev){
       /* номер с ошибкой сервер отверг бы вместе со всей партией — такую строку
@@ -518,10 +797,12 @@ function importRows(rows){
       var divId = free ? "" : findOrAdd("divisions", g("divName"));
       var row = {
         registryId: curReg, inv: inv, cost: numVal(g("cost")), type: typeId,
+        receivedAt: rd, warrantyUntil: wd,
         status: status, model: model ? model.id : "",
         owner: free ? "" : importOwner(g("ownerName")),
         division: divId,
         department: free ? "" : findDep(g("depName"), divId),
+        warehouse: wh ? wh.id : "",
         notes: g("notes"), specs: specs, specsNone: specsNone
       };
       addHistory(row, "Добавлено импортом из файла");
@@ -534,7 +815,7 @@ function importRows(rows){
     delete o.historyAdd;
     if(tn && low(tn) !== low(was.typeName)){
       o.type = importType(g);
-      ch.push("Тип: "+(was.typeName||"—")+" → "+(typeName(o.type)||"—"));
+      ch.push("Наименование: "+(was.typeName||"—")+" → "+(typeName(o.type)||"—"));
     }
     if(model && model.id !== (prev.model||"")){
       o.model = model.id; ch.push("Модель: "+(was.modelName||"—")+" → "+model.name);
@@ -542,6 +823,16 @@ function importRows(rows){
     var cost = numVal(g("cost"));
     if(cost !== null && cost !== numVal(prev.cost)){
       o.cost = cost; ch.push("Стоимость: "+(prev.cost==null ? "—" : prev.cost)+" → "+cost);
+    }
+    if(rd && rd !== (prev.receivedAt||"")){
+      o.receivedAt = rd; ch.push("Дата прихода: "+(isoRu(prev.receivedAt)||"—")+" → "+isoRu(rd));
+    }
+    if(wd && wd !== (prev.warrantyUntil||"")){
+      o.warrantyUntil = wd; ch.push("Гарантия до: "+(isoRu(prev.warrantyUntil)||"—")+" → "+isoRu(wd));
+    }
+    /* склад прикреплённого берётся у основного — его из файла не меняем */
+    if(wh && wh.id !== (prev.warehouse||"") && !(prev.holder === "item" && prev.parent)){
+      o.warehouse = wh.id; ch.push("Склад: "+(was.whName||"—")+" → "+(wh.code||wh.name));
     }
     var st2 = g("status");
     if(st2 && st2 !== prev.status && sts.indexOf(st2)!==-1){
@@ -594,8 +885,12 @@ function importRows(rows){
   saveCfg();
   var msg = "Добавлено: "+added+", обновлено: "+updated+(same ? ", без изменений: "+same : "");
   if(badInv.length) msg += ". Пропущены строки с неверным номером: "+badInv.slice(0,5).join(", ")+(badInv.length>5 ? "…" : "");
+  if(badDate.length) msg += ". Дата не разобрана (нужно ДД.ММ.ГГГГ), строки: "+badDate.slice(0,5).join(", ")+
+                            (badDate.length>5 ? "…" : "")+" — дата не записана";
   var nm = Object.keys(noModel);
   if(nm.length) msg += ". Нет в справочнике моделей: "+nm.slice(0,3).join(", ")+(nm.length>3 ? "…" : "");
+  var nw = Object.keys(noWh);
+  if(nw.length) msg += ". Нет таких складов: "+nw.slice(0,3).join(", ")+(nw.length>3 ? "…" : "")+" — склад не изменён";
   if(!queue.length){ toast(msg); return; }
   saveItems(queue).then(function(){ toast(msg); });
 }
@@ -698,7 +993,7 @@ function exportDashboard(){
 
   rows.push([""]);
   rows.push(["РАЗДЕЛЫ УЧЁТА"]);
-  rows.push(["Раздел","Тип","Позиций","Категорий","Типов","Доля от оборудования, %"]);
+  rows.push(["Раздел","Наименование","Позиций","Категорий","Наименований","Доля от оборудования, %"]);
   cfg.registries.forEach(function(r){
     var sup = r.kind==="supplies";
     var cnt = sup ? cfg.supplies.length : regItems(r.id).length;
@@ -738,9 +1033,11 @@ function exportDashboard(){
 
   rows.push([""]);
   rows.push(["РАСХОДНЫЕ МАТЕРИАЛЫ"]);
-  rows.push(["Материал","Единица","Поступило","Выдано","Остаток"]);
-  cfg.supplies.slice().sort(function(a,b){ return a.name.toLowerCase()<b.name.toLowerCase()?-1:1; })
-    .forEach(function(m){ rows.push([m.name, m.unit||"шт", m.qty||0, issuedCount(m.id), stockLeft(m)]); });
+  rows.push(["Материал","Номенклатурный","Стоимость","Единица","Поступило","Выдано","Остаток"]);
+  lotsSorted().forEach(function(l){
+    var m = supplyById(l.supplyId) || {};
+    rows.push([m.name||"", l.sku||"", l.cost===null ? "" : l.cost, m.unit||"шт", l.got, l.out, lotLeft(l)]);
+  });
 
   saveBlock("Сводка", rows, "сводка-" + new Date().toISOString().slice(0,10));
 }

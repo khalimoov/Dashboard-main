@@ -24,6 +24,31 @@
       <a class="chip {{ 'on' if state == 'manual' }}" href="{{ base }}&state=manual">Вписаны вручную <i>{{ counts.get('manual', 0) }}</i></a>
     </div>
   </form>
+  {% if rows and can('persons', true) %}
+  <div class="delall"><button type="button" class="btn sm ghost danger" id="delAllBtn"
+    title="Удалить всех, кто подходит под поиск и отбор выше, — на всех страницах сразу">Удалить всех найденных: {{ found }}</button></div>
+  <dialog id="delAllDlg" aria-labelledby="delAllT">
+    <form method="post" action="{{ B }}/persons/delete-all" id="delAllForm">
+    <div class="dh"><h2 style="margin:0" id="delAllT">Удалить всех найденных</h2><button type="button" class="btn sm ghost icon" onclick="delAllDlg.close()" aria-label="Закрыть">✕</button></div>
+    <div class="db">
+      <div>Будут удалены карточки сотрудников: <b>{{ found }}</b> — все, кто подходит под текущий отбор, на всех страницах{% if q or sub or state %}
+        (отбор:{% if q %} поиск «{{ q }}»{% endif %}{% if sub %} · {{ sub }}{% endif %}{% if state %} · {{ {'active': 'в AD', 'removed': 'удалены из AD', 'pending': 'нужна заявка на удаление', 'manual': 'вписаны вручную'}[state] }}{% endif %}){% endif %}.
+        Заявки останутся.</div>
+      {% if in_ad %}
+      <div class="small">Из них загружены из AD: <b>{{ in_ad }}</b>. Если они попали сюда по ошибке (не та папка AD), сначала
+        поправьте папку в <a href="/admin/ad">настройках AD</a> — иначе при следующей загрузке они появятся снова.</div>
+      <label class="check"><input type="checkbox" name="exclude"> Добавить их учётки в исключения AD, чтобы больше не загружались</label>
+      {% endif %}
+      <label class="f"><span>Для подтверждения впишите число <b>{{ found }}</b></span>
+        <input type="text" name="confirm" id="delAllIn" inputmode="numeric" autocomplete="off" required style="max-width:200px"></label>
+      <input type="hidden" name="expect" value="{{ found }}">
+      <input type="hidden" name="q" value="{{ q }}"><input type="hidden" name="state" value="{{ state }}"><input type="hidden" name="sub" value="{{ sub }}">
+    </div>
+    <div class="df"><button type="button" class="btn" onclick="delAllDlg.close()">Отмена</button>
+      <button class="btn danger solid" id="delAllGo" disabled>Удалить {{ found }}</button></div>
+    </form>
+  </dialog>
+  {% endif %}
   {% if rows %}
   {# выбор — для заявки на удаление (кто ведёт заявки ПК) и удаления карточек (администратор) #}
   {% set pc_new = default_category('pc', true) %}
@@ -75,6 +100,13 @@
 {% endblock %}
 {% block scripts %}
 <script>
+// удалить всех найденных: кнопка в окне включается, только когда вписано то самое число
+if (window.delAllBtn) {
+  const need = '{{ found }}';
+  delAllBtn.onclick = () => { delAllIn.value = ''; delAllGo.disabled = true; delAllDlg.showModal(); delAllIn.focus(); };
+  delAllIn.oninput = () => { delAllGo.disabled = delAllIn.value.trim() !== need; };
+  delAllForm.onsubmit = () => { if (delAllIn.value.trim() !== need) return false; delAllGo.disabled = true; delAllGo.textContent = 'Удаляю…'; };
+}
 const tbl = document.getElementById('ptbl');
 if (tbl) {
   const boxes = () => [...tbl.querySelectorAll('tbody input[type=checkbox]')];

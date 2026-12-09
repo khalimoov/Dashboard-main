@@ -1,8 +1,8 @@
 {% extends 'base.html' %}{% block title %}Мой профиль{% endblock %}
 {# «Мой профиль»: фото, ФИО, должность, статус. Рисует и сохраняет static/profile.js (views/profile.py) #}
 {% block layout %}
-<link rel="stylesheet" href="{{ url_for('static', filename='people.css') }}?v=4">
-<link rel="stylesheet" href="{{ url_for('static', filename='profile.css') }}?v=3">
+<link rel="stylesheet" href="{{ url_for('static', filename='people.css') }}?v=5">
+<link rel="stylesheet" href="{{ url_for('static', filename='profile.css') }}?v=4">
 <div class="ps-body">
   <aside class="ps-side" aria-label="Мой профиль">
     <a class="ps-brand" href="/profile"><span class="pf-brand-av" id="sideAv"></span><span>Мой профиль<small>{{ login }}</small></span></a>
@@ -10,6 +10,9 @@
     <a class="ps-ni on" href="/profile"><span class="ps-nm">Фото, ФИО, статус</span></a>
     {% if source != 'ad' %}<a class="ps-ni" href="/password"><span class="ps-nm">Сменить пароль</span></a>{% endif %}
     <a class="ps-ni" href="/chat/"><span class="ps-nm">Чат</span></a>
+    {% if user.is_owner or user.can_health or user.can_reset_owner %}<div class="ps-grp">Доверено</div>{% endif %}
+    {% if user.is_owner or user.can_health %}<a class="ps-ni" href="/admin/health"><span class="ps-nm">Обслуживание</span></a>{% endif %}
+    {% if user.can_reset_owner and not user.is_owner %}<a class="ps-ni" href="/admin/owner-reset"><span class="ps-nm">Сброс пароля главного администратора</span></a>{% endif %}
   </aside>
   <main class="ps-main"><div class="wrap pf-wrap">
     <div class="pf-head"><h1>Мой профиль</h1><div class="sub">Фото, ФИО, должность и статус видят коллеги — в чате и в шапке портала</div></div>
@@ -22,7 +25,6 @@
             <div class="pf-photo-b">
               <div class="btns"><label class="btn primary pf-file">Загрузить фото<input type="file" id="photoFile" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp"></label>
                 <button type="button" class="btn" id="photoDel" hidden>Убрать фото</button></div>
-              <small class="muted">JPG, PNG или WebP до 10 МБ. После выбора можно передвинуть и приблизить — видно будет то, что в круге.</small>
             </div>
           </div>
           <form id="infoForm" autocomplete="off" novalidate>
@@ -62,6 +64,6 @@
 
 <script type="application/json" id="pfState">{{ me|tojson }}</script>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='emoji.js') }}?v=4"></script>
-<script src="{{ url_for('static', filename='crop.js') }}?v=2"></script>
+{% block scripts %}<script src="{{ url_for('static', filename='emoji.js') }}?v=6"></script>
+<script src="{{ url_for('static', filename='crop.js') }}?v=3"></script>
 <script src="{{ url_for('static', filename='profile.js') }}?v=2"></script>{% endblock %}

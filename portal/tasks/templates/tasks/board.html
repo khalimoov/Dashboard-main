@@ -1,0 +1,17 @@
+{% extends "tasks/base.html" %}
+{% block content %}
+<div class="tk-head">
+  <div class="tk-title"><span class="tk-team-dot tk-c{{ team.color }}"></span><h1>{{ team.name }}</h1><span class="tk-key">{{ team.key }}</span></div>
+  <nav class="tk-tabs" aria-label="Вид">
+    <a href="{{ BASE }}/team/{{ team.key }}?view=all">Все</a>
+    <a href="{{ BASE }}/team/{{ team.key }}?view=active">В работе</a>
+    <a href="{{ BASE }}/team/{{ team.key }}?view=backlog">Бэклог</a>
+    <a href="#" class="on" aria-current="page">Доска</a>
+    {% if team.role == 'lead' or tk.settings %}<a href="{{ BASE }}/settings/team/{{ team.key }}" class="tk-tab-set">Настройки</a>{% endif %}
+  </nav>
+</div>
+<div class="tk-bar" id="tkBar"></div>
+<div id="tkBoard" class="tk-board" data-team="{{ team.id }}" aria-label="Доска"><div class="tk-loading">Загрузка…</div></div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('tasks.static', filename='tasks-board.js') }}?v=4"></script>
+<script>TK.boardPage(document.getElementById('tkBoard'));</script>{% endblock %}

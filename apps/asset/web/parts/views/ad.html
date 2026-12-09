@@ -47,8 +47,6 @@
           <div class="pad ad-check">
             <div>
               <h2>Проверка подключения</h2>
-              <div class="note" style="margin:4px 0 0">Использует сохранённую конфигурацию:
-                подключение к серверу, вход служебной учётной записью и чтение Base DN.</div>
             </div>
             <button id="btnLcTest">Проверить подключение</button>
           </div>
@@ -99,14 +97,14 @@
             <div class="kv" style="margin-top:10px">
               <div><span>Вкладка «Общие»</span><b>Имя, Инициалы, Фамилия → ФИО</b></div>
               <div><span>&nbsp;</span><b>Номер телефона, Эл. почта</b></div>
-              <div><span>Вкладка «Организация»</span><b>Должность → Должность</b></div>
-              <div><span>&nbsp;</span><b>Отдел → Отдел</b></div>
-              <div><span>&nbsp;</span><b>Организация → Подразделение</b></div>
-              <div><span>&nbsp;</span><b>Комната → Кабинет</b></div>
+              <div><span>Должность</span><b>title</b></div>
+              <div><span>Отдел</span><b>department</b></div>
+              <div><span>Подразделение</span><b>division (пусто — остаётся прежнее)</b></div>
+              <div><span>Тип</span><b>employeeType</b></div>
+              <div><span>Кабинет</span><b>physicalDeliveryOfficeName (Комната)</b></div>
+              <div style="grid-column:1/-1"><span>Например</span><b>title — инженер компьютерных систем · department — ГИТ ·
+                division — ГМЗ-6 · employeeType — udf</b></div>
             </div>
-            <div class="note" style="margin-top:10px">Кабинет берётся только из уже заведённых мест. Одинаковый «Каб. 101» в разных
-              корпусах ищется в зданиях подразделения сотрудника (подразделение задаётся у здания на плане); можно
-              писать и со зданием или этажом: «Цех № 1, Каб. 101», «Каб. 205; 2 этаж». Не нашлось однозначно — кабинет прежний.</div>
           </div>
         </div>
         <div class="note" id="adLast"></div>

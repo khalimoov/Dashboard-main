@@ -1,0 +1,110 @@
+{% extends "tasks/base.html" %}
+{% block content %}
+<div class="tk-head">
+  <div class="tk-title"><h1>Настройки заявок</h1><span class="muted">{{ tk.org.name }}</span></div>
+  <nav class="tk-tabs" aria-label="Раздел">
+    <a href="?tab=dirs" class="{{ 'on' if tab == 'dirs' }}">Справочники</a>
+    <a href="?tab=choices" class="{{ 'on' if tab == 'choices' }}" title="Какие программы и виды проблем форма заявки предлагает после выбора оборудования">Что предлагать</a>
+    {% if standalone %}<a href="?tab=devices" class="{{ 'on' if tab == 'devices' }}">Техника</a>
+    {% else %}<a href="?tab=eqmap" class="{{ 'on' if tab == 'eqmap' }}">Оборудование ↔ «Athena»</a>{% endif %}
+    <a href="{{ BASE }}/settings">← Все настройки</a>
+  </nav>
+</div>
+<div class="tk-pad tk-narrow">
+{% if not lead %}<div class="flash warn">Справочники меняет администратор или руководитель группы.</div>{% endif %}
+{% if tab == 'dirs' %}
+  <div class="tk-dirs">
+  {% for table, name in dir_names.items() %}
+    <div class="panel" id="{{ table }}"><div class="panel-h"><h2>{{ name }}</h2><small class="muted">{{ dirs[table] | rejectattr('archived') | list | length }} в выборе</small></div>
+      <div class="tk-dir-list">{% for d in dirs[table] %}
+        <div class="tk-dir-item{{ ' gone' if d.archived }}">
+          {% if lead %}<form method="post" class="tk-dir-row"><input type="hidden" name="act" value="dir"><input type="hidden" name="table" value="{{ table }}"><input type="hidden" name="id" value="{{ d.id }}">
+            <input type="text" name="name" value="{{ d.name }}" required aria-label="Название" maxlength="100">
+            <input type="number" name="sort" value="{{ d.sort }}" aria-label="Порядок в списке" class="tk-sort" title="Порядок в списке">
+            <button class="btn sm ghost">Сохранить</button></form>
+          {% else %}<span>{{ d.name }}</span>{% endif %}
+          <span class="muted tk-small tk-dir-n" title="Заявок с этим значением">{{ d.used or '' }}</span>
+          {% if lead %}<form method="post"><input type="hidden" name="table" value="{{ table }}"><input type="hidden" name="id" value="{{ d.id }}">
+            {% if d.archived %}<button class="btn sm ghost" name="act" value="dir_restore">Вернуть</button>
+            {% else %}<button class="btn sm ghost danger" name="act" value="dir_archive" title="{{ 'Убрать из выбора — в старых заявках останется' if d.used else 'Удалить' }}">{{ 'Убрать' if d.used else 'Удалить' }}</button>{% endif %}</form>{% endif %}
+        </div>
+      {% endfor %}</div>
+      {% if lead %}<form method="post" class="panel-b tk-dir-row"><input type="hidden" name="act" value="dir"><input type="hidden" name="table" value="{{ table }}">
+        <input type="text" name="name" placeholder="Добавить…" required maxlength="100" aria-label="Новое значение"><button class="btn sm">Добавить</button></form>{% endif %}
+    </div>
+  {% endfor %}
+  </div>
+{% elif tab == 'choices' %}
+  {% set progs = dirs.programs | rejectattr('archived') | list %}{% set probs = dirs.problems | rejectattr('archived') | list %}
+  <form method="post" class="panel tk-choices"><input type="hidden" name="act" value="choices">
+    <table class="t">
+      <thead><tr><th>Оборудование</th><th>Программы</th><th>Виды проблем</th></tr></thead>
+      <tbody>{% for e in dirs.equipment if not e.archived %}
+        <tr><td><b>{{ e.name }}</b></td>
+          {% for key, ids, items in [('prog', e.program_ids, progs), ('prob', e.problem_ids, probs)] %}
+          <td><div class="tk-ch" data-ch>
+            <label class="tk-ch-all"><input type="checkbox" name="{{ key }}_all_{{ e.id }}" value="1" {{ 'checked' if ids is none }} {{ 'disabled' if not lead }} data-all> все</label>
+            {% for x in items %}<label><input type="checkbox" name="{{ key }}_{{ e.id }}" value="{{ x.id }}" {{ 'checked' if ids is not none and x.id in ids }} {{ 'disabled' if not lead }}> {{ x.name }}</label>{% endfor %}
+          </div></td>{% endfor %}
+        </tr>{% endfor %}</tbody>
+    </table>
+    {% if lead %}<div class="panel-b"><button class="btn primary">Сохранить</button></div>{% endif %}
+  </form>
+  <script>
+  // «все» — отдельные галочки не нужны: прячем (при снятии «все» — снова видны, отмеченные сохранены)
+  document.querySelectorAll('[data-ch]').forEach(box => {
+    const all = box.querySelector('[data-all]');
+    const sync = () => box.classList.toggle('all', all.checked);
+    all.addEventListener('change', sync); sync();
+  });
+  </script>
+{% elif tab == 'eqmap' %}
+  {% if kinds %}
+  <form method="post" class="panel"><input type="hidden" name="act" value="eqmap">
+    <table class="t mid tk-eqmap">
+      <thead><tr><th>Категория / тип «Athena»</th><th class="num">Записей</th><th>Оборудование заявки</th></tr></thead>
+      <tbody>{% for k in kinds %}
+        <tr class="{{ 'tk-eq-cat' if k.kind == 'category' else 'tk-eq-type' }}">
+          <td>{% if k.kind == 'category' %}<b>{{ k.name }}</b> <small class="muted">· {{ k.registry }}</small>{% else %}<span class="tk-eq-ind">└</span> {{ k.name }}{% if not k.category %} <small class="muted">· {{ k.registry }}, без категории</small>{% endif %}{% endif %}</td>
+          <td class="num muted">{{ k.items or '' }}</td>
+          <td><select name="map_{{ k.id }}" {{ 'disabled' if not lead }} aria-label="Оборудование для «{{ k.name }}»">
+            <option value="">{{ 'по названию' if k.kind == 'category' else 'как у категории' }}</option>
+            {% for e in dirs.equipment if not e.archived or eqmap.get(k.id) == e.id %}<option value="{{ e.id }}" {{ 'selected' if eqmap.get(k.id) == e.id }}>{{ e.name }}</option>{% endfor %}
+          </select></td></tr>
+      {% endfor %}</tbody>
+    </table>
+    {% if lead %}<div class="panel-b"><button class="btn primary">Сохранить</button></div>{% endif %}
+  </form>
+  {% else %}<div class="panel"><div class="panel-b muted">У учреждения нет записей «Athena» (или «Учёт» не привязан к учреждению).</div></div>{% endif %}
+{% elif tab == 'devices' %}
+  <form class="tk-search" method="get"><input type="hidden" name="tab" value="devices"><input type="search" name="q" value="{{ q }}" placeholder="Инв. номер, модель, IP, Ф.И.О." aria-label="Поиск техники"></form>
+  {% if lead %}
+  <details class="panel tk-details"><summary class="panel-b">Добавить технику или загрузить список</summary>
+    <form method="post" class="panel-b tk-form-row"><input type="hidden" name="act" value="device">
+      <label class="f"><span>Инв. номер</span><input type="text" name="inv" maxlength="50"></label>
+      <label class="f tk-grow"><span>Модель</span><input type="text" name="name" maxlength="200" placeholder="Dell OptiPlex 3080"></label>
+      <label class="f"><span>Тип</span><select name="equipment_id" required><option value="">—</option>{% for e in dirs.equipment if not e.archived %}<option value="{{ e.id }}">{{ e.name }}</option>{% endfor %}</select></label>
+      <label class="f"><span>За кем числится</span><input type="text" name="owner_login" list="tkLogins" placeholder="логин" autocomplete="off"></label>
+      <label class="f"><span>IP</span><input type="text" name="ip" maxlength="50" class="mono"></label>
+      <label class="f"><span>Кабинет</span><input type="text" name="place" maxlength="100"></label>
+      <button class="btn primary">Добавить</button>
+    </form>
+    <form method="post" enctype="multipart/form-data" class="panel-b tk-form-row"><input type="hidden" name="act" value="device_csv">
+      <label class="f tk-grow"><span>CSV: инв. номер; модель; тип; логин или Ф.И.О. владельца; IP; кабинет. Тот же инв. номер — обновляется</span><input type="file" name="csv" accept=".csv,.txt" required></label>
+      <button class="btn">Загрузить</button>
+    </form>
+    <datalist id="tkLogins">{% for p in logins %}<option value="{{ p.login }}">{{ p.name }}{% if p.department %} · {{ p.department }}{% endif %}</option>{% endfor %}</datalist>
+  </details>
+  {% endif %}
+  <div class="panel"><table class="t mid">
+    <thead><tr><th>Инв. номер</th><th>Модель</th><th>Тип</th><th>За кем</th><th>IP</th><th>Кабинет</th><th>Статус</th><th></th></tr></thead>
+    <tbody>{% for d in devices %}
+      <tr><td class="mono"><b>{{ d.inv }}</b></td><td>{{ d.name }}</td><td>{{ d.equipment }}</td><td>{{ d.owner }}{% if d.dept %}<small class="muted"> · {{ d.dept }}</small>{% endif %}</td>
+        <td class="mono muted">{{ d.ip }}</td><td class="muted">{{ d.place }}</td>
+        <td class="tk-nowrap">{% if d.status != 'В эксплуатации' %}<span class="tag{{ ' revoke' if d.status == 'Списано' else '' }}">{{ d.status }}</span>{% else %}<span class="muted">{{ d.status }}</span>{% endif %}</td>
+        <td class="act">{% if lead %}<form method="post" onsubmit="return confirm('Убрать {{ d.inv or d.name }} из учёта? В старых заявках подпись останется.')"><input type="hidden" name="act" value="device_del"><input type="hidden" name="id" value="{{ d.id }}"><button class="btn sm ghost danger">Убрать</button></form>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="8" class="empty">{{ 'Ничего не нашлось' if q else 'Техники пока нет — добавьте вручную или загрузите CSV.' }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+{% endif %}
+</div>
+{% endblock %}

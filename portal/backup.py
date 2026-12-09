@@ -10,6 +10,7 @@
       zayavki-person/<id>       файлы сотрудников «Заявок»       (zayavki.person_file_data)
       news/<id>.data|view|thumb вложения новостей                (core.news_file_data)
       chat-walls/<id>.data|thumb общие фоны чата                 (chat.wall_data)
+      kb/<id>.data|view         картинки и файлы базы знаний     (kb.file_data)
       chat/<путь>               файлы чата                       (data/chat-files)
       asset-docs/<путь>         архив сканов накладных «Учёта»   ([asset] docs_path)
 
@@ -45,6 +46,8 @@ DB_FILES = [
     ("zayavki-person", "zayavki.person_file_data", "file_id", ["data"], "zayavki.person_files"),
     ("news", "core.news_file_data", "file_id", ["data", "view", "thumb"], "core.news_files"),
     ("chat-walls", "chat.wall_data", "wall_id", ["data", "thumb"], "chat.walls"),
+    ("kb", "kb.file_data", "file_id", ["data", "view"], "kb.files"),
+    ("tasks", "tasks.file_data", "file_id", ["data", "view"], "tasks.files"),
 ]
 
 

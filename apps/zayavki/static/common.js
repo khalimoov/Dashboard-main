@@ -44,6 +44,21 @@ document.querySelectorAll('.drop').forEach(drop => {
   ['dragenter', 'dragover'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add('over'); }));
   ['dragleave', 'drop'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove('over'); }));
   drop.addEventListener('drop', ev => { if (ev.dataTransfer.files.length) { input.files = ev.dataTransfer.files; done(); } });
+  // «Что загружаете»: выбранный вид виден прямо в зоне и после загрузки не сбрасывается на вид по умолчанию
+  const kind = form && form.querySelector('select[name=kind]');
+  if (!kind) return;
+  const key = 'uploadKind:' + form.action;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key) || 'null');
+    if (saved && Date.now() - saved.t < 30 * 60 * 1000 && [...kind.options].some(o => o.value === saved.v)) kind.value = saved.v;
+  } catch (e) { /* без памяти */ }
+  const as = document.createElement('div');
+  as.className = 'drop-as';
+  drop.insertBefore(as, drop.querySelector('[data-pick]'));
+  const show = () => { as.innerHTML = 'загрузятся как <b></b>'; as.querySelector('b').textContent = '«' + kind.selectedOptions[0].text + '»'; };
+  show();
+  kind.addEventListener('change', show);
+  form.addEventListener('submit', () => { try { sessionStorage.setItem(key, JSON.stringify({ v: kind.value, t: Date.now() })); } catch (e) { /* без памяти */ } });
 });
 // Подсказка под полем в таблице — поверх страницы, иначе её обрезает прокрутка таблицы
 function floatAc(box, input) {

@@ -1,10 +1,10 @@
 """Журнал действий в портале (core.audit_log) и чтение журналов для страницы «Журналы»:
-проекты — история «Заявок ИТ» и «Учёта ИТ», администрирование — входы, действия в портале, загрузки из AD."""
+проекты — история «Mercury» и «Athena», администрирование — входы, действия в портале, загрузки из AD."""
 from flask import has_request_context, request
 
-AREAS = {"users": "Пользователи", "orgs": "Учреждения", "ad": "Active Directory", "account": "Учётная запись",
+AREAS = {"users": "Пользователи портала", "orgs": "Учреждения", "ad": "Active Directory", "account": "Учётная запись",
          "ui": "Оформление", "links": "Ссылки", "chat": "Чат",
-         "news": "Новости"}
+         "news": "Новости", "kb": "База знаний", "adm": "AD"}
 
 
 def log(db, area, action, target="", details="", user=None):
@@ -105,7 +105,7 @@ def logins(db, q="", days=30, limit=500):
                   "ORDER BY l.id DESC LIMIT :n", **_params(q, n=limit))
 
 
-MODER = "NOT (area = 'chat' AND action LIKE 'администратор %')"  # «Переписка»: видит только главный администратор
+MODER = "NOT (area = 'chat' AND action LIKE 'администратор %')"  # старые записи бывшего раздела «Переписка» — видит только главный администратор
 
 
 def actions(db, q="", days=30, limit=500, hide_moder=False):
@@ -121,7 +121,7 @@ def ad_syncs(db, days=30, limit=200):
                   "ORDER BY l.id DESC LIMIT :n", n=limit)
 
 
-SOURCES = {"zayavki": "Заявки ИТ", "asset": "Учёт ИТ", "logins": "Вход", "actions": "Портал", "ad": "Загрузка AD"}
+SOURCES = {"zayavki": "Mercury", "asset": "Athena", "logins": "Вход", "actions": "Портал", "ad": "Загрузка AD"}
 
 
 def everything(db, q="", days=30, zayavki_org=None, asset_org=None, limit=500, hide_moder=False):

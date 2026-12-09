@@ -1,0 +1,32 @@
+{% extends 'kb_base.html' %}
+{% block title %}История: {{ a.title }}{% endblock %}
+{# История статьи: все сохранённые редакции (v=None) или одна прежняя редакция (v) с кнопкой «Вернуть». views/kb.py #}
+{% block body %}
+<div class="kb-head"><div class="kb-head-r">
+  <a class="back-btn" href="{{ url_for('kb.history', aid=a.id) if v else url_for('kb.show', aid=a.id) }}" title="Назад" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></a>
+  <h1>{% if v %}Редакция от {{ v.at|dt }}{% else %}История статьи{% endif %}</h1>
+</div>
+<p class="muted">«<a href="{{ url_for('kb.show', aid=a.id) }}">{{ a.title }}</a>»</p></div>
+{% if v %}
+  <div class="panel kb-ver-bar">
+    <span>{% if v.who %}<b>{{ v.who.name }}</b> · {% endif %}{{ v.at|dt }}{% if v.note %} · {{ v.note }}{% endif %}{% if last %} · <b>это текущая редакция</b>{% endif %}</span>
+    {% if can_edit and not last %}
+    <form method="post" action="{{ url_for('kb.restore', aid=a.id, vid=v.id) }}" data-confirm="Вернуть эту редакцию? Текущая останется в истории.">
+      <button class="btn sm primary" type="submit">Вернуть эту редакцию</button></form>
+    {% endif %}
+  </div>
+  <article class="panel kb-art"><h1 class="kb-title">{{ v.title }}</h1><div class="kb-body">{{ html }}</div></article>
+{% else %}
+  <div class="panel kb-hist">
+    {% for r in rows %}
+    <a class="kb-hist-r" href="{{ url_for('kb.version', aid=a.id, vid=r.id) }}">
+      <span class="kb-hist-at">{{ r.at|dt }}</span>
+      <span class="kb-hist-who">{{ r.who.name if r.who else '—' }}</span>
+      <span class="kb-hist-t">{{ r.title }}{% if r.note %} <small class="muted">· {{ r.note }}</small>{% endif %}{% if loop.first %} <span class="kb-it">текущая</span>{% endif %}</span>
+      <span class="kb-hist-d {{ 'plus' if r.delta and r.delta > 0 else ('minus' if r.delta and r.delta < 0 else '') }}">{% if r.delta is none %}создана{% elif r.delta > 0 %}+{{ r.delta }}{% else %}{{ r.delta }}{% endif %}</span>
+    </a>
+    {% else %}<div class="kb-none">Редакций нет</div>{% endfor %}
+  </div>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='kb.js') }}?v=1"></script>{% endblock %}

@@ -1,0 +1,95 @@
+{% extends "tasks/base.html" %}
+{# Экспорт заявок: фильтры (период, подразделения, учётные записи, виды проблем, программы, оборудование, группы,
+   исполнители, статус, архив), столбцы и их порядок, сохранённые настройки. Скачать — Excel или CSV. #}
+{% macro multi(name, label, items, chosen, all_label='Все') -%}
+<details class="tk-ms" data-all="{{ all_label }}">
+  <summary><span class="tk-ms-l">{{ label }}</span><span class="tk-ms-v"></span></summary>
+  <div class="tk-ms-box">
+    {% if items | length > 8 %}<input type="search" class="tk-ms-q" placeholder="Найти…" aria-label="Найти: {{ label }}">{% endif %}
+    <div class="tk-ms-list">{% for id, text, hint in items %}
+      <label><input type="checkbox" name="{{ name }}" value="{{ id }}"{{ ' checked' if id|string in chosen }}> <span>{{ text }}</span>{% if hint %}<small class="muted">{{ hint }}</small>{% endif %}</label>
+    {% else %}<span class="muted tk-small">Нет значений</span>{% endfor %}</div>
+    <div class="tk-ms-f"><button type="button" class="btn sm ghost" data-ms="none">Снять все</button></div>
+  </div>
+</details>
+{%- endmacro %}
+{% block content %}
+<div class="tk-head">
+  <div class="tk-title"><h1>Экспорт заявок</h1><span class="muted">{{ tk.org.name }}</span></div>
+  <span class="tk-fill"></span>
+  {% if presets %}
+  <form method="get" class="tk-preset-pick"><label class="tk-small">Настройка
+    <select name="preset" onchange="this.form.submit()" aria-label="Сохранённая настройка экспорта"><option value="">— своя —</option>
+      {% for p in presets %}<option value="{{ p.id }}"{{ ' selected' if cur and cur.id == p.id }}>{{ p.name }}{% if p.shared %} (общая){% endif %}</option>{% endfor %}</select></label></form>
+  {% endif %}
+</div>
+<div class="tk-pad">
+<form method="get" class="tk-export" id="tkExport">
+  {% if cur %}<input type="hidden" name="preset" value="{{ cur.id }}">{% endif %}
+  <div class="panel">
+    <div class="panel-h"><h2>Что выгрузить</h2></div>
+    <div class="panel-b tk-ex-period">
+      <span class="tk-ex-l">Период</span>
+      <div class="tk-seg" role="radiogroup" aria-label="Период">
+        {% for k, name in [('today', 'Сегодня'), ('week', 'Неделя'), ('month', 'Месяц'), ('quarter', 'Квартал'), ('year', 'Год'), ('30d', '30 дней'), ('', 'Свой')] %}
+        <label><input type="radio" name="p" value="{{ k }}"{{ ' checked' if f.p == k }}><span>{{ name }}</span></label>{% endfor %}
+      </div>
+      <label class="tk-inline">с <input type="date" name="from" value="{{ f['from'] }}" aria-label="С даты"></label>
+      <label class="tk-inline">по <input type="date" name="to" value="{{ f['to'] }}" aria-label="По дату"></label>
+    </div>
+    <div class="panel-b tk-ex-grid">
+      {% set dept_items = [] %}{% for d in depts %}{% set _ = dept_items.append((d, d, '')) %}{% endfor %}
+      {{ multi('dept', 'Подразделения', dept_items, texts(f.dept)) }}
+      <div class="tk-ms tk-ms-acc" id="tkExAcc">
+        <div class="tk-ms-head"><span class="tk-ms-l">Учётные записи</span><button type="button" class="btn sm ghost" data-acc-add>+ Добавить</button></div>
+        <div class="tk-acc-list">{% for pid in ints(f.requester) %}{% set p = sel_people.get(pid) %}{% if p %}
+          <span class="tk-acc"><input type="hidden" name="requester" value="{{ p.id }}">{{ p.name }}<button type="button" aria-label="Убрать {{ p.name }}">×</button></span>{% endif %}{% endfor %}
+          <span class="muted tk-small tk-acc-none">все</span></div>
+      </div>
+      {% set ch = [] %}{% for d in dirs.problems %}{% set _ = ch.append((d.id, d.name, 'убрано из выбора' if d.archived else '')) %}{% endfor %}
+      {{ multi('problem', 'Виды проблем', ch, ints(f.problem) | map('string') | list) }}
+      {% set ch = [('none', 'Без программы', '')] %}{% for d in dirs.programs %}{% set _ = ch.append((d.id, d.name, 'убрано из выбора' if d.archived else '')) %}{% endfor %}
+      {{ multi('program', 'Программы', ch, ints(f.program) | map('string') | list) }}
+      {% set ch = [] %}{% for d in dirs.equipment %}{% set _ = ch.append((d.id, d.name, 'убрано из выбора' if d.archived else '')) %}{% endfor %}
+      {{ multi('equipment', 'Оборудование', ch, ints(f.equipment) | map('string') | list) }}
+      {% set ch = [] %}{% for t in req_teams %}{% set _ = ch.append((t.id, t.name, t.key)) %}{% endfor %}
+      {{ multi('team', 'Группы', ch, ints(f.team) | map('string') | list) }}
+      {% set ch = [] %}{% for s in staff %}{% set _ = ch.append((s.id, s.name, s.position)) %}{% endfor %}
+      {{ multi('assignee', 'Исполнители', ch, ints(f.assignee) | map('string') | list) }}
+      <label class="f"><span>Статус</span><select name="view"><option value="">все</option><option value="open"{{ ' selected' if f.view == 'open' }}>открытые</option><option value="done"{{ ' selected' if f.view == 'done' }}>выполненные и отменённые</option></select></label>
+      <label class="f"><span>Архив</span><select name="archived"><option value="">без архива</option><option value="1"{{ ' selected' if f.archived == '1' }}>вместе с архивом</option><option value="only"{{ ' selected' if f.archived == 'only' }}>только архив</option></select></label>
+    </div>
+    <div class="panel-b">
+      <span class="tk-ex-l">Столбцы</span>
+      <ol class="tk-cols" id="tkCols">
+        {% set colmap = {} %}{% for c in all_cols %}{% set _ = colmap.update({c[0]: c[1]}) %}{% endfor %}
+        {% for k in cols %}<li><label><input type="checkbox" name="col" value="{{ k }}" checked> {{ colmap[k] }}</label><span class="tk-col-mv"><button type="button" data-mv="-1" aria-label="Выше">↑</button><button type="button" data-mv="1" aria-label="Ниже">↓</button></span></li>{% endfor %}
+        {% for c in all_cols if c[0] not in cols %}<li><label><input type="checkbox" name="col" value="{{ c[0] }}"> {{ c[1] }}</label><span class="tk-col-mv"><button type="button" data-mv="-1" aria-label="Выше">↑</button><button type="button" data-mv="1" aria-label="Ниже">↓</button></span></li>{% endfor %}
+      </ol>
+    </div>
+    <div class="panel-b tk-ex-acts">
+      <button class="btn">Показать</button>
+      <button class="btn primary" name="download" value="xlsx">Скачать Excel</button>
+      <button class="btn" name="download" value="csv">Скачать CSV</button>
+      <span class="tk-fill"></span>
+      <input type="text" name="preset_name" placeholder="Название настройки" maxlength="100" value="{{ cur.name if cur and cur.mine }}" aria-label="Название настройки">
+      <label class="tk-inline tk-small"><input type="checkbox" name="shared" value="1"{{ ' checked' if cur and cur.shared }}> общая</label>
+      {% if cur and (cur.mine or tk.admin) %}<input type="hidden" name="id" value="{{ cur.id }}">
+        <button class="btn sm" formmethod="post" name="act" value="preset_update">Обновить «{{ cur.name }}»</button>{% endif %}
+      <button class="btn sm" formmethod="post" name="act" value="preset_save">Сохранить как новую</button>
+      {% if cur and (cur.mine or tk.admin) %}<button class="btn sm ghost danger" formmethod="post" name="act" value="preset_del" formnovalidate onclick="return confirm('Удалить настройку «{{ cur.name }}»?')">Удалить</button>{% endif %}
+    </div>
+  </div>
+</form>
+
+<div class="panel">
+  <div class="panel-h"><h2>Предпросмотр</h2><small class="muted">{{ rows | length }} из {{ total }} · {{ f['from'] }} — {{ f['to'] }}</small></div>
+  <div class="tk-scroll-x"><table class="t mid tk-preview">
+    <thead><tr>{% for h in header %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for r in rows %}<tr>{% for v in r %}<td>{% if v is none %}{% elif v is sameas true %}Да{% elif v is sameas false %}{% elif v.strftime is defined %}{{ v.strftime('%d.%m.%Y %H:%M') if v.hour is defined else v.strftime('%d.%m.%Y') }}{% else %}{{ v }}{% endif %}</td>{% endfor %}</tr>
+    {% else %}<tr><td colspan="{{ header | length }}" class="empty">Под условия не попала ни одна заявка.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+</div>
+{% endblock %}
+{% block scripts %}<script>TK.exportPage(document.getElementById('tkExport'));</script>{% endblock %}

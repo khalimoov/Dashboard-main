@@ -1,7 +1,7 @@
 {% extends 'base.html' %}{% block title %}Ссылки{% endblock %}
-{# «Ссылки»: меню разделов и карточки рисует static/links.js по данным state (views/links.py) #}
+{# «Ссылки»: меню разделов (деревом, с подразделами) и карточки рисует static/links.js по данным state (views/links.py) #}
 {% block layout %}
-<link rel="stylesheet" href="{{ url_for('static', filename='links.css') }}?v=5">
+<link rel="stylesheet" href="{{ url_for('static', filename='links.css') }}?v=10">
 <div class="ps-body">
   <aside class="ps-side" id="lkSide" aria-label="Разделы ссылок">
     <a class="ps-brand" href="/links/"><img src="{{ url_for('static', filename='links.svg') }}" alt=""><span>Ссылки<small>Разработки по отделам</small></span></a>
@@ -42,7 +42,7 @@
     </div>
     <div class="lk-dlg-f">
       <button class="btn danger" type="button" id="delBtn" hidden>Удалить</button>
-      <span class="lk-confirm" id="confirm" hidden>Удалить ссылку?
+      <span class="lk-confirm" id="confirm" hidden><span id="confirmTxt">Удалить ссылку?</span>
         <button class="btn danger solid" type="button" id="delYes">Да, удалить</button>
         <button class="btn" type="button" id="delNo">Нет</button></span>
       <button class="btn ghost" type="button" id="refreshBtn" hidden title="Ещё раз взять значок с сайта">Обновить значок</button>
@@ -78,6 +78,8 @@
     <div class="lk-dlg-b">
       <div class="lk-err" id="sErr" role="alert" hidden></div>
       <label class="f"><span>Название</span><input type="text" id="sName" maxlength="40" required placeholder="Например, КИПиА"></label>
+      <label class="f"><span>Внутри раздела</span><select id="sParent" aria-label="Внутри раздела"></select>
+        <small>«Верхний уровень» — обычный раздел; выберите раздел — получится его подраздел</small></label>
       <div class="f"><span>Цвет</span><div class="lk-colors" id="sColors"></div></div>
     </div>
     <div class="lk-dlg-f">
@@ -92,7 +94,37 @@
   </form>
 </dialog>
 {% endif %}
+{% if state.acc.v %}
+<!-- учётные записи ссылки (логин + пароль): кто что может — права пользователя (views/links.py acc_rights) -->
+<dialog class="lk-dlg acc" id="adlg" aria-labelledby="aTitle">
+  <div class="lk-dlg-h"><h2 id="aTitle">Учётные записи</h2>
+    <button class="lk-x" type="button" data-close aria-label="Закрыть"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="lk-dlg-b">
+    <div class="lk-prev" id="aSub" aria-hidden="true"></div>
+    <div class="lk-err" id="aErr" role="alert" hidden></div>
+    <div class="lk-acc-list" id="aList"></div>
+    {% if state.acc.a or state.acc.e %}
+    <form class="lk-acc-form" id="aForm" autocomplete="off" novalidate hidden>
+      <h3 id="aFormTitle">Новая учётная запись</h3>
+      <label class="f"><span>Логин</span><input type="text" id="aLogin" class="mono" maxlength="200" autocomplete="off" spellcheck="false" placeholder="ivanov или NGMK\ivanov"></label>
+      <label class="f"><span>Пароль</span>
+        <span class="lk-pw"><input type="password" id="aPw" class="mono" maxlength="500" autocomplete="new-password" spellcheck="false">
+          <button type="button" class="lk-ib" id="aPwEye" aria-label="Показать пароль" title="Показать пароль"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span>
+        <small id="aPwHint"></small></label>
+      <label class="f"><span>Чья учётная запись, для чего</span><input type="text" id="aNote" maxlength="300" placeholder="Необязательно: «оператор смены», «Иванов И. И.»"></label>
+      <div class="lk-acc-fb"><span class="fill"></span><button class="btn" type="button" id="aCancel">Отмена</button><button class="btn primary" type="submit" id="aSave">Добавить</button></div>
+    </form>
+    {% endif %}
+    <small class="lk-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Пароли хранятся зашифрованными. Каждое открытие пароля записывается в «Журналы».</small>
+  </div>
+  <div class="lk-dlg-f">
+    {% if state.acc.a %}<button class="btn primary lk-i" type="button" id="aAdd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Добавить учётную запись</button>{% endif %}
+    <span class="fill"></span>
+    <button class="btn" type="button" data-close>Закрыть</button>
+  </div>
+</dialog>
+{% endif %}
 <div class="lk-toast" id="toast" role="status" hidden></div>
 <script type="application/json" id="lkState">{{ state|tojson }}</script>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='links.js') }}?v=4"></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='links.js') }}?v=8"></script>{% endblock %}

@@ -1,0 +1,11 @@
+# в образ — только код программы (deploy/docker/Dockerfile, контекст — корень it-ngmk)
+.venv/
+venv/
+data/
+backup/
+dist/
+config.ini
+**/__pycache__/
+**/*.pyc
+.git/
+.claude/

@@ -1,5 +1,5 @@
 """Active Directory в портале: одно подключение на всё, у каждого учреждения — своя папка (OU) и отбор, загрузка
-сотрудников сразу в оба приложения, расписание и журнал.
+сотрудников в общий список портала (core.employees) и в приложения, расписание и журнал.
 
 Общие настройки — core.settings (ключи ad_*), настройки учреждения — core.org_settings. Приложения берут их
 отсюда (zayavki_cfg / asset_cfg) и раскладывают сотрудников своим кодом — в каждом сотрудники выглядят как раньше.
@@ -20,20 +20,24 @@ DEFAULTS = dict(
     ad_password="",
     ad_root="",                # корень домена: DC=ngmk,DC=uz — там ищутся учётки для входа
     ad_timeout="10",           # секунд на подключение
-    ad_fio_attr="description",  # «Заявки»: где Ф.И.О. — description | displayName | cn | parts
+    ad_fio_attr="description",  # где Ф.И.О. — description | displayName | cn | parts (одно на весь портал)
     ad_disabled_removed="1",   # «Заявки»: отключённая учётка = сотрудник уволен
     ad_interval="60",          # минут между автозагрузками; 0 — только вручную
     ad_last_try="",
 )
 ORG_DEFAULTS = dict(
     ad_base="",                # папка учреждения: OU=ГМЗ-6,DC=ngmk,DC=uz
-    ad_exclude_ous="",         # «Заявки»: папки, из которых не загружать — по одной в строке
-    ad_exclude_logins="",      # «Заявки»: логины, которые не загружать — по одной в строке
-    asset_ou="",               # «Учёт ИТ»: своя папка, если отличается от общей (название или DN)
-    asset_subtree="1",         # «Учёт ИТ»: вместе с вложенными папками
-    asset_mark_attr="employeeType",  # «Учёт ИТ»: берутся только учётки с этим признаком…
-    asset_mark_value="ok",           # …и этим значением
-    asset_skip_disabled="1",   # «Учёт ИТ»: отключённые учётки не загружать
+    ad_exclude_ous="",         # папки, из которых не загружать — по одной в строке (для всех разделов)
+    ad_exclude_logins="",      # логины, которые не загружать — по одной в строке (для всех разделов)
+    ad_extra_logins="",        # логины вне папки, которые загружать в это учреждение — по одной в строке
+    ad_extra_ous="",           # ещё папки (DN), из которых загружать в это учреждение — по одной в строке
+    asset_mark_attr="employeeType",  # признак учётки AD (имя атрибута)…
+    asset_mark_value="ok",           # …и его значение: задан — во все разделы только учётки с ним, пуст — все
+    # прежние настройки «Учёта» (своя папка, вложенные, без отключённых) больше не используются: одна папка
+    # учреждения со всеми вложенными, отключённых «Учёт» не берёт
+    asset_ou="",
+    asset_subtree="1",
+    asset_skip_disabled="1",
 )
 FIO_ATTRS = {"description": "Описание (description)", "displayName": "Отображаемое имя (displayName)",
              "cn": "Полное имя (cn)", "parts": "Фамилия + Имя + Отчество (sn, givenName, middleName)"}
@@ -48,7 +52,8 @@ def get_settings(db):
     cfg = dict(DEFAULTS)
     for r in db.all("SELECT key, value FROM settings WHERE starts_with(key, 'ad_')"):
         cfg[r["key"]] = r["value"]
-    if not cfg["ad_root"].strip():  # корень домена — из папки любого учреждения
+    cfg["ad_root"] = ldap.norm_dn(cfg["ad_root"])  # «DC=ngmk, DC=uz» — пробелы ldap3 не принимает
+    if not cfg["ad_root"]:  # корень домена — из папки любого учреждения
         for r in db.all("SELECT value FROM org_settings WHERE key = 'ad_base' AND value <> ''"):
             cfg["ad_root"] = ldap.dc_root(r["value"])
             if cfg["ad_root"]:
@@ -73,6 +78,17 @@ def get_org(db, org_id):
     for r in db.all("SELECT key, value FROM org_settings WHERE org_id = :o", o=org_id):
         if r["key"] in cfg:
             cfg[r["key"]] = r["value"]
+    return norm_org(cfg)
+
+
+def norm_org(cfg):
+    """Адреса папок учреждения — без лишних пробелов (см. ldap.norm_dn)."""
+    for k in ("ad_base", "asset_ou"):
+        if k in cfg:
+            cfg[k] = ldap.norm_dn(cfg[k])
+    for k in ("ad_exclude_ous", "ad_extra_ous"):
+        if k in cfg:
+            cfg[k] = "\n".join(ldap.norm_dn(x) for x in lines(cfg[k]))
     return cfg
 
 
@@ -90,7 +106,7 @@ def save_org(db, org_id, cfg):
 
 
 # своё у каждого учреждения — в новое из последнего сохранённого не переносится
-OWN_KEYS = ("ad_base", "asset_ou", "ad_exclude_ous")
+OWN_KEYS = ("ad_base", "asset_ou", "ad_exclude_ous", "ad_extra_logins", "ad_extra_ous")
 
 
 def org_form(db, org_id):
@@ -129,12 +145,30 @@ def zayavki_cfg(cfg, org_cfg):
     """Настройки в том виде, в каком их ждёт загрузка «Заявок» (zayavki.services.ad_sync)."""
     out = {k: cfg.get(k, "") for k in DEFAULTS}
     out.update(ad_base=org_cfg.get("ad_base", ""), ad_exclude_ous=org_cfg.get("ad_exclude_ous", ""),
-               ad_exclude_logins=org_cfg.get("ad_exclude_logins", ""))
+               ad_exclude_logins=org_cfg.get("ad_exclude_logins", ""),
+               ad_extra_logins=org_cfg.get("ad_extra_logins", ""), ad_extra_ous=org_cfg.get("ad_extra_ous", ""),
+               ad_mark_attr=(org_cfg.get("asset_mark_attr") or "").strip(),
+               ad_mark_value=(org_cfg.get("asset_mark_value") or "").strip(),
+               ad_mark_only="1" if org_cfg.get("asset_mark_attr", "").strip() and org_cfg.get("asset_mark_value", "").strip()
+               else "0")
     return out
 
 
+def org_records(cfg, orgs, o):
+    """Одно правило для всех разделов: учётки папки учреждения o без исключённых папок и логинов, а если у
+    учреждения задан признак — только с ним; папка другого учреждения внутри этой — её люди достаются ему.
+    Внутри zs.shared_fetch() папка читается из AD один раз на весь портал. -> (записи, настройки zayavki_cfg)"""
+    from zayavki.services import ad_sync as zs
+    base = o["ad"]["ad_base"].strip()
+    bases = [x["ad"]["ad_base"].strip() for x in orgs if x["ad"]["ad_base"].strip()]
+    inner = [b for b in bases if b.lower() != base.lower() and zs.is_under(b, base)]
+    zcfg = zayavki_cfg(cfg, o["ad"])
+    return [r for r in zs.fetch(zcfg) if not zs.excluded(zcfg, r["dn"], r["login"])
+            and not any(zs.is_under(r["dn"], b) for b in inner)], zcfg
+
+
 def asset_cfg(cfg, org_cfg):
-    """Настройки в том виде, в каком их ждёт загрузка «Учёта ИТ» (adsync.merge_config)."""
+    """Настройки в том виде, в каком их ждёт загрузка «Athena» (adsync.merge_config)."""
     hosts = [h for h in (cfg.get("ad_server") or "").replace(";", ",").replace(" ", ",").split(",") if h]
     timeout = int(cfg.get("ad_timeout") or 10) * 1000
     return {
@@ -167,14 +201,21 @@ def run_sync(db, user=None, force=False):
             return dict(ok=False, summary="Подключение к AD не настроено", parts=[])
         if not any(o["ad"]["ad_base"].strip() for o in orgs):
             return dict(ok=False, summary="Ни у одного учреждения не указана папка AD", parts=[])
-        for app in apps.all_apps():
-            try:
-                one_ok, text = app.ad_sync(cfg, orgs, user, force)
-            except Exception as e:  # noqa: BLE001 — сбой одного приложения не должен остановить другое
-                traceback.print_exc()
-                one_ok, text = False, f"ошибка: {e}"
+        from zayavki.services import ad_sync as zs
+        with zs.shared_fetch():  # папка учреждения читается из AD один раз — общий список и «Заявки» берут один ответ
+            one_ok, text = employees_sync(db, cfg, orgs, force)
             ok = ok and one_ok
-            parts.append((app.title, text))
+            parts.append(("Сотрудники учреждений", text))
+            for app in apps.all_apps():
+                try:
+                    one_ok, text = app.ad_sync(cfg, orgs, user, force)
+                except Exception as e:  # noqa: BLE001 — сбой одного приложения не должен остановить другое
+                    traceback.print_exc()
+                    one_ok, text = False, f"ошибка: {e}"
+                ok = ok and one_ok
+                parts.append((app.title, text))
+        from . import employees
+        employees.link_apps()  # новые сотрудники «Заявок» и «Учёта» — в общий список
         summary = " | ".join(f"{t}: {s}" for t, s in parts)
         db.run("INSERT INTO ad_sync_log(user_id, ok, summary, details) VALUES(:u, :ok, :s, CAST(:d AS jsonb))",
                u=user["id"] if user else None, ok=ok, s=summary,
@@ -182,6 +223,29 @@ def run_sync(db, user=None, force=False):
         return dict(ok=ok, summary=summary, parts=parts)
     finally:
         _lock.release()
+
+
+def employees_sync(db, cfg, orgs, force=False):
+    """«Сотрудники учреждений» (core.employees, portal/employees.py) — по тому же правилу, что и разделы
+    (org_records). -> (ok, итог)"""
+    from zayavki.services import ad_sync as zs
+    from . import employees
+    parts, ok = [], True
+    for o in orgs:
+        if not o["ad"]["ad_base"].strip():
+            continue
+        try:
+            found, zcfg = org_records(cfg, orgs, o)
+            for r in found:
+                r["marked"] = zs.has_mark(zcfg, r)
+            res = employees.sync(db, o["id"], found, force=force, disabled_left=cfg.get("ad_disabled_removed", "1") == "1")
+            parts.append(employees.summary(o["name"], res)
+                         + (f" (признак {zcfg['ad_mark_attr']} = {zcfg['ad_mark_value']})" if zcfg["ad_mark_only"] == "1" else ""))
+            ok = ok and not res["blocked"]
+        except Exception as e:  # noqa: BLE001 — сбой одного учреждения не останавливает остальные
+            ok = False
+            parts.append(f"{o['name']}: {e}")
+    return ok, "; ".join(parts) or "ни у одного учреждения не указана папка AD"
 
 
 def log(db, limit=15):

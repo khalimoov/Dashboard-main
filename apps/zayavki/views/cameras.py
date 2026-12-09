@@ -59,8 +59,9 @@ def view(rid):
     files = db.all("SELECT a.*, u.name AS who FROM attachments a LEFT JOIN users u ON u.id = a.uploaded_by "
                    "WHERE request_id = :id ORDER BY a.id", id=rid)
     d = blanks.get(c) if c["type"] == "form" else None
+    from .requests import refusal_context
     return render_template("camera_view.html", r=r, cat=c, files=files, hist=requests.history(db, rid),
-                           values=blanks.shown_values(d, r["data"]) if d else [])
+                           values=blanks.shown_values(d, r["data"]) if d else [], **refusal_context(r))
 
 
 @bp.route("/c/<int:cid>/new", methods=["GET", "POST"])

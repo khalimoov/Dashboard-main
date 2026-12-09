@@ -11,6 +11,16 @@ def current_user():
     return sso.identity(request)
 
 
+def is_lead(u):
+    """Общая роль «Руководитель»: права администратора во всех разделах и учреждениях, кроме настроек и «Прочего»."""
+    return bool(u and u.get("is_lead") and not u.get("is_admin"))
+
+
+def full_access(u):
+    """Администратор портала или руководитель — всё в разделах (без настроек у руководителя)."""
+    return bool(u and (u.get("is_admin") or u.get("is_lead")))
+
+
 def login_required(fn):
     @wraps(fn)
     def wrapper(*a, **kw):
@@ -28,8 +38,8 @@ def login_required(fn):
 
 
 def is_owner(u):
-    """Главный администратор портала (users.is_owner) — один; только ему «Переписка», «Вид главного экрана»,
-    «Обслуживание», и его учётку меняет только он сам."""
+    """Главный администратор портала (users.is_owner) — один; только ему «Вид главного экрана», выдача прав
+    «Обслуживание» и «сброс пароля главного администратора», и его учётку меняет только он сам."""
     return bool(u and u.get("is_admin") and u.get("is_owner"))
 
 
@@ -42,6 +52,24 @@ def owner_required(fn):
                 return jsonify(error="Только для главного администратора портала"), 403
             return render_template("error.html", title="Нет прав",
                                    text="Этот раздел — только для главного администратора портала"), 403
+        return fn(*a, **kw)
+    return wrapper
+
+
+def can_health(u):
+    """«Обслуживание»: главному администратору и тем, кому он его открыл (users.can_health)."""
+    return bool(u and u.get("active", True) and (is_owner(u) or u.get("can_health")))
+
+
+def health_required(fn):
+    @wraps(fn)
+    @login_required
+    def wrapper(*a, **kw):
+        if not can_health(current_user()):
+            if request.path.startswith("/api/"):
+                return jsonify(error="«Обслуживание» вам не открыто"), 403
+            return render_template("error.html", title="Нет прав",
+                                   text="«Обслуживание» открывает главный администратор портала"), 403
         return fn(*a, **kw)
     return wrapper
 

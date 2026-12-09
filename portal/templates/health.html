@@ -1,6 +1,6 @@
 {% extends 'base.html' %}{% block title %}Обслуживание{% endblock %}
 {% macro size(b) %}{% if b >= 1073741824 %}{{ '%.1f'|format(b / 1073741824) }} ГБ{% elif b >= 1048576 %}{{ '%.1f'|format(b / 1048576) }} МБ{% else %}{{ (b / 1024)|round|int }} КБ{% endif %}{% endmacro %}
-{% set NAMES = {'core': 'Портал', 'zayavki': 'Заявки ИТ', 'asset': 'Учёт ИТ', 'links': 'Ссылки', 'chat': 'Чат'} %}
+{% set NAMES = {'core': 'Портал', 'zayavki': 'Mercury', 'asset': 'Athena', 'links': 'Ссылки', 'chat': 'Чат', 'kb': 'База знаний'} %}
 {% set KINDS = {'page': 'Страница', 'sql': 'Запрос к базе', 'queue': 'Очередь'} %}
 {% set COUNTED = {'page': 'медленных страниц', 'sql': 'медленных запросов', 'queue': 'раз очередь'} %}
 {% block body %}
@@ -16,13 +16,12 @@
     <div class="panel-b hl-kv">
       {% if backup %}
       <div><span>Последняя</span><b>{{ backup.at.strftime('%d.%m.%Y %H:%M') }}</b> <span class="muted small">({{ '%.0f'|format(backup_age_h) }} ч назад)</span></div>
-      {% if backup.ok %}<div><span>База</span>{{ size(backup.size) }} <span class="muted small">— ночной архив, без содержимого файлов</span></div>
-      {% if backup.store_files is defined %}<div><span>Файлы</span>{{ backup.store_files }} шт., {{ size(backup.store_size) }} <span class="muted small">— хранилище store/: сканы, вложения, файлы чата и накладные, каждый один раз{% if backup.new_files %}; за последний раз добавлено {{ backup.new_files }} ({{ size(backup.new_bytes) }}){% endif %}</span></div>{% endif %}
+      {% if backup.ok %}<div><span>База</span>{{ size(backup.size) }}</div>
+      {% if backup.store_files is defined %}<div><span>Файлы</span>{{ backup.store_files }} шт., {{ size(backup.store_size) }} {% if backup.new_files %}<span class="muted small">· за последний раз добавлено {{ backup.new_files }} ({{ size(backup.new_bytes) }})</span>{% endif %}</div>{% endif %}
       <div><span>Файл</span><span class="mono small">{{ backup.file }}</span></div>
       {% else %}<div><span>Ошибка</span><span class="err-text">{{ backup.error }}</span></div>{% endif %}
       {% endif %}
       <div><span>Папка</span><span class="mono small">{{ backup_dir }}</span> <span class="muted small">· хранятся {{ backup_keep }} последних</span></div>
-      <p class="small muted">На сервере копия делается каждую ночь в 02:30 (it-ngmk-backup.timer). Вручную: <span class="mono">python manage.py backup</span></p>
       {% if vault %}<p class="small hl-warn">Ключ скрытых заметок <span class="mono">data/vault.key</span> в копию не входит — храните его отдельно (см. README, «Резервные копии»).</p>{% endif %}
 
       <div class="hl-off hl-kv">
@@ -49,7 +48,6 @@
           <li>на втором сервере, из скопированной туда папки <span class="mono">deploy/offsite</span>:<br><span class="mono">sudo bash setup.sh {{ main_host }}</span></li>
           <li>здесь — команду, которую он напечатает: <span class="mono">sudo bash deploy/offsite/allow.sh …</span></li>
         </ol>
-        <p class="small muted">Подробно — <span class="mono">deploy/offsite/README.md</span>.</p>
         {% endif %}
       </div>
     </div>
@@ -65,17 +63,26 @@
       <div class="hl-kv hl-chat"><div><span>Чат</span>{% if chat.on %}<span class="tag st-done">доставка работает</span>
         <span class="muted small">открыт чат у {{ chat.online }} чел. · окон {{ chat.connections }}{% if not chat.db %} · <span class="hl-warn">нет связи с базой, переподключается</span>{% endif %}</span>
         {% else %}<span class="tag st-rejected">доставка не работает</span> <span class="muted small">{{ chat.why }}</span>{% endif %}</div></div>
-      {% if not roles.values()|select|list %}<p class="small muted">Все приложения работают под одним пользователем базы. Свой каждому: <span class="mono">python manage.py setup-roles</span></p>{% endif %}
+      
     </div>
   </section>
 </div>
 
+<section class="panel" id="errors">
+  <div class="panel-h"><h2>Ошибки сервера</h2><span class="muted small">последние {{ errors|length }} · файл data/logs/errors.log</span></div>
+  {% if errors %}
+  <div class="panel-b hl-errs">
+    {% for e in errors %}<details><summary><span class="nowrap small">{{ e.at.strftime('%d.%m %H:%M:%S') }}</span>
+      <span class="tag mono">{{ e.id }}</span> <span class="mono small">{{ e.where }}</span>{% if e.who %} <span class="small muted">{{ e.who }}</span>{% endif %}
+      <div class="small hl-etitle">{{ e.title }}</div></summary><pre class="hl-trace">{{ e.text }}</pre></details>{% endfor %}
+  </div>
+  {% else %}<div class="panel-b muted">Ошибок не было.</div>{% endif %}
+</section>
+
 <section class="panel hl-slow">
-  <div class="panel-h"><h2>Медленные страницы и запросы</h2>
-    <span class="muted small">страница — дольше {{ slow_page_ms }} мс, запрос к базе — дольше {{ slow_sql_ms }} мс</span></div>
+  <div class="panel-h"><h2>Медленные страницы и запросы</h2></div>
   <div class="panel-b hl-sum">
     {% for k, name in KINDS.items() %}<a class="hl-num{{ ' on' if kind == k }}" href="?kind={{ '' if kind == k else k }}"><b>{{ summary[k][0] }}</b><span>{{ COUNTED[k] }} за сутки</span><small>{{ summary[k][1] }} за неделю</small></a>{% endfor %}
-    <p class="small muted hl-hint">Пусто — нагрузка в порядке. Если записи появляются каждый день, особенно «Очередь» (все потоки сервера заняты), — пора думать о нагрузке.</p>
   </div>
   <table class="t"><thead><tr><th>Когда</th><th>Что</th><th>Время</th><th>Где</th><th>Подробно</th></tr></thead><tbody>
   {% for r in rows %}<tr><td class="nowrap small">{{ r.at.strftime('%d.%m %H:%M:%S') }}</td><td><span class="tag">{{ KINDS.get(r.kind, r.kind) }}</span></td>
@@ -99,6 +106,11 @@
 .hl-hint { flex: 1 1 260px; margin: 0; align-self: center; }
 .hl-sql { word-break: break-word; max-width: 640px; }
 .hl-chat { margin-top: 14px; }
+#errors { margin-bottom: 16px; }
+.hl-errs details { border-bottom: 1px solid var(--line); padding: 8px 0; }
+.hl-errs summary { cursor: pointer; }
+.hl-etitle { margin: 4px 0 0 18px; color: var(--danger, #b91c1c); word-break: break-word; }
+.hl-trace { margin: 8px 0 0; padding: 10px; max-height: 360px; overflow: auto; font-size: 12px; background: var(--hover, #f1f5f9); border-radius: 8px; white-space: pre-wrap; word-break: break-word; }
 .hl-kv > .hl-off { display: block; }
 .hl-off { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
 .hl-off .hl-off-h { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }

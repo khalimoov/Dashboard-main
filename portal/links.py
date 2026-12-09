@@ -25,6 +25,7 @@ MAX_ICON = 256 * 1024      # значок больше — не значок
 MAX_PAGE = 512 * 1024      # со страницы читаем только начало: <link rel="icon"> стоит в <head>
 TIMEOUT = 4
 COLORS = 8                 # цветов разделов на странице (sc-0 … sc-7)
+MAX_DEPTH = 5              # уровней разделов: раздел › подраздел › … — глубже в меню уже не разобраться
 LOCAL_SUFFIXES = (".local", ".lan", ".corp", ".internal", ".intranet", ".home", ".localdomain")
 
 
@@ -50,19 +51,65 @@ def release_db(exc=None):
 
 # ================================================================ разделы и ссылки
 
-def state(db, admin):
+MAX_LOGIN = 200
+MAX_PASSWORD = 500
+MAX_NOTE = 300
+
+
+def state(db, admin, acc=None):
     """Всё для страницы: разделы и ссылки. icon — адрес сохранённого значка или пусто.
     x — есть скрытая заметка: только администратору; сама заметка сюда не попадает никогда
-    (её отдельно запрашивает администратор — views/links.py, link_secret)."""
-    sections = [dict(id=s["id"], n=s["name"], c=s["color"]) for s in
-                db.all("SELECT id, name, color FROM sections ORDER BY sort, id")]
+    (её отдельно запрашивает администратор — views/links.py, link_secret).
+    acc — права на учётные записи ({v, a, e, d}); кто их видит, тому у ссылки: a — сколько учётных записей,
+    al — их логины (для поиска). Пароли сюда не попадают никогда — только по одному, по запросу (account_password)."""
+    sections = [dict(id=s["id"], n=s["name"], c=s["color"], p=s["parent_id"]) for s in
+                db.all("SELECT id, name, color, parent_id FROM sections ORDER BY sort, id")]
     links = [dict(id=r["id"], s=r["section_id"], t=r["title"], u=r["url"], d=r["descr"], m=r["icon_mode"],
                   i=r["letters"], nw=r["new_tab"],
                   icon=f"/links/icon/{r['id']}?v={int(r['updated_at'].timestamp())}" if r["has_icon"] else "",
                   **(dict(x=r["has_secret"]) if admin else {}))
              for r in db.all("SELECT id, section_id, title, url, descr, icon_mode, letters, new_tab, updated_at, "
                              "icon IS NOT NULL AS has_icon, secret IS NOT NULL AS has_secret FROM links ORDER BY sort, id")]
-    return dict(admin=bool(admin), sections=sections, links=links)
+    acc = acc or dict(v=False, a=False, e=False, d=False)
+    if acc["v"]:
+        logins = {}
+        for r in db.all("SELECT link_id, login FROM accounts ORDER BY sort, id"):
+            logins.setdefault(r["link_id"], []).append(r["login"])
+        for x in links:
+            x["a"] = len(logins.get(x["id"], []))
+            x["al"] = " ".join(logins.get(x["id"], []))
+    return dict(admin=bool(admin), acc=acc, sections=sections, links=links)
+
+
+def accounts(db, link_id):
+    """Учётные записи ссылки — без паролей (pw — задан ли пароль)."""
+    return [dict(id=r["id"], login=r["login"], note=r["note"], pw=r["has_pw"], by=r["updated_by"],
+                 at=r["updated_at"].isoformat())
+            for r in db.all("SELECT id, login, note, password IS NOT NULL AS has_pw, updated_by, updated_at FROM accounts "
+                            "WHERE link_id = :l ORDER BY sort, id", l=link_id)]
+
+
+def account_fields(f):
+    """Логин и заметка из формы или LinkError."""
+    login = (f.get("login") or "").strip()
+    note = " ".join((f.get("note") or "").split())
+    if not login:
+        raise LinkError("Укажите логин")
+    if len(login) > MAX_LOGIN or any(c in login for c in "\r\n\t"):
+        raise LinkError(f"Логин — одной строкой, не длиннее {MAX_LOGIN} знаков")
+    if len(note) > MAX_NOTE:
+        raise LinkError(f"Заметка — не длиннее {MAX_NOTE} знаков")
+    return login, note
+
+
+def account_password(v):
+    """Пароль из формы: None — не задан; пробелы по краям сохраняются (бывают в паролях)."""
+    pw = v if isinstance(v, str) else ""
+    if len(pw) > MAX_PASSWORD:
+        raise LinkError(f"Пароль — не длиннее {MAX_PASSWORD} знаков")
+    if "\n" in pw or "\r" in pw:
+        raise LinkError("Пароль — одной строкой")
+    return pw or None
 
 
 def norm_url(raw):
@@ -78,16 +125,52 @@ def norm_url(raw):
     return u
 
 
-def section_name(db, name, sid=None):
+def section_name(db, name, sid=None, parent=None):
+    """Название раздела; одинаковые нельзя только рядом — в одном и том же разделе (или оба на верхнем уровне)."""
     name = " ".join((name or "").split())
     if not name:
         raise LinkError("Укажите название раздела")
     if len(name) > 40:
         raise LinkError("Название раздела — не длиннее 40 знаков")
-    other = db.value("SELECT id FROM sections WHERE lower(name) = lower(:n)", n=name)
+    other = db.value("SELECT id FROM sections WHERE lower(name) = lower(:n) AND COALESCE(parent_id, 0) = :p",
+                     n=name, p=parent or 0)
     if other and other != sid:
-        raise LinkError(f"Раздел «{name}» уже есть")
+        raise LinkError(f"Раздел «{name}» здесь уже есть")
     return name
+
+
+def section_parent(db, v, sid=None):
+    """Родитель раздела из формы: None — верхний уровень. Нельзя положить раздел в самого себя или в свой подраздел
+    и нельзя глубже MAX_DEPTH уровней (считая подразделы того, что переносим)."""
+    if v in (None, "", 0, "0"):
+        return None
+    try:
+        pid = int(v)
+    except (TypeError, ValueError):
+        raise LinkError("Неверный раздел — обновите страницу") from None
+    up = {r["id"]: r["parent_id"] for r in db.all("SELECT id, parent_id FROM sections")}
+    if pid not in up:
+        raise LinkError("Такого раздела уже нет — обновите страницу")
+    depth, cur = 0, pid            # сколько уровней над новым местом (вместе с самим родителем)
+    while cur is not None:
+        if cur == sid:
+            raise LinkError("Нельзя положить раздел в самого себя или в его же подраздел")
+        depth += 1
+        cur = up.get(cur)
+        if depth > MAX_DEPTH:      # на случай петли в базе
+            break
+    height = 1                     # уровней в переносимом разделе вместе с ним самим
+    if sid:
+        kids = {}
+        for k, par in up.items():
+            kids.setdefault(par, []).append(k)
+        level, height = [sid], 0
+        while level:
+            height += 1
+            level = [k for x in level for k in kids.get(x, [])]
+    if depth + height > MAX_DEPTH:
+        raise LinkError(f"Слишком глубоко: разделов в глубину — не больше {MAX_DEPTH}")
+    return pid
 
 
 def color(v):
@@ -97,11 +180,22 @@ def color(v):
         return 0
 
 
-def create_section(db, name, col):
-    name = section_name(db, name)
-    return db.insert("INSERT INTO sections(name, color, sort) "
-                     "VALUES(:n, :c, COALESCE((SELECT max(sort) + 1 FROM sections), 0)) RETURNING id",
-                     n=name, c=color(col))
+def create_section(db, name, col, parent=None):
+    parent = section_parent(db, parent)
+    name = section_name(db, name, parent=parent)
+    return db.insert("INSERT INTO sections(name, color, parent_id, sort) "
+                     "VALUES(:n, :c, :p, COALESCE((SELECT max(sort) + 1 FROM sections), 0)) RETURNING id",
+                     n=name, c=color(col), p=parent)
+
+
+def section_path(db, sid):
+    """«КИПиА › Документация» — для журнала."""
+    rows = {r["id"]: r for r in db.all("SELECT id, name, parent_id FROM sections")}
+    names, cur = [], sid
+    while cur in rows and len(names) <= MAX_DEPTH:
+        names.append(rows[cur]["name"])
+        cur = rows[cur]["parent_id"]
+    return " › ".join(reversed(names))
 
 
 # ================================================================ значки

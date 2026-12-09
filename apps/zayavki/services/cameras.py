@@ -157,7 +157,14 @@ def save(db, cat, r, user_id, rid=None):
         head = dict(action=r["action"], doc_date=r["doc_date"], number=r["number"], note=r["note"],
                     sk=search_key(r), data=json.dumps(r.get("data") or {}, ensure_ascii=False),
                     hp=r.get("head_position") or "", hn=r.get("head_name") or "")
+        refusal = None  # у новой заявки отказа нет
         if rid:
+            # объекты пересоздаются — отметки отказа остаются на тех же объектах
+            marks = {_zone_key(z): z["outcome"] for z in db.all(
+                "SELECT zone_id, name, outcome FROM request_zones WHERE request_id = :id", id=rid)}
+            for z in r["zones"]:
+                z["outcome"] = marks.get(_zone_key(z), "")
+            refusal = requests.refusal_of(r)
             db.run("UPDATE requests SET action = :action, doc_date = :doc_date, number = :number, note = :note, "
                    "search_key = :sk, data = CAST(:data AS jsonb), head_position = :hp, head_name = :hn, "
                    "updated_at = now() WHERE id = :id", id=rid, **head)
@@ -173,9 +180,15 @@ def save(db, cat, r, user_id, rid=None):
         requests.insert_parts(db, rid, dict(employees=r["employees"], resources=[], workstations=[],
                                             approvers=r.get("approvers") or []))
         for i, z in enumerate(r["zones"]):
-            db.run("INSERT INTO request_zones(request_id, sort, zone_id, name) VALUES(:r, :i, :z, :n)",
-                   r=rid, i=i, z=z["zone_id"], n=z["name"])
+            db.run("INSERT INTO request_zones(request_id, sort, zone_id, name, outcome) VALUES(:r, :i, :z, :n, :o)",
+                   r=rid, i=i, z=z["zone_id"], n=z["name"], o=z.get("outcome", ""))
+        if refusal is not None:
+            requests.store_refusal(db, rid, refusal, user_id)
     return rid
+
+
+def _zone_key(z):
+    return z["zone_id"] or norm(z["name"])
 
 
 def person_storage(db, pid):
@@ -193,6 +206,8 @@ def person_storage(db, pid):
         now = {}
         for r in reqs:
             for z in r["zones"]:
+                if z.get("outcome"):  # отказано / убран из заявки: доступ не дан (не прекращён)
+                    continue
                 key = z["zone_id"] or norm(z["name"])
                 if r["action"] == "revoke":
                     now.pop(key, None)

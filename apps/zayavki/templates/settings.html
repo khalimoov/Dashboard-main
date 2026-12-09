@@ -3,7 +3,7 @@
 <div class="head"><div><h1>Настройки «Заявок»</h1><div class="sub">Префиксы и ключи</div></div></div>
 
 <div class="panel" style="margin:0 0 16px">
-  <div class="panel-h"><h2>Префикс в имени файла Word</h2><span class="muted small">«ГМЗ-6_заявка на Иванов И.И. ( лотус ).docx»</span></div>
+  <div class="panel-h"><h2>Префикс в имени файла Word</h2></div>
   <table class="t mid">
     <thead><tr><th class="num">№</th><th>Учреждение</th><th>Префикс</th></tr></thead>
     <tbody>
@@ -17,7 +17,7 @@
 
 {% if user.all_orgs %}
 <div class="panel">
-  <div class="panel-h"><h2>Ключи API</h2><span class="muted small">для других программ</span></div>
+  <div class="panel-h"><h2>Ключи API</h2></div>
   <table class="t mid">
     <thead><tr><th class="num">№</th><th>Программа</th><th>Ключ</th><th>Создан</th><th>Последнее обращение</th><th></th></tr></thead>
     <tbody>
@@ -37,6 +37,29 @@
   <form method="post" class="panel-b form-grid with-btn" style="grid-template-columns:minmax(0,1fr) auto">
     <label class="f"><span>Новый ключ — для программы</span><input type="text" name="name" placeholder="название программы"></label>
     <button class="btn primary" name="act" value="token_add">Создать ключ</button>
+  </form>
+</div>
+{% endif %}
+
+{% if glpi %}
+<div class="panel" style="margin-top:16px">
+  <div class="panel-h"><h2>GLPI</h2></div>
+  <form method="post" class="panel-b" style="display:flex;flex-direction:column;gap:12px;max-width:640px">
+    <label class="f"><span>Адрес GLPI</span><input type="url" name="url" value="{{ glpi.url }}" placeholder="https://glpi.example.com"></label>
+    <label class="f"><span>App-Token</span><input type="password" name="app_token" autocomplete="off" placeholder="{{ 'сохранён — оставьте пустым, чтобы не менять' if glpi.has_app else 'GLPI → Настройка → Общие → API → клиент API' }}">
+      <small>В GLPI: «Настройка → Общие → API» — включить REST API и вход по внешнему токену; в «Клиенты API» добавить клиента
+        с адресом сервера портала, его App-Token — сюда. Хранится зашифрованным.</small></label>
+    {% if glpi.has_app %}<label class="small"><input type="checkbox" name="app_clear" value="1"> убрать App-Token</label>{% endif %}
+    <label class="small"><input type="checkbox" name="verify" value="1" {{ 'checked' if glpi.verify }}> проверять сертификат HTTPS</label>
+    <label class="f"><span>Сертификаты ЦС (PEM)</span><textarea name="ca" rows="4" spellcheck="false" style="font:12px var(--mono, monospace)" placeholder="-----BEGIN CERTIFICATE-----&#10;…&#10;-----END CERTIFICATE-----">{{ glpi.ca }}</textarea>
+      <small>Сертификат GLPI выдан внутренним центром сертификации комбината (NMMC) — Windows ему доверяет, а сервер портала
+        (Linux) нет. Вставьте сюда сертификаты центра — «NMMC Issuing» и «NMMC Root» (файл nmmc-ca.pem целиком), тогда
+        проверку сертификата можно не выключать. Это открытые сертификаты, не секрет.</small></label>
+    <div class="form-grid" style="grid-template-columns:1fr 1fr;gap:12px">
+      <label class="f"><span>Номер категории «Заявки подразделений»</span><input type="text" name="cat_id" inputmode="numeric" value="{{ glpi.cat_id }}" placeholder="напр. 12"></label>
+      <label class="f"><span>Номер местоположения «Навои»</span><input type="text" name="loc_id" inputmode="numeric" value="{{ glpi.loc_id }}" placeholder="напр. 3"></label>
+    </div>
+    <div class="btns"><button class="btn primary" name="act" value="glpi_save">Сохранить и проверить</button><button class="btn" name="act" value="glpi_check">Проверить связь</button></div>
   </form>
 </div>
 {% endif %}

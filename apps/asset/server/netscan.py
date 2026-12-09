@@ -185,6 +185,26 @@ def netbios_name(ip, timeout_s=2.0):
     return parse_netbios(out)
 
 
+def resolve(hosts, workers=32):
+    """{хост: [ip, …]} — прямой запрос в DNS (A-записи); не нашлось — хоста в ответе нет.
+
+    Обратной зоны (PTR) в сети нет: по адресу имя не узнать — проверено, ни одного ответа. Зато компьютеры домена
+    сами регистрируют прямые записи, и по имени ПК из AD его адрес находится почти всегда.
+    """
+    hosts = [h for h in dict.fromkeys(hosts) if h]
+    if not hosts:
+        return {}
+
+    def one(h):
+        try:
+            return list(dict.fromkeys(a[4][0] for a in socket.getaddrinfo(h, None, socket.AF_INET, socket.SOCK_STREAM)))
+        except (OSError, UnicodeError):
+            return []
+
+    with ThreadPoolExecutor(max_workers=max(1, min(workers, len(hosts)))) as ex:
+        return {h: ips for h, ips in zip(hosts, ex.map(one, hosts)) if ips}
+
+
 def host_name(ip, timeout_s=1.0):
     """Имя хоста: сначала DNS, потом NetBIOS.
 
@@ -194,12 +214,29 @@ def host_name(ip, timeout_s=1.0):
     return dns_name(ip, timeout_s) or netbios_name(ip)
 
 
-def run(cur, cfg, org_id):
-    """Один обход. Возвращает сводку."""
+def run(cur, cfg, org_id, pcs=None):
+    """Один обход. Возвращает сводку.
+
+    pcs — имена компьютеров {ИМЯ: {"host": что спросить у DNS, "logon": дата входа в AD, "item": есть в записях}}:
+    их адреса узнаём в DNS, и адреса ПК из записей опрашиваем вместе с остальными, даже вне пулов. В сводке
+    "pcNames" — {ИМЯ: {"ip", "logon"}}: всё, что нашлось для записей, и ПК из AD, чей адрес попал в опрос.
+    """
     cfg = merge_config(cfg)
     ips = targets(cur, cfg, org_id)
     started = datetime.datetime.now()
+    pcs = pcs or {}
+    found = resolve([p["host"] for p in pcs.values()], cfg["workers"])
+    by_name = {n: found.get(p["host"]) or [] for n, p in pcs.items()}
+    swept = set(ips)
+    ips = ips + [ip for n, l in by_name.items() if pcs[n].get("item") for ip in l if ip not in swept]
+    ips = list(dict.fromkeys(ips))
     res = sweep(ips, cfg)
+    pc_names = {}
+    for n, l in by_name.items():
+        # у ПК бывает несколько адресов (две сетевые карты, старая запись) — берём тот, что отвечает
+        ip = next((x for x in l if res.get(x, {}).get("alive")), l[0] if l else "")
+        if ip and (pcs[n].get("item") or ip in res):
+            pc_names[n] = {"ip": ip, "logon": pcs[n].get("logon") or ""}
     today = datetime.date.today()
     alive = 0
 
@@ -246,6 +283,9 @@ def run(cur, cfg, org_id):
                 (org_id, today - datetime.timedelta(days=HISTORY_DAYS)))
     return {"at": started.isoformat(timespec="seconds"),
             "checked": len(ips), "alive": alive, "detailed": deep,
+            # ПК из записей: сколько всего и у скольких DNS знает адрес
+            "pcs": sum(1 for p in pcs.values() if p.get("item")),
+            "pcFound": sum(1 for n in pc_names if pcs[n].get("item")), "pcNames": pc_names,
             "seconds": round((datetime.datetime.now() - started).total_seconds(), 1)}
 
 

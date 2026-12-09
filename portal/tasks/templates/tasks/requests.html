@@ -1,0 +1,15 @@
+{% extends "tasks/base.html" %}
+{% block content %}
+<div class="tk-head">
+  <div class="tk-title"><h1>Заявки пользователей</h1><span class="muted">{{ tk.org.name }}</span></div>
+  <nav class="tk-tabs" aria-label="Заявки">
+    {% for k, name in tabs %}<a href="?tab={{ k }}" class="{{ 'on' if tab == k }}"{% if tab == k %} aria-current="page"{% endif %}>{{ name }}</a>{% endfor %}
+  </nav>
+  <span class="tk-fill"></span>
+  <button type="button" class="btn primary sm" data-act="new-request" title="Новая заявка — C">
+    <svg viewBox="0 0 24 24" aria-hidden="true" class="tk-btn-ico"><path d="M12 5v14M5 12h14"/></svg>Новая заявка</button>
+</div>
+<div class="tk-bar" id="tkBar"></div>
+<div id="tkList" class="tk-list" data-mode="requests" data-tab="{{ tab }}" aria-label="Заявки"><div class="tk-loading">Загрузка…</div></div>
+{% endblock %}
+{% block scripts %}<script>TK.listPage(document.getElementById('tkList'));</script>{% endblock %}

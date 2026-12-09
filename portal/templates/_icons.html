@@ -14,6 +14,9 @@
 {%- elif name == 'chat' -%}
   <path class="d" d="M4 5h16a1.5 1.5 0 0 1 1.5 1.5v10A1.5 1.5 0 0 1 20 18h-9l-5 3.5V18H4a1.5 1.5 0 0 1-1.5-1.5v-10A1.5 1.5 0 0 1 4 5z"/>
   <path d="M4 5h16a1.5 1.5 0 0 1 1.5 1.5v10A1.5 1.5 0 0 1 20 18h-9l-5 3.5V18H4a1.5 1.5 0 0 1-1.5-1.5v-10A1.5 1.5 0 0 1 4 5z"/><path d="M8 11.5h.01M12 11.5h.01M16 11.5h.01"/>
+{%- elif name == 'kb' -%}
+  <path class="d" d="M12 6.5C10 4.8 7.3 4.3 4 4.5v13c3.3-.2 6 .3 8 2 2-1.7 4.7-2.2 8-2v-13c-3.3-.2-6 .3-8 2z"/>
+  <path d="M12 6.5C10 4.8 7.3 4.3 4 4.5v13c3.3-.2 6 .3 8 2 2-1.7 4.7-2.2 8-2v-13c-3.3-.2-6 .3-8 2z"/><path d="M12 6.5v13"/>
 {%- elif name == 'users' -%}
   <circle class="d" cx="9" cy="8" r="3.6"/>
   <circle cx="9" cy="8" r="3.6"/><path d="M2.8 20c.6-3.5 3.1-5.6 6.2-5.6s5.6 2.1 6.2 5.6"/><circle cx="17.2" cy="9.2" r="2.6"/><path d="M16.4 14.5c2.6-.1 4.4 1.6 4.9 4.6"/>
@@ -29,6 +32,18 @@
 {%- elif name == 'moder' -%}
   <path class="d" d="M4 5h16a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 17h-9l-5 3.5V17H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 5z"/>
   <path d="M4 5h16a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 17h-9l-5 3.5V17H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 5z"/><path d="M12 8.2l3 1.2v1.8c0 1.7-1.2 3-3 3.6-1.8-.6-3-1.9-3-3.6V9.4z"/>
+{%- elif name == 'adm' -%}
+  <circle class="d" cx="10" cy="8" r="3.6"/>
+  <circle cx="10" cy="8" r="3.6"/><path d="M3.5 20c.6-3.6 3.3-5.6 6.5-5.6 1.4 0 2.7.4 3.8 1.1"/><circle cx="17" cy="16.5" r="2.3"/><path d="M18.7 18.2l2.6 2.6M20.2 19.7l1.2-1.2"/>
+{%- elif name == 'tasks' -%}
+  <rect class="d" x="3.5" y="3.5" width="17" height="17" rx="3"/>
+  <rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M7 9l1.6 1.6L11.4 7.8"/><path d="M13.5 9.2h3.5"/><path d="M7 15l1.6 1.6 2.8-2.8"/><path d="M13.5 15.2h3.5"/>
+{%- elif name == 'files' -%}
+  <path class="d" d="M3 7.5A2.5 2.5 0 0 1 5.5 5h4l2 2.5h7A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/>
+  <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h4l2 2.5h7A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><path d="M3 11h18"/>
+{%- elif name == 'staff' -%}
+  <circle class="d" cx="9" cy="8" r="3.5"/>
+  <circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.5 3.2-5.5 6.5-5.5s5.9 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M21.5 20c-.3-2.2-1.4-3.9-3-4.9"/>
 {%- elif name == 'tools' -%}
   <rect class="d" x="3.5" y="14.5" width="17" height="6.5" rx="2.5"/>
   <path d="M3.5 14.5v4a2.5 2.5 0 0 0 2.5 2.5h12a2.5 2.5 0 0 0 2.5-2.5v-4"/><path d="M12 3v11.5"/><path d="M7.5 10l4.5 4.5 4.5-4.5"/>
@@ -51,8 +66,8 @@
 {% macro arrow() -%}<svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>{%- endmacro %}
 
 {# Один раздел главного экрана в выбранной раскладке #}
-{% macro section(title, items, layout, big=false) -%}
-<section class="launch-sec"><h2 class="launch-h">{{ title }}</h2>
+{% macro section(title, items, layout, big=false, key='') -%}
+<section class="launch-sec"{% if key %} data-key="{{ key }}"{% endif %}><h2 class="launch-h">{{ title }}</h2>
 {%- if layout == 'wide' %}
   <div class="wide-grid">{% for it in items %}<a class="wide-card k-{{ it.key }}" href="{{ it.url }}">{{ gico(it) }}<span class="wc-txt"><b>{{ it.title }}</b><small>{{ it.short }}</small></span>{{ arrow() }}</a>{% endfor %}</div>
 {%- elif layout == 'list' %}
@@ -70,10 +85,12 @@
 {%- endmacro %}
 
 {# Главный экран: два раздела — проекты и администрирование. layout — раскладка (/admin/icons) #}
-{% macro launcher(projects, admin_items, layout) -%}
-<div class="launch-wrap l-{{ layout }}">
-  {% if projects %}{{ section('Проекты', projects, layout, big=true) }}{% endif %}
-  {% if admin_items %}{{ section('Администрирование', admin_items, layout) }}{% endif %}
-  {% if not projects and not admin_items %}<div class="launch-empty">Нет доступных приложений</div>{% endif %}
+{% macro launcher(projects, admin_items, layout, sections=None, services=None) -%}
+{# колонка слева — «Сервисы» и «Администрирование» мелкими значками (порядок блоков — sections), в центре проекты #}
+{%- set side = [] %}{% for s in sections or ['services', 'admin'] %}{% if s == 'services' and services %}{% set _ = side.append(('services', 'Сервисы', services)) %}{% elif s == 'admin' and admin_items %}{% set _ = side.append(('admin', 'Администрирование', admin_items)) %}{% endif %}{% endfor %}
+<div class="launch-wrap l-{{ layout }}{{ ' has-side' if side }}">
+  {% if side %}<div class="launch-side">{% for key, title, items in side %}{{ section(title, items, 'banner', key=key) }}{% endfor %}</div>{% endif %}
+  <div class="launch-main">{% if projects %}{{ section('Проекты', projects, layout, big=true, key='projects') }}{% endif %}
+  {% if not projects and not side %}<div class="launch-empty">Нет доступных приложений</div>{% endif %}</div>
 </div>
 {%- endmacro %}

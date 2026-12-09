@@ -1,4 +1,4 @@
-{% extends 'base.html' %}{% block title %}{{ p.short_fio or p.fio }}{% endblock %}
+{% extends 'base.html' %}{% from '_status.html' import status_tags, store_status_tags with context %}{% block title %}{{ p.short_fio or p.fio }}{% endblock %}
 {% block body %}
 <div class="head">
   <div>
@@ -11,6 +11,7 @@
     <div class="sub">{{ p.position or '—' }} · {{ p.subdivision or '—' }}{% if p.department %} · {{ p.department }}{% endif %}</div>
   </div>
   <div class="btns">
+    <button type="button" class="btn" onclick="PSPeople.open('{{ ('g' ~ p.ad_guid) if p.ad_guid else ('z' ~ p.id) }}', {tab: 'rights'})" title="Общая карточка портала: техника из «Athena», заявки «TO DO», полномочия, учётка AD">Всё о сотруднике</button>
     {% set pc_new = default_category('pc', true) %}
     {% if pc_new %}<a class="btn {{ 'primary' if can_revoke else '' }}" href="{{ B }}/requests/new?cat={{ pc_new.id }}&revoke={{ p.id }}" title="Собрать все действующие полномочия в заявку на удаление">Заявка на удаление полномочий</a>
     <a class="btn" href="{{ B }}/requests/new?cat={{ pc_new.id }}&kind=access&person={{ p.id }}">+ Заявка на доступ</a>{% endif %}
@@ -35,7 +36,7 @@
 <div class="grid-side">
   <div>
     <div class="panel">
-      <div class="panel-h"><h2>Действующие полномочия ПК</h2><span class="muted small">{{ rights|length }} · собраны из заявок</span></div>
+      <div class="panel-h"><h2>Действующие полномочия ПК</h2><span class="muted small">{{ rights|length }}</span></div>
       <table class="t res-tree">
         <thead><tr><th class="num">№</th><th>Ресурс</th><th>Информация, связи</th><th>Полномочия</th><th>По заявке</th><th>Состояние</th></tr></thead>
         <tbody>
@@ -52,7 +53,7 @@
             <td class="nowrap small"><a href="{{ B }}/requests/{{ it.req.id }}">{{ fmt_date(it.req.doc_date) }}{% if it.req.number %} № {{ it.req.number }}{% endif %}</a></td>
             <td>{% if it.revoke %}<a class="tag st-sent" href="{{ B }}/requests/{{ it.revoke.id }}">На удалении · {{ STATUSES[it.revoke.status] }}</a>
               {% elif it.req.status == 'done' %}<span class="tag st-done">Действует</span>
-              {% else %}<span class="tag st-{{ it.req.status }}" title="Скан заявки ещё не приложен">{{ STATUSES[it.req.status] }}</span>{% endif %}</td>
+              {% else %}<span class="tag st-{{ it.req.status }}" title="{{ 'Скан приложен, заявка ещё не исполнена' if it.req.status == 'ready' else 'Скан заявки ещё не приложен' }}">{{ STATUSES[it.req.status] }}</span>{% endif %}</td>
           </tr>
         {% else %}<tr><td colspan="6" class="muted">Нет полномочий по заявкам</td></tr>{% endfor %}
         </tbody>
@@ -84,7 +85,7 @@
           <td class="mono">{{ r.number or '—' }}</td>
           <td>{% if r.action == 'revoke' %}<span class="tag revoke">Удаление</span>{% else %}<span class="tag {{ r.kind }}">{{ 'E-Xat' if r.kind == 'exat' else 'Доступ' }}</span>{% endif %}</td>
           <td class="small">{{ r.display_label or '—' }}</td>
-                    <td><span class="tag st-{{ r.status }}">{{ STATUSES[r.status] }}</span></td>
+          <td class="st-cell">{{ status_tags(r) }}</td>
         </tr>{% endfor %}</tbody>
       </table>
       {% else %}<div class="empty">Заявок ПК на этого сотрудника нет</div>{% endif %}
@@ -105,7 +106,7 @@
           <td class="mono">{{ r.number or '—' }}</td>
           <td>{% if r.action == 'revoke' %}<span class="tag revoke">Прекращение</span>{% else %}<span class="tag store">Доступ</span>{% endif %}</td>
           <td class="small">{{ r.display_label or '—' }}</td>
-          <td>{% if r.status == 'done' %}<span class="tag st-done">Приложен</span>{% else %}<span class="tag st-created">Без скана</span>{% endif %}</td>
+          <td class="st-cell">{{ store_status_tags(r, short=True) }}</td>
         </tr>{% endfor %}</tbody>
       </table>
     </div>
@@ -116,7 +117,7 @@
     {% set edit = can('persons', true) %}
     <form class="panel" method="post">
       <fieldset class="{{ 'ro' if not edit }}" {{ 'disabled' if not edit }}>
-      <div class="panel-h"><h2>Данные</h2>{% if p.ad_guid %}<span class="muted small">Ф.И.О., должность, отдел — из AD</span>{% endif %}</div>
+      <div class="panel-h"><h2>Данные</h2></div>
       <div class="panel-b form-stack">
         {% if p.ad_guid %}
         <dl class="kv">

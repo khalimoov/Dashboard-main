@@ -21,4 +21,22 @@
         </div>
         <div class="empty" id="divisionsEmpty" hidden>Подразделения пока не заведены.</div>
       </div>
+      <dialog id="dlgDivMerge">
+        <div class="dlg-head">Объединить подразделения</div>
+        <div class="dlg-body">
+          <div class="kv"><div style="grid-column:1/-1"><span>Подразделение</span><b id="dm_from">—</b></div></div>
+          <div class="field" style="margin-top:14px">
+            <label for="dm_into">С каким объединить (останется оно)</label>
+            <select id="dm_into"></select>
+          </div>
+          <div class="note" style="margin-top:10px">Сотрудники, техника, отделы, здания и списания перейдут
+            к выбранному. Это название останется у него вторым именем: следующая загрузка из AD с такой
+            «Организацией» попадёт сюда же, а не заведёт подразделение снова.</div>
+          <div class="err" id="dm_err"></div>
+        </div>
+        <div class="dlg-foot">
+          <button id="btnDmCancel">Отмена</button>
+          <button id="btnDmOk" class="btn-primary">Объединить</button>
+        </div>
+      </dialog>
     </section>

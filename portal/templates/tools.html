@@ -1,14 +1,17 @@
 {% extends 'base.html' %}{% from '_icons.html' import glyph %}{% block title %}Программы{% endblock %}
-{# «Администрирование → Программы»: все установочные файлы портала для компьютеров — с инструкциями. Список — portal/tools/__init__.py #}
+{# «Программы» (/programs, плитка среди проектов — открыта всем): установочные файлы портала для компьютеров —
+   с инструкциями. «Раздать всем сразу» — только администратору. Список — portal/tools/__init__.py #}
 {% block body %}
 <div class="head"><div class="page-h"><a class="back-btn" href="/" title="Назад" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a><div><h1>Программы</h1><div class="sub">Всё, что ставится на компьютеры сотрудников, — в одном месте, с инструкцией</div></div></div></div>
 
-{% if tools|length > 1 %}
-<nav class="tool-toc">{% for t in tools %}<a href="#{{ t.key }}"><span class="tool-ico sm k-{{ t.icon }}">{{ glyph(t.icon) }}</span><span><b>{{ t.title }}</b><small>{{ t.app }} · {{ t.short }}</small></span></a>{% endfor %}</nav>
+{# несколько программ — вкладки: кнопка меняет блок с инструкцией на месте; #<программа> в адресе открывает её сразу #}
+{% set tabs = tools|length > 1 %}
+{% if tabs %}
+<nav class="tool-toc" role="tablist" aria-label="Программы">{% for t in tools %}<a href="#{{ t.key }}" id="tab-{{ t.key }}" role="tab" aria-controls="{{ t.key }}" aria-selected="{{ 'true' if loop.first else 'false' }}" tabindex="{{ 0 if loop.first else -1 }}" class="{{ 'on' if loop.first }}"><span class="tool-ico sm k-{{ t.icon }}">{{ glyph(t.icon) }}</span><span><b>{{ t.title }}</b><small>{{ t.app }} · {{ t.short }}</small></span></a>{% endfor %}</nav>
 {% endif %}
 
 {% for t in tools %}
-<section class="panel tool" id="{{ t.key }}">
+<section class="panel tool" id="{{ t.key }}"{% if tabs %} role="tabpanel" aria-labelledby="tab-{{ t.key }}"{% if not loop.first %} hidden{% endif %}{% endif %}>
   <div class="tool-h">
     <span class="tool-ico k-{{ t.icon }}">{{ glyph(t.icon) }}</span>
     <div class="tool-t">
@@ -16,7 +19,7 @@
       <div class="tool-meta"><span class="tag">{{ t.app }}</span><span>{{ t.short }}</span></div>
     </div>
     {% if t.ready() %}
-    <a class="btn primary" href="{{ url_for('admin.tool_download', key=t.key) }}" download>
+    <a class="btn primary" href="{{ url_for('home.program_download', key=t.key) }}" download>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Скачать</a>
     {% else %}
     <span class="tag st-rejected" title="Запустите portal\tools\{{ t.key }}\build.bat на компьютере с Windows">не собрана</span>
@@ -45,9 +48,9 @@
       <h3>Удаление</h3>
       <p>{{ t.remove }}</p>{% if t.remove_cmd %}<code>{{ t.remove_cmd }}</code>{% endif %}
     </div>
-    {% if t.mass or t.self %}
+    {% if (t.mass and is_admin) or t.self %}
     <div class="tool-sec tool-wide">
-      {% if t.mass %}<h3>Раздать всем сразу</h3><p>{{ t.mass }}</p>{% if t.mass_cmd %}<code>{{ t.mass_cmd.replace('{base}', base) }}</code>{% endif %}{% endif %}
+      {% if t.mass and is_admin %}<h3>Раздать всем сразу</h3><p>{{ t.mass }}</p>{% if t.mass_cmd %}<code>{{ t.mass_cmd.replace('{base}', base) }}</code>{% endif %}{% endif %}
       {% if t.self %}<h3>Сотрудники сами</h3><p>{{ t.self }}</p>{% endif %}
     </div>
     {% endif %}
@@ -56,4 +59,38 @@
 {% else %}
 <div class="empty">Программ пока нет</div>
 {% endfor %}
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const tabs = [...document.querySelectorAll('.tool-toc [role=tab]')];
+  if (!tabs.length) return;
+  const show = (key, focus) => {
+    const tab = tabs.find(t => t.getAttribute('aria-controls') === key);
+    if (!tab) return false;
+    tabs.forEach(t => {
+      const on = t === tab;
+      t.classList.toggle('on', on);
+      t.setAttribute('aria-selected', on);
+      t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+    });
+    if (focus) tab.focus();
+    history.replaceState(null, '', '#' + key);  // ссылка на программу; страница не прокручивается
+    return true;
+  };
+  tabs.forEach((t, i) => {
+    t.addEventListener('click', e => { e.preventDefault(); show(t.getAttribute('aria-controls')); });
+    t.addEventListener('keydown', e => {  // ← → Home End — как в обычных вкладках
+      const j = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+      if (j === undefined) return;
+      e.preventDefault();
+      show(tabs[(j + tabs.length) % tabs.length].getAttribute('aria-controls'), true);
+    });
+  });
+  const fromHash = () => show(decodeURIComponent(location.hash.slice(1)));
+  if (location.hash) fromHash() && scrollTo(0, 0);
+  addEventListener('hashchange', fromHash);
+})();
+</script>
 {% endblock %}

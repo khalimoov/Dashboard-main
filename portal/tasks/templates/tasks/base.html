@@ -1,0 +1,73 @@
+{# Каркас страниц «TO DO»: шапка портала (portal_top — в портале её рисует portal/shell.py, отдельно — host/),
+   меню модуля слева, страница справа. Справочники для JS — в #tkMeta. #}
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} · TO DO · IT-NGMK</title>
+<link rel="stylesheet" href="/static/app.css?v=6">
+<link rel="stylesheet" href="{{ url_for('tasks.static', filename='tasks.css') }}?v=20">
+<link rel="stylesheet" href="/static/shell.css?v=12">
+<link rel="icon" type="image/svg+xml" href="{{ url_for('tasks.static', filename='tasks.svg') }}">
+<script>/* тема до отрисовки страницы: выбранная вручную или как в системе */
+try { const t = localStorage.getItem('theme'); document.documentElement.dataset.theme = t === 'light' || t === 'dark' ? t : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); }
+catch (e) { document.documentElement.dataset.theme = 'light'; }</script>
+</head>
+<body class="tk">
+{{ portal_top(slot=org_switch(), active='tasks') }}
+<div class="ps-body">
+  <aside class="ps-side tk-side" aria-label="TO DO">
+    <a class="ps-brand" href="{{ BASE }}/"><img src="{{ url_for('tasks.static', filename='tasks.svg') }}" alt=""><span>TO DO<small>{{ tk.org.name if tk.org else 'нет учреждения' }}</small></span></a>
+    <div class="tk-side-acts">
+      <button type="button" class="btn primary sm tk-new" data-act="new" title="Новая задача — C" {{ 'disabled' if not tk.teams }}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Новая задача</button>
+      <button type="button" class="btn sm icon tk-find" data-act="palette" title="Поиск и команды — Ctrl+K" aria-label="Поиск и команды (Ctrl+K)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
+    </div>
+    {% set ep = request.endpoint %}
+    <a class="ps-ni{{ ' on' if ep == 'tasks.inbox_page' }}" href="{{ BASE }}/inbox"><svg class="tk-ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h4l2 3h4l2-3h4M4 13l2.5-7h11L20 13v6H4z"/></svg><span class="ps-nm">Входящие</span><b class="ps-c tk-cnt" id="tkSideCnt" hidden></b></a>
+    <a class="ps-ni{{ ' on' if ep == 'tasks.my' }}" href="{{ BASE }}/"><svg class="tk-ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/></svg><span class="ps-nm">Мои задачи</span></a>
+    <div class="ps-grp">Заявки<button type="button" class="tk-grp-add" data-act="new-request" title="Новая заявка — Shift C" aria-label="Новая заявка">+</button></div>
+    <a class="ps-ni{{ ' on' if ep == 'tasks.requests_page' }}" href="{{ BASE }}/requests"><svg class="tk-ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10l3 3v15H4V3h3M8 10h8M8 14h8M8 18h5"/></svg><span class="ps-nm">Заявки</span><b class="ps-c" id="tkReqCnt" hidden></b></a>
+    <a class="ps-ni{{ ' on' if ep == 'tasks.repairs_page' }}" href="{{ BASE }}/repairs"><svg class="tk-ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3.5a5 5 0 0 0-6 6.4L3.6 15.3a2 2 0 0 0 2.9 2.9l5.4-5.4a5 5 0 0 0 6.4-6L15.5 9.7 13 8.8l-.9-2.5z"/></svg><span class="ps-nm">Ремонты</span></a>
+    <a class="ps-ni{{ ' on' if ep == 'tasks.summary_page' }}" href="{{ BASE }}/summary"><svg class="tk-ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg><span class="ps-nm">Сводка</span>{% if not tk.admin %}<svg class="tk-ni-lock" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-label="закрыто" role="img"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>{% endif %}</a>
+    <a class="ps-ni{{ ' on' if ep == 'tasks.export_page' }}" href="{{ BASE }}/export"><svg class="tk-ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M4 20h16"/></svg><span class="ps-nm">Экспорт</span></a>
+    <div class="ps-grp">Группы{% if tk.settings %}<a href="{{ BASE }}/settings" class="tk-grp-add" title="Новая группа">+</a>{% endif %}</div>
+    {% for t in tk.teams %}
+      {% set cur = team and team.id == t.id %}
+      <a class="ps-ni{{ ' on' if cur and ep == 'tasks.team_list' and request.args.get('view', 'all') == 'all' }}" href="{{ BASE }}/team/{{ t.key }}"><span class="ps-sw tk-c{{ t.color }}"></span><span class="ps-nm">{{ t.name }}</span><span class="ps-c">{{ t.key }}</span></a>
+      {% if cur %}
+      <div class="tk-sub">
+        <a class="ps-ni{{ ' on' if ep == 'tasks.team_list' and request.args.get('view') == 'active' }}" href="{{ BASE }}/team/{{ t.key }}?view=active"><span class="ps-nm">В работе</span></a>
+        <a class="ps-ni{{ ' on' if ep == 'tasks.team_list' and request.args.get('view') == 'backlog' }}" href="{{ BASE }}/team/{{ t.key }}?view=backlog"><span class="ps-nm">Бэклог</span></a>
+        <a class="ps-ni{{ ' on' if ep == 'tasks.team_board' }}" href="{{ BASE }}/team/{{ t.key }}/board"><span class="ps-nm">Доска</span></a>
+      </div>
+      {% endif %}
+    {% else %}
+      <div class="tk-side-empty">{% if tk.settings %}Групп пока нет. <a href="{{ BASE }}/settings">Завести группу</a>{% else %}Вы пока не состоите ни в одной группе — попросите администратора добавить вас.{% endif %}</div>
+    {% endfor %}
+    <div class="ps-grp">Планирование</div>
+    <a class="ps-ni{{ ' on' if ep in ('tasks.projects_page', 'tasks.project_page') }}" href="{{ BASE }}/projects"><svg class="tk-ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v12H4zM9 7V5h6v2"/></svg><span class="ps-nm">Проекты</span></a>
+    <a class="ps-ni{{ ' on' if ep == 'tasks.roadmap_page' }}" href="{{ BASE }}/roadmap"><svg class="tk-ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M8 12h12M4 18h8"/></svg><span class="ps-nm">Roadmap</span></a>
+    <div class="ps-grp">Справочники</div>
+    <a class="ps-ni{{ ' on' if ep in ('tasks.staff_page', 'tasks.staff_person') }}" href="{{ BASE }}/staff"><svg class="tk-ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span class="ps-nm">Пользователи портала</span></a>
+    <a class="ps-ni{{ ' on' if ep in ('tasks.people_page', 'tasks.person_page') }}" href="{{ BASE }}/people"><svg class="tk-ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.5 3.2-5.5 6.5-5.5s5.9 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20c-.3-2.2-1.4-3.9-3-4.9"/></svg><span class="ps-nm">Сотрудники учреждений</span></a>
+    {% if not tk.lead %}{# «Руководителю» настройки «TO DO» не нужны — пункта нет #}
+    <a class="ps-ni{{ ' on' if ep in ('tasks.settings', 'tasks.team_settings', 'tasks.requests_settings') }}" href="{{ BASE }}/settings"><svg class="tk-ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/></svg><span class="ps-nm">Настройки</span></a>{% endif %}
+    <button type="button" class="tk-keys-hint" data-act="help">Клавиши — <kbd>?</kbd></button>
+  </aside>
+  <main class="ps-main tk-main">
+    {% with msgs = get_flashed_messages(with_categories=true) %}{% if msgs %}<div class="tk-flash">{% for kind, m in msgs %}<div class="flash {{ kind }}">{{ m }}</div>{% endfor %}</div>{% endif %}{% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+<script type="application/json" id="tkMeta">{{ meta | tojson }}</script>
+<script src="{{ url_for('tasks.static', filename='tasks.js') }}?v=13"></script>
+<script src="{{ url_for('tasks.static', filename='tasks-issue.js') }}?v=20"></script>
+<script src="{{ url_for('tasks.static', filename='tasks-keys.js') }}?v=7"></script>
+<script src="{{ url_for('tasks.static', filename='tasks-requests.js') }}?v=15"></script>
+<link rel="stylesheet" href="/static/staff-card.css?v=10"><script src="/static/people.js?v=12"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

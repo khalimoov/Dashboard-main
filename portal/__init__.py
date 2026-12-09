@@ -13,7 +13,7 @@
 import os
 import uuid
 
-from flask import Flask, render_template
+from flask import Flask, jsonify, redirect, render_template, request
 
 from . import apps, auth, db as dbm, security, shell, sso
 from .config import Config
@@ -42,18 +42,41 @@ def create_app(cfg, pool):
     from .views import register
     register(app)
 
+    @app.before_request
+    def first_run():
+        """Первый запуск: пока нет ни одного учреждения — администратора ведём на /setup, остальным — «настраивается».
+        Вход, выход, смена пароля и статика — без проверки."""
+        from .views import setup
+        ep = request.endpoint or ""
+        if setup._ready["yes"] or ep in ("static", "favicon") or ep.startswith(("auth.", "setup.")):
+            return None
+        u = auth.current_user()
+        if not u or u["must_change_password"] or setup.ready(dbm.get_db()):
+            return None
+        if u["is_admin"]:
+            return redirect("/setup") if not request.path.startswith("/api/") else (
+                jsonify(error="Портал ещё не настроен: заведите учреждения (/setup)"), 409)
+        msg = "Портал ещё настраивается: администратор заводит учреждения. Загляните чуть позже."
+        if request.path.startswith("/api/"):
+            return jsonify(error=msg), 409
+        return render_template("error.html", title="Портал ещё настраивается", text=msg), 503
+
     @app.context_processor
     def inject():
         u = auth.current_user()
 
         def admin_menu():
             from .views.home import admin_items
-            extra = [dict(title="Вид главного экрана", url="/admin/icons"), dict(title="Обслуживание", url="/admin/health")]
-            return admin_items(u) + (extra if auth.is_owner(u) else [])  # эти — только главному администратору
+            items = admin_items(u) if u["is_admin"] else []
+            if auth.is_owner(u):  # только главному администратору
+                items.append(dict(title="Вид главного экрана", url="/admin/icons"))
+            if auth.can_health(u):  # главному и тем, кому он открыл
+                items.append(dict(title="Обслуживание", url="/admin/health"))
+            return items
         # в шапке — только приложения, открытые пользователю
         return dict(user=u, APPS=[a for a in apps.all_apps() if u and a.has_access(u["id"])],
                     apps_all=apps.all_apps(), portal_top=lambda slot="", active="": shell.header(u, active, slot),
-                    admin_menu=admin_menu() if u and u["is_admin"] else [])
+                    admin_menu=admin_menu() if u else [])
 
     @app.route("/favicon.ico")
     def favicon():
@@ -67,6 +90,19 @@ def create_app(cfg, pool):
         app.logger.error("PostgreSQL недоступен: %s", e)
         return render_template("error.html", title="Нет связи с базой данных",
                                text=f"Не удаётся подключиться к PostgreSQL ({cfg.describe_db()})."), 503
+
+    @app.errorhandler(500)
+    def server_error(e):
+        """Необработанная ошибка: она уже записана (errlog) — человеку её номер, администратору и суть."""
+        from flask import g
+        eid = getattr(g, "error_id", "")
+        orig = getattr(e, "original_exception", None)
+        u = auth.current_user() if request else None
+        text = "На сервере произошла ошибка" + (f" (номер {eid})" if eid else "") + ". Повторите позже; если не проходит — "                "сообщите администратору номер ошибки."
+        if u and (u.get("is_admin") or auth.can_health(u)) and orig is not None:
+            text = (f"{orig.__class__.__name__}: {orig}"[:500] + (f" — номер {eid}" if eid else "") +
+                    ". Подробности — «Администрирование → Обслуживание», раздел «Ошибки сервера».")
+        return render_template("error.html", title="Ошибка на сервере", text=text), 500
 
     @app.errorhandler(403)
     def forbidden(e):

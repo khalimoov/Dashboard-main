@@ -1,0 +1,45 @@
+{% extends 'kb_base.html' %}
+{% block title %}{{ a.title }}{% endblock %}
+{# Статья базы знаний: оглавление справа (если заголовков 3 и больше), код с кнопкой «Скопировать». views/kb.py — show #}
+{% macro avatar(w) -%}
+{%- if w.av %}<img class="ps-av" src="/avatar/{{ w.id }}?v={{ w.av }}" alt="">{% else %}<span class="ps-av ps-c{{ w.id % 8 }}" aria-hidden="true">{{ w.i }}</span>{% endif -%}
+{%- endmacro %}
+{% block body %}
+<div class="kb-art-wrap{{ ' has-toc' if toc|length >= 3 }}">
+  <article class="panel kb-art">
+    <nav class="kb-crumbs" aria-label="Где вы"><a href="{{ url_for('kb.index') }}">База знаний</a><span>›</span><a href="{{ url_for('kb.index', s=a.section_id) }}"><span class="kb-dot kb-c{{ a.color }}"></span>{{ a.section }}</a>{% if a.it_only %}<span class="kb-it">только ИТ</span>{% endif %}</nav>
+    <h1 class="kb-title">{% if a.pinned %}<span class="kb-pin" title="Закреплена">📌</span> {% endif %}{{ a.title }}</h1>
+    <div class="kb-meta">
+      {% if editor %}{{ avatar(editor) }}{% endif %}
+      <span>{% if editor %}<b>{{ editor.name }}</b>{% if author and author.id != editor.id %} · автор {{ author.name }}{% endif %}{% elif author %}<b>{{ author.name }}</b>{% endif %}
+        <small>обновлена <time datetime="{{ a.updated_at.isoformat() }}" title="{{ a.updated_at|dt }}">{{ when(a.updated_at) }}</time> · просмотров: {{ a.views + 1 }}{% if a.tags %} · {{ a.tags }}{% endif %}</small></span>
+      <span class="top-fill"></span>
+      <button type="button" class="btn sm ghost" id="kbCopyLink" title="Скопировать ссылку на статью"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="14" height="14"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg>Ссылка</button>
+      <button type="button" class="btn sm ghost" id="kbPrint" title="Напечатать или сохранить в PDF">Печать</button>
+    </div>
+    <div class="kb-body">{{ html }}</div>
+    {% if docs %}
+    <div class="kb-docs"><h3>Файлы</h3>
+      <div class="news-docs">{% for f in docs %}<a class="news-doc" href="{{ url_for('kb.file', fid=f.id) }}" download><span class="nf-ext x-{{ 'pdf' if f.name.lower().endswith('.pdf') else 'other' }}">{{ (f.name.rsplit('.', 1)[-1] if '.' in f.name else 'ФАЙЛ')[:4]|upper }}</span><span><b>{{ f.name }}</b><small>{{ f.size }} · скачать</small></span></a>{% endfor %}</div>
+    </div>
+    {% endif %}
+    <footer class="kb-foot">
+      {% if can_edit %}
+      <a class="btn sm" href="{{ url_for('kb.edit', aid=a.id) }}">Изменить</a>
+      <a class="btn sm" href="{{ url_for('kb.history', aid=a.id) }}">История{% if nver > 1 %} ({{ nver }}){% endif %}</a>
+      <span class="top-fill"></span>
+      <form method="post" action="{{ url_for('kb.delete', aid=a.id) }}" data-confirm="Удалить статью «{{ a.title }}» вместе с её историей и картинками? Вернуть будет нельзя.">
+        <button type="submit" class="btn sm danger">Удалить</button></form>
+      {% else %}
+      {% endif %}
+    </footer>
+  </article>
+  {% if toc|length >= 3 %}
+  <nav class="kb-toc" aria-label="Содержание">
+    <b>Содержание</b>
+    {% for lvl, hid, text in toc %}<a class="l{{ lvl }}" href="#{{ hid }}">{{ text }}</a>{% endfor %}
+  </nav>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='kb.js') }}?v=1"></script>{% endblock %}

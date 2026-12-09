@@ -1,4 +1,4 @@
-/* Заявки ИТ — без внешних шрифтов и CDN: сервер без интернета.
+/* Mercury — без внешних шрифтов и CDN: сервер без интернета.
    Цвета — только через переменные: светлая тема в :root, тёмная — в [data-theme="dark"] (ставит скрипт в <head>) */
 :root {
   color-scheme: light;
@@ -77,12 +77,15 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; }
-/* полоса прокрутки всегда на месте — шапка не сдвигается между короткими и длинными страницами */
-html { overflow-y: scroll; }
+/* полоса прокрутки — только когда страницу есть куда прокручивать (без пустой полосы и места под неё) */
+/* флаги стран: Windows их не рисует (вместо флага — буквы «UZ»), поэтому свой шрифт только с флагами (Twemoji, CC-BY 4.0).
+   unicode-range — шрифт берётся лишь для флагов, весь остальной текст рисуют обычные шрифты */
+@font-face { font-family: "Twemoji Country Flags"; src: url(flags.woff2) format("woff2"); font-display: swap;
+  unicode-range: U+1F1E6-1F1FF, U+1F3F4, U+E0062-E0063, U+E0065, U+E0067, U+E006C, U+E006E, U+E0073-E0074, U+E0077, U+E007F; }
 body {
   background: var(--bg);
   color: var(--ink);
-  font: 14px/1.45 "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  font: 14px/1.45 "Twemoji Country Flags", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 a { color: var(--accent); text-decoration: none; }
 a:hover { color: var(--accent-2); text-decoration: underline; }
@@ -275,6 +278,7 @@ table.t.mid td, table.t.mid td.act { vertical-align: middle; padding-top: 8px; p
 .flash { padding: 10px 14px; border-radius: 6px; margin-bottom: 14px; border: 1px solid; }
 .flash.ok { background: var(--ok-soft); border-color: var(--ok-line); color: var(--ok); }
 .flash.error { background: var(--danger-soft); border-color: var(--danger-line); color: var(--danger); }
+.flash.warn { background: var(--warn-soft); border-color: var(--warn-line); color: var(--warn); margin-bottom: 0; }
 
 /* ---- форма заявки ---- */
 .kind-switch { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }
@@ -442,6 +446,10 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .rights-pages { display: flex; flex-wrap: wrap; gap: 6px 16px; max-width: 560px; }
 .rights-pages .check { white-space: nowrap; }
 .rights-pages.off { opacity: .45; }
+/* карточка пользователя: права на учётные записи в «Ссылках» — под галочкой раздела, с отступом */
+.acc-rights { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 6px 0 0 24px; font-size: 13px; color: var(--ink-2); }
+.acc-rights > span { flex: 0 0 100%; color: var(--muted); font-size: 12px; }
+.acc-rights.off { opacity: .45; }
 .role-hint { font-size: 12px; color: var(--muted); margin-top: 6px; max-width: 360px; }
 .u-pages { font-size: 12px; color: var(--muted); margin-top: 2px; max-width: 260px; }
 .user-add-pages { margin-top: 14px; }

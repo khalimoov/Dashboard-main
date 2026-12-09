@@ -45,11 +45,12 @@ def index():
     org = org_id()
     counts = persons.counts(db, org)
     rows = persons.search(db, org, q, state, sub)
+    in_ad = sum(1 for r in rows if r["ad_state"] == "active")
     pages = max(1, -(-len(rows) // PAGE_SIZE))
     page = min(max(1, a.get("page", 1, type=int)), pages)
     return render_template("persons.html", rows=rows[(page - 1) * PAGE_SIZE:page * PAGE_SIZE], found=len(rows),
                            page=page, pages=pages, first=(page - 1) * PAGE_SIZE, q=q, state=state, sub=sub,
-                           subs=persons.subdivisions_in_use(db, org), counts=counts,
+                           subs=persons.subdivisions_in_use(db, org), counts=counts, in_ad=in_ad,
                            total=sum(v for k, v in counts.items() if k != "pending"))
 
 
@@ -97,7 +98,7 @@ def card(pid):
 @access("persons.files")
 def files_upload(pid):
     db = get_db()
-    _person(pid)
+    p = _person(pid)
     n, old, wrong, big = 0, 0, [], []
     for f in request.files.getlist("files"):
         if not f or not f.filename:
@@ -113,7 +114,8 @@ def files_upload(pid):
         old += persons.add_file(db, pid, f.filename, data, current_user()["id"])
         n += 1
     if n:
-        flash(f"Загружено файлов: {n}" + (f", заменено прежних: {old}" if old else ""), "ok")
+        who = f"{p['short_fio'] or p['fio']}: з" if request.form.get("back") else "З"
+        flash(f"{who}агружено файлов: {n}" + (f", заменено прежних: {old}" if old else ""), "ok")
     if wrong:
         flash(f"Не загружено: {', '.join(wrong)} — нужен файл Lotus (.id) или ключ E-Xat "
               f"({', '.join(e for e, k in PERSON_FILE_EXT.items() if k == 'exat')})", "error")
@@ -121,7 +123,8 @@ def files_upload(pid):
         flash(f"Не загружено: {', '.join(big)} — файл больше {file_store.MAX_SIZE // 2**20} МБ", "error")
     if not (n or wrong or big):
         flash("Файлы не выбраны", "error")
-    return redirect(url_for(".card", pid=pid))
+    # из карточки заявки («Lotus и ключи E-Xat») — обратно в заявку
+    return redirect(_back(url_for(".card", pid=pid)))
 
 
 def _file(fid):
@@ -168,6 +171,38 @@ def delete_many():
     if done:
         flash(f"Удалено сотрудников: {done}. Заявки остались", "ok")
     return redirect(_back(url_for(".index")))
+
+
+@bp.route("/persons/delete-all", methods=["POST"])
+@access("persons")
+def delete_all():
+    """Удалить всех найденных — по тем же условиям, что список (поиск, подразделение, состояние), на всех
+    страницах. Нужно вписать их число: случайно не нажмёшь. Если с тех пор, как открыли страницу, список
+    изменился (кто-то загрузил из AD, удалил), — ничего не удаляется: число должно совпасть с тем, что видели.
+    Учётки из AD в исключения — только по галочке: тысячи логинов в исключениях потом не разобрать."""
+    db, f = get_db(), request.form
+    org = org_id()
+    back = url_for(".index", q=f.get("q", ""), state=f.get("state", ""), sub=f.get("sub", ""))
+    rows = persons.search(db, org, f.get("q", "").strip(), f.get("state", ""), f.get("sub", ""))
+    shown = f.get("expect", type=int)
+    if not rows:
+        flash("Удалять некого — список пуст", "error")
+        return redirect(back)
+    if shown != len(rows):
+        flash(f"Список изменился: было {shown}, сейчас {len(rows)}. Ничего не удалено — проверьте и повторите", "error")
+        return redirect(back)
+    if (f.get("confirm") or "").strip() != str(len(rows)):
+        flash(f"Для подтверждения нужно вписать число {len(rows)}. Ничего не удалено", "error")
+        return redirect(back)
+    exclude = bool(f.get("exclude"))
+    with db.tx():
+        logins = [p["login"] or p["fio"] for p in rows if exclude and p["ad_state"] == "active"]
+        for p in rows:
+            persons.delete(db, p["id"])
+        added = ad_sync.add_exclusions(db, org, "ad_exclude_logins", logins) if logins else 0
+    flash(f"Удалено сотрудников: {len(rows)}. Заявки остались" +
+          (f". В исключения AD добавлено учёток: {added}" if added else ""), "ok")
+    return redirect(url_for(".index"))
 
 
 @bp.route("/api/persons/<int:pid>/rights")

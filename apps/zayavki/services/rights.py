@@ -15,7 +15,10 @@ def _key(item, group=None):
 
 
 def request_items(r):
-    """Полномочия из одной заявки — плоским списком (подпункты систем по отдельности)."""
+    """Полномочия из одной заявки — плоским списком (подпункты систем по отдельности). В чём руководство
+    отказало или что убрало из заявки, — не выдано (и не снято, если это заявка на удаление)."""
+    if r.get("refusal") == "full":
+        return []
     if r["kind"] == "exat":
         return [dict(key=("exat",), group="", group_id=None, short="E-Xat", name=EXAT_RIGHT, resource_id=None,
                      info="", perm="")]
@@ -23,6 +26,8 @@ def request_items(r):
     for n in r["resources"]:
         g = n if n["children"] else None
         for c in n["children"] or [n]:
+            if c.get("outcome"):
+                continue
             out.append(dict(key=_key(c, g), group=g["name"] if g else "", group_id=g["resource_id"] if g else None,
                             short=n["short"], name=c["name"], resource_id=c["resource_id"], info=c["info"],
                             perm=c["perm"]))
@@ -44,7 +49,8 @@ def person_rights(db, pid, skip=None):
     reqs = [r for r in person_requests(db, pid) if r["id"] != skip]
     rights, removed = {}, []
     for r in reqs:
-        ref = dict(id=r["id"], doc_date=r["doc_date"], number=r["number"], status=r["status"])
+        ref = dict(id=r["id"], doc_date=r["doc_date"], number=r["number"], status=r["status"],
+                   refusal=r["refusal"])
         for it in request_items(r):
             if r["action"] == "revoke":
                 cur = rights.get(it["key"])

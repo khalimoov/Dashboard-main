@@ -37,7 +37,6 @@
       <h3>Учётные данные</h3>
       <div class="field"><label for="st_ldapQ">Пользователь Active Directory</label>
         <input id="st_ldapQ" autocomplete="off" spellcheck="false" placeholder="Логин, ФИО или почта">
-        <div class="note" style="margin:4px 0 0">Поиск начинается после двух символов.</div>
         <div class="ldap-list" id="st_ldapList"></div>
         <div class="ldap-picked" id="st_ldapPicked" hidden></div></div>
     </div>
@@ -58,12 +57,10 @@
       <div class="grid2">
         <div class="field"><label for="st_role">Роль</label><select id="st_role"></select></div>
         <div class="field"><label>&nbsp;</label>
-          <label class="chk"><input type="checkbox" id="st_master"> Мастер по ремонту</label>
+          <input type="checkbox" id="st_master" hidden><!-- мастер = роль «Мастер» -->
           <label class="chk"><input type="checkbox" id="st_active" checked> Доступ разрешён</label>
         </div>
       </div>
-      <div class="note" style="margin:6px 0 0">Что можно смотреть и править — по разделам и
-        справочникам — задаётся в роли («Роли и доступ»).</div>
       <div class="note" id="st_firstHint" hidden>Первая учётная запись: входит всегда своим паролем,
         что бы ни стояло в настройках AD. Источник, доступ и роль администратора у неё не меняются.</div>
     </div>

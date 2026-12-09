@@ -1,13 +1,15 @@
 {% extends 'base.html' %}{% block title %}Учреждения{% endblock %}
+{# «Администрирование → Учреждения» (views/admin.py orgs_page, portal/orgs.py): единственное место, где учреждения
+   заводят, переименовывают, удаляют, объединяют и связывают с учреждениями приложений («Заявки», «Учёт»). #}
 {% block body %}
-<div class="head"><div class="page-h"><a class="back-btn" href="/" title="Назад" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a><div><h1>Учреждения</h1><div class="sub">Общий список</div></div></div></div>
+<div class="head"><div class="page-h"><a class="back-btn" href="/" title="Назад" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a><div><h1>Учреждения</h1><div class="sub">Общий список — заводятся, меняются и удаляются только здесь, сразу во всех приложениях</div></div></div></div>
 <div class="panel" style="margin:0 0 16px">
   <table class="t mid">
-    <thead><tr><th class="num">№</th><th>Название</th><th>Примечание</th><th>Пользователей</th>{% for a in apps_all %}<th>{{ a.title }}</th>{% endfor %}<th></th></tr></thead>
+    <thead><tr><th class="num">№</th><th>Название</th><th>Примечание</th><th>Пользователей</th>{% for a in app_orgs %}<th>{{ a.title }}</th>{% endfor %}<th></th></tr></thead>
     <tbody>
     {% for o in orgs_list %}
     {% if edit == o.id %}
-    <tr data-keep-visible><td class="num">{{ loop.index }}.</td><td colspan="{{ 4 + apps_all|length }}">
+    <tr data-keep-visible><td class="num">{{ loop.index }}.</td><td colspan="{{ 4 + app_orgs|length }}">
       <form method="post" class="form-grid with-btn"><input type="hidden" name="id" value="{{ o.id }}">
         <label class="f"><span>Название</span><input type="text" name="name" value="{{ o.name }}" required></label>
         <label class="f"><span>Примечание</span><input type="text" name="note" value="{{ o.note }}"></label>
@@ -16,8 +18,7 @@
     {% else %}
     <tr>
       <td class="num">{{ loop.index }}.</td><td><b>{{ o.name }}</b></td><td class="small muted">{{ o.note }}</td><td>{{ o.nusers }}</td>
-      <td>{% if o.zayavki_org_id %}<span class="tag st-done">есть</span>{% else %}<span class="tag st-rejected">нет</span>{% endif %}</td>
-      <td>{% if o.asset_org_id %}<span class="tag st-done">есть</span>{% else %}<span class="tag st-rejected">нет</span>{% endif %}</td>
+      {% for a in app_orgs %}<td>{% for ao in a.orgs if ao.core_id == o.id %}<span class="tag st-done">есть</span><div class="small muted">{{ ao.summary }}</div>{% else %}<span class="tag st-rejected">нет</span>{% endfor %}</td>{% endfor %}
       <td class="act"><form method="post" class="btns"><input type="hidden" name="id" value="{{ o.id }}"><a class="btn sm ghost" href="?edit={{ o.id }}">Изменить</a><button class="btn sm ghost danger" name="act" value="delete" onclick='return confirm({{ ("Удалить учреждение «" ~ o.name ~ "» во всех приложениях? Удаляется только пустое.")|tojson }})'>Удалить</button></form></td>
     </tr>
     {% endif %}
@@ -25,9 +26,46 @@
     </tbody>
   </table>
 </div>
-<form method="post" class="panel panel-b form-grid with-btn" style="max-width:900px">
+<div class="org-actions">
+<form method="post" class="panel panel-b form-grid with-btn">
   <label class="f"><span>Новое учреждение</span><input type="text" name="name" required placeholder="ГМЗ-7"></label>
   <label class="f"><span>Примечание</span><input type="text" name="note"></label>
   <div><button class="btn primary" name="act" value="add">Добавить</button></div>
 </form>
+{% if orgs_list|length > 1 %}<button type="button" class="btn" id="mgOpen" title="Два учреждения — в одно: со всеми данными, совпадения решаете вы">Объединить учреждения…</button>{% endif %}
+</div>
+
+{% include '_org_merge.html' %}
+
+<div class="panel">
+  <div class="panel-h"><h2>Учреждения в приложениях</h2></div>
+  <div class="panel-b org-apps">
+    {% for a in app_orgs %}
+    <h3>{{ a.title }}</h3>
+    <table class="t mid">
+      <thead><tr><th>Название в «{{ a.title }}»</th><th>Что в нём</th><th>Учреждение портала</th><th></th></tr></thead>
+      <tbody>
+      {% for ao in a.orgs %}
+      <tr class="{{ '' if ao.core_id else 'org-loose' }}">
+        <td><b>{{ ao.name }}</b>{% if not ao.core_id %} <span class="tag st-rejected">не привязано</span>{% endif %}</td>
+        <td class="small">{{ ao.summary }}</td>
+        <td><form method="post" class="btns"><input type="hidden" name="app" value="{{ a.key }}"><input type="hidden" name="app_org" value="{{ ao.id }}">
+          <select name="core" aria-label="Учреждение портала для «{{ ao.name }}»">{% if not ao.core_id %}<option value="">— выберите —</option>{% endif %}{% for o in orgs_list %}<option value="{{ o.id }}" {{ 'selected' if o.id == ao.core_id }}>{{ o.name }}</option>{% endfor %}</select>
+          <button class="btn sm" name="act" value="app_link">Привязать</button></form></td>
+        <td class="act">{% if not ao.core_id %}<form method="post"><input type="hidden" name="app" value="{{ a.key }}"><input type="hidden" name="app_org" value="{{ ao.id }}"><button class="btn sm ghost danger" name="act" value="app_delete" onclick='return confirm({{ ("Удалить «" ~ ao.name ~ "» в «" ~ a.title ~ "»? Удаляется только пустое.")|tojson }})'>Удалить</button></form>{% endif %}</td>
+      </tr>
+      {% else %}<tr><td colspan="4" class="muted">Учреждений нет</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    {% endfor %}
+  </div>
+</div>
+<style>
+  .org-apps h3 { margin: 4px 0 8px; font-size: 14px; }
+  .org-apps table + h3 { margin-top: 20px; }
+  .org-apps tr.org-loose td { background: color-mix(in srgb, var(--danger, #dc2626) 6%, transparent); }
+  .org-apps select { max-width: 260px; }
+  .org-actions { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+  .org-actions form { flex: 1 1 600px; max-width: 900px; margin: 0; }
+</style>
 {% endblock %}

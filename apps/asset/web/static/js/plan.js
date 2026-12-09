@@ -1,5 +1,5 @@
 /* План зданий: территория → здания (внутри — ещё здания) → этаж → помещение.
-   Часть страницы «Учёт ИТ-отдела»; порядок файлов задан в web/index.html. */
+   Часть страницы «Athena-отдела»; порядок файлов задан в web/index.html. */
 "use strict";
 
 /* ================== план зданий ==================
@@ -289,7 +289,8 @@ function renderPlan(){
 
   /* Территория / ГМЗ-6 / Цех № 1 — каждое звено, кроме последнего, открывается */
   var chain = b ? bldChain(b.id) : [];
-  $("planCrumbs").innerHTML = (b ? '<button class="crumb" data-pact="terr">Территория</button>' : '<b>Территория</b>') +
+  /* путь — на месте заголовка страницы: «План территории / ГМЗ-6 / Цех № 1» */
+  $("planCrumbs").innerHTML = (b ? '<button class="crumb" data-pact="terr">План территории</button>' : 'План территории') +
     chain.map(function(x, i){
       return '<span class="sep">/</span>' + (i < chain.length - 1
         ? '<button class="crumb" data-bld="'+esc(x.id)+'">'+esc(x.name)+'</button>' : '<b>'+esc(x.name)+'</b>');
@@ -312,6 +313,7 @@ function renderPlan(){
   }).join("") + (planEdit && b ? '<button data-pact="addFloor" title="Добавить этаж">+ Этаж</button>' : '');
 
   renderPlanEditBar(b, f);
+  planHintToPath();
 
   var d = gridDims(), grid = $("planGrid");
   grid.style.setProperty("--cols", d.cols);
@@ -328,7 +330,7 @@ function renderPlan(){
   $("btnZoomIn").disabled = planZoom === PLAN_SCALE.length - 1;
   var html = "";
   if(!b){
-    $("planTitle").textContent = "Территория";
+    $("planTitle").textContent = "";
     $("planHint").textContent = planEdit
       ? "тяните здание или помещение мышкой, за уголок — меняйте размер; двойной клик — название"
       : "нажмите на здание — откроется то, что внутри; на помещение — справа покажется, что в нём";
@@ -468,6 +470,19 @@ function planFit(){
   side.style.maxHeight = fit ? Math.floor(window.innerHeight - (side.getBoundingClientRect().top + y) - pad) + "px" : "";
 }
 window.addEventListener("resize", function(){ if(nav === "plan") planFit(); });
+/* подсказка («нажмите на здание…») — не строкой над схемой, а при наведении на путь; при правке — ещё и
+   в строке инструментов правки. Текст ставит renderPlan в #planHint (скрыт) — переносим его после отрисовки. */
+function planHintToPath(){
+  setTimeout(function(){
+    var t = $("planHint").textContent || "";
+    $("planCrumbs").title = t;
+    var bar = $("planEditBar"), n = bar.querySelector(".plan-hint");
+    if(planEdit && t){
+      if(!n){ n = document.createElement("span"); n.className = "note plan-hint"; bar.appendChild(n); }
+      n.textContent = t;
+    } else if(n) n.remove();
+  }, 0);
+}
 function renderPlanEditBar(b, f){
   var bar = $("planEditBar");
   bar.hidden = !planEdit;
@@ -486,7 +501,7 @@ function renderPlanEditBar(b, f){
       '<button class="btn-sm" data-pact="addRooms" title="Сразу много: списком, диапазоном номеров или все места без здания, которых ещё нет на плане">+ Списком</button>' +
       '<button class="btn-sm" data-pact="addMark" title="Дорога, ворота, проезд — подпись без техники">+ Надпись</button>' +
       '<span class="sep"></span>' + snap + fsCtl() +
-      '<span class="note">Например, завод ГМЗ-6: внутри него — свои здания (Управляющий корпус, цеха) и помещения, у зданий — этажи.</span>';
+      '';
     return;
   }
   var fl = floorsOf(b.id), i = f ? fl.indexOf(f) : -1;
@@ -534,8 +549,7 @@ function renderPlanSide(st, b, f, hits){
     h += '<div class="ps-sec"><b>Без помещения</b>' +
       '<div class="ps-kv"><span>Техника в эксплуатации</span><b>'+st.loose+'</b></div>' +
       '<div class="ps-kv"><span>Мест не на плане</span><b>'+unplaced.length+'</b></div>' +
-      '<div class="note">Техника попадает на план по месту, указанному в карточке, или по кабинету сотрудника, за которым закреплена. ' +
-      'Кабинет задаётся в карточке сотрудника; при загрузке из LDAP — по полю «Комната», если такое место уже заведено.</div></div>';
+      '</div>';
     side.innerHTML = h; return;
   }
   if(!f){
@@ -612,7 +626,7 @@ function roomSideHtml(st, p){
   if(!order.length) return h + '<div class="ps-empty">Здесь пока ничего нет и никто не сидит.</div>';
   return h + order.map(function(k){
     var g = groups[k], uid = k.indexOf("u:") === 0 ? k.slice(2) : "";
-    return '<div class="ps-grp">' +
+    return '<div class="pl-grp">' +
       '<div class="ps-who'+(uid ? ' link' : '')+'"'+(uid ? ' data-user="'+esc(uid)+'"' : '')+'><b>'+esc(g.title)+'</b>'+
         (g.sub ? '<small>'+esc(g.sub)+'</small>' : '')+'</div>' +
       (g.list.length ? g.list.map(itemRowHtml).join("") : '<div class="ps-none">техники нет</div>') +
@@ -1147,7 +1161,7 @@ $("planGrid").addEventListener("wheel", function(e){
 }, {passive:false});
 $("btnPlanEdit").onclick = function(){ planEdit = !planEdit; renderPlan(); };
 
-$("v-plan").addEventListener("click", function(e){
+function planClick(e){
   var a = e.target.closest("[data-pact]");
   if(a){
     var act = a.dataset.pact, b = byId("buildings", planBld);
@@ -1188,7 +1202,10 @@ $("v-plan").addEventListener("click", function(e){
   if(fl){ planGo(pb.dataset.id, fl.dataset.fl); return; }
   if(pb.dataset.kind === "bld") planGo(pb.dataset.id);
   else if(pb.dataset.kind === "room"){ planRoom = planRoom === pb.dataset.id ? "" : pb.dataset.id; renderPlan(); }
-});
+}
+$("v-plan").addEventListener("click", planClick);
+/* путь и этажи — в строке заголовка, вне #v-plan */
+$("planPath").addEventListener("click", planClick);
 $("planGrid").addEventListener("dblclick", function(e){
   var pb = e.target.closest(".pb");
   if(planEdit && pb && !e.target.closest(".pb-x")) renamePlanBox(pb.dataset.kind, pb.dataset.id);

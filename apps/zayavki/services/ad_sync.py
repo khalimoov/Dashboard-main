@@ -15,6 +15,7 @@
 import json
 import re
 import ssl
+import contextlib
 import threading
 import uuid
 
@@ -33,15 +34,19 @@ DEFAULTS = dict(
     ad_interval="60",          # минут между автосинхронизациями; 0 — только вручную
     ad_exclude_ous="",         # папки (DN), из которых не загружать — по одной в строке
     ad_exclude_logins="",      # учётки (логины), которые не загружать — по одной в строке
+    ad_extra_logins="",        # учётки вне папки, которые загружать в учреждение — по одной в строке
+    ad_extra_ous="",           # ещё папки (DN), из которых загружать в учреждение — по одной в строке
     ad_last_try="",
 )
 # свои у каждого учреждения
-ORG_KEYS = ("ad_base", "ad_exclude_ous", "ad_exclude_logins")
+ORG_KEYS = ("ad_base", "ad_exclude_ous", "ad_exclude_logins", "ad_extra_logins", "ad_extra_ous")
 FIO_ATTRS = {"description": "Описание (description)", "displayName": "Отображаемое имя (displayName)", "cn": "Полное имя (cn)",
              "parts": "Фамилия + Имя + Отчество (sn, givenName, middleName)"}
 TLS_MODES = {"none": "Без шифрования (389)", "ldaps": "LDAPS (636)", "starttls": "StartTLS (389)"}
 ATTRS = ["objectGUID", "sAMAccountName", "description", "displayName", "cn", "sn", "givenName", "middleName", "title",
-         "department", "company", "telephoneNumber", "mobile", "userAccountControl", "manager"]
+         "department", "company", "telephoneNumber", "mobile", "userAccountControl", "manager",
+         "mail", "physicalDeliveryOfficeName",  # почта и кабинет — для «Athena» (одна загрузка на портал)
+         "division", "employeeType"]            # «Athena»: Подразделение и Тип сотрудника
 UAC_DISABLED = 2
 # Если за раз «пропало» больше этой доли сотрудников — скорее ошибка в папке/фильтре, а не увольнения
 MASS_REMOVE_SHARE = 0.3
@@ -158,6 +163,21 @@ def add_exclusion(db, org, key, value):
         _put_org_setting(db, org, key, "\n".join(cur + [value.strip()]))
 
 
+def add_exclusions(db, org, key, values):
+    """То же, что add_exclusion, для многих сразу — одной записью настроек. Возвращает, сколько добавлено."""
+    cur = lines(get_settings(db, org)[key])
+    norm_ = login_key if key == "ad_exclude_logins" else (lambda x: str(_low(parse_dn(x))))
+    have, add = {norm_(x) for x in cur}, []
+    for v in values:
+        v = str(v or "").strip()
+        if v and norm_(v) not in have:
+            have.add(norm_(v))
+            add.append(v)
+    if add:
+        _put_org_setting(db, org, key, "\n".join(cur + add))
+    return len(add)
+
+
 def detach(db, p):
     """Убрать сотрудника из синхронизации: карточку без заявок и файлов — удалить, иначе — оставить как «вручную»."""
     if db.value("SELECT 1 FROM request_employees WHERE person_id = :id UNION ALL "
@@ -217,6 +237,9 @@ def parse_entry(dn, attrs, raw, cfg):
         ad_title=_val(attrs, "title"), ad_department=_val(attrs, "department"),  # как вписано в AD — для руководителя
         manager_dn=_val(attrs, "manager"),  # «Организация» -> «Руководитель»; должность и Ф.И.О. — resolve_managers
         manager_position="", manager_name="",
+        email=_val(attrs, "mail"), office=_val(attrs, "physicalDeliveryOfficeName"), company=_val(attrs, "company"),
+        ad_division=_val(attrs, "division"), emp_type=_val(attrs, "employeeType"),  # «Athena»: Подразделение, Тип
+        mark=_val(attrs, cfg["ad_mark_attr"]) if cfg.get("ad_mark_attr") else "",  # признак (employeeType и т. п.)
         ou_dn=",".join(rdns[1:]),                                        # папка, где лежит учётка
         sub_dn=",".join(rdns[-(nbase + 1):]) if ous else "",             # папка подразделения
     )
@@ -269,8 +292,10 @@ def _escape(v):
 def domain_root(db):
     """Корень домена (DC=ngmk,DC=uz): из настроек портала или из папки любого учреждения."""
     root = db.value("SELECT value FROM core.settings WHERE key = 'ad_root'") or ""
-    if root.strip():
-        return root.strip()
+    # «DC=ngmk, DC=uz» -> «DC=ngmk,DC=uz»: пробелы вокруг «,» и «=» ldap3 не принимает
+    root = ",".join("=".join(x.strip() for x in p.split("=", 1)) for p in split_dn(root) if p)
+    if root:
+        return root
     for r in db.all("SELECT value FROM core.org_settings WHERE key = 'ad_base' AND value <> ''"):
         dc = [p for p in split_dn(r["value"]) if p.upper().startswith("DC=")]
         if dc:
@@ -356,18 +381,87 @@ def find_account(db, login):
     return res[0] if len(res) == 1 else None
 
 
+# Одна загрузка из AD на весь портал (portal/ad.py run_sync): внутри shared_fetch() папка читается один раз —
+# общий список сотрудников портала и «Заявки» получают один и тот же ответ.
+_SHARED = dict(owner=None, cache={})
+
+
+@contextlib.contextmanager
+def shared_fetch():
+    _SHARED.update(owner=threading.get_ident(), cache={})
+    try:
+        yield
+    finally:
+        _SHARED.update(owner=None, cache={})
+
+
 def fetch(cfg):
-    """Все учётки пользователей из указанной папки (со всеми вложенными)."""
+    """Все учётки пользователей из папки учреждения (со всеми вложенными) + «Кого ещё загрузить» учреждения:
+    его дополнительные папки (по тем же правилам, с признаком) и отдельные логины вне папки (как есть — их
+    выбрали поимённо, признак у них не проверяется). Одна учётка — один раз."""
     base = cfg["ad_base"].strip()
     if not base:
         raise ADError("Не указана папка (OU) с сотрудниками")
-    flt = "(&(objectCategory=person)(objectClass=user))"
+    out = marked_only(cfg, _fetch_cached(cfg, base))
+    for ou in lines(cfg.get("ad_extra_ous")):
+        out += marked_only(cfg, _fetch_cached(cfg, ou))
+    logins = lines(cfg.get("ad_extra_logins"))
+    if logins:
+        out += _fetch_logins(cfg, logins)
+    seen, uniq = set(), []
+    for r in out:
+        if r["guid"] not in seen:
+            seen.add(r["guid"])
+            uniq.append(r)
+    return uniq
+
+
+def _fetch_cached(cfg, base):
+    if _SHARED["owner"] == threading.get_ident():
+        key = tuple(str(cfg.get(k, "")) for k in ("ad_server", "ad_port", "ad_tls", "ad_user", "ad_fio_attr",
+                                                  "ad_mark_attr")) + (base.strip().lower(),)
+        if key not in _SHARED["cache"]:
+            _SHARED["cache"][key] = _fetch(cfg, base.strip())
+        return [dict(r) for r in _SHARED["cache"][key]]
+    return _fetch(cfg, base.strip())
+
+
+def _fetch_logins(cfg, logins):
+    """Учётки по логинам — по всему домену (корень — ad_root или DC= из папки учреждения)."""
+    root = (cfg.get("ad_root") or "").strip() or ",".join(p for p in split_dn(cfg["ad_base"]) if p.upper().startswith("DC="))
+    if not root:
+        return []
+    esc = lambda v: "".join(f"\\{ord(c):02x}" if c in "*()\\\0" else c for c in v)  # noqa: E731 — RFC 4515
+    keys = sorted({login_key(x) for x in logins if login_key(x)})
+    out = []
+    for i in range(0, len(keys), 50):
+        part = "".join(f"(sAMAccountName={esc(k)})" for k in keys[i:i + 50])
+        out += _fetch(cfg, root, f"(&(objectCategory=person)(objectClass=user)(|{part}))")
+    return out
+
+
+def has_mark(cfg, r):
+    """У учётки признак учреждения (ad_mark_attr = ad_mark_value, без учёта регистра)."""
+    want = str(cfg.get("ad_mark_value") or "").strip().lower()
+    return bool(cfg.get("ad_mark_attr") and want) and str(r.get("mark") or "").strip().lower() == want
+
+
+def marked_only(cfg, records):
+    """Раздел берёт только учётки с признаком (ad_mark_only = 1 — так настроено в портале), иначе всех."""
+    if cfg.get("ad_mark_only") == "1":
+        return [r for r in records if has_mark(cfg, r)]
+    return records
+
+
+def _fetch(cfg, base, flt="(&(objectCategory=person)(objectClass=user))"):
     conn, ldap3 = _connect(cfg)
     try:
         out = []
         from ldap3.core.exceptions import LDAPException
         try:
-            for e in conn.extend.standard.paged_search(base, flt, search_scope=ldap3.SUBTREE, attributes=ATTRS,
+            for e in conn.extend.standard.paged_search(base, flt, search_scope=ldap3.SUBTREE,
+                                                       attributes=ATTRS + ([cfg["ad_mark_attr"]] if cfg.get("ad_mark_attr")
+                                                                           and cfg["ad_mark_attr"] not in ATTRS else []),
                                                        paged_size=500, generator=True):
                 if e.get("type") == "searchResEntry":
                     out.append(parse_entry(e["dn"], e["attributes"], e["raw_attributes"], cfg))

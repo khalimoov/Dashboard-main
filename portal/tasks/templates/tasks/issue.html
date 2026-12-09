@@ -1,0 +1,5 @@
+{% extends "tasks/base.html" %}
+{% block content %}
+<div id="tkIssue" class="tk-issue-page" data-ref="{{ ref }}"><div class="tk-loading">Загрузка…</div></div>
+{% endblock %}
+{% block scripts %}<script>TK.issuePage(document.getElementById('tkIssue'));</script>{% endblock %}

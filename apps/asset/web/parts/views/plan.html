@@ -1,26 +1,12 @@
 <!-- Раздел v-plan: план зданий -->
     <section id="v-plan" hidden>
-      <div class="plan-bar">
-        <div class="plan-crumbs" id="planCrumbs"></div>
-        <div class="seg" id="planFloors" hidden></div>
-        <div class="plan-tools">
-          <select id="planReg" title="Какую технику считать на плане"></select>
-          <input id="planQ" type="search" placeholder="Инв. номер, ФИО, помещение" title="Найденные помещения подсвечиваются; Enter — к следующему найденному">
-          <button id="btnPlanEdit" class="btn-accent" hidden>Редактировать план</button>
-        </div>
-      </div>
+      <!-- путь, этажи, техника, поиск, масштаб и «Редактировать план» — всё в строке заголовка (index.html):
+           над схемой нет ни одной строки, вся высота окна — ей -->
       <div class="plan-editbar" id="planEditBar" hidden></div>
       <div class="plan-wrap">
         <div class="card">
-          <div class="plan-head">
-            <b id="planTitle"></b>
-            <span id="planHint"></span>
-            <div class="plan-zoom" title="Масштаб плана; Ctrl + колесо мыши — тоже">
-              <button id="btnZoomOut" class="ic" title="Мельче">−</button>
-              <button id="btnZoomFit" class="btn-sm" title="Весь этаж на экране; при правке — по ширине">Весь этаж</button>
-              <button id="btnZoomIn" class="ic" title="Крупнее">+</button>
-            </div>
-          </div>
+          <!-- название и подсказка — в пути наверху (подсказка — при наведении) -->
+          <div hidden><b id="planTitle"></b><span id="planHint"></span></div>
           <div class="plan-gridwrap">
             <div class="plan-grid" id="planGrid"></div>
           </div>

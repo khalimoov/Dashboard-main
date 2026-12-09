@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- Athena: щит с буквой A. Цвета — из палитры сайта (app.css) -->
-  <path d="M32 4 L55 12 V31 Q55 50 32 60 Q9 50 9 31 V12 Z" fill="#0b2545"/>
-  <path d="M21.5 47 L32 18 L42.5 47" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M26 37 H38" fill="none" stroke="#4fc1ca" stroke-width="5" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="url(#athena-g)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Логотип Athena: буква A в щите — в одном стиле с Mercury (линии, тот же градиент); он же значок вкладки -->
+  <defs><linearGradient id="athena-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2dd4bf"/><stop offset="1" stop-color="#7c9cff"/></linearGradient></defs>
+  <path d="M12 2.6 19.6 5.3v6.1c0 4.9-3.2 8.2-7.6 10.1-4.4-1.9-7.6-5.2-7.6-10.1V5.3z" stroke-width="1.6"/>
+  <path d="M8.4 16.6 12 7.4l3.6 9.2M9.7 13.3h4.6"/>
 </svg>

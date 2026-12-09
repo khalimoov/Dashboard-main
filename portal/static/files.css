@@ -1,0 +1,35 @@
+/* «Файлы» (files.html, views/files.py) */
+.fl-bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; }
+.fl-find { position: relative; flex: 1 1 360px; max-width: 560px; }
+.fl-find svg { position: absolute; left: 11px; top: 50%; width: 16px; height: 16px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.fl-find input { width: 100%; height: 38px; padding-left: 34px; }
+.fl-warn { margin-bottom: 12px; padding: 9px 14px; border-radius: 8px; background: var(--warn-soft, #fef3c7); color: var(--warn, #92400e); font-size: 13px; }
+.fl-panel { overflow: hidden; }
+.fl-t td { vertical-align: middle; }
+.fl-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.fl-nm { min-width: 0; }
+.fl-nm > a { display: block; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.fl-ext { flex: none; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 8px;
+  font: 600 10.5px/1 var(--mono, monospace); text-transform: uppercase; color: #fff; background: var(--c, #64748b); }
+.fl-act { width: 1%; text-align: right; }
+.fl-act .btn svg { width: 15px; height: 15px; }
+.fl-more { padding: 12px; text-align: center; border-top: 1px solid var(--line-2); }
+.nowrap { white-space: nowrap; }
+/* цвет источника: значок типа файла и метка в меню слева */
+.fl-zreq  { --c: #0f766e; } .fl-zper { --c: #7c3aed; } .fl-adoc { --c: #b45309; }
+.fl-axfer { --c: #c2410c; } .fl-news { --c: #2563eb; } .fl-kb   { --c: #0369a1; }
+.ps-sw[class*="fl-"] { background: var(--c); }
+/* телефон: строка таблицы — карточка: файл и кнопки сверху, откуда — под ним */
+@media (max-width: 760px) {
+  .fl-t thead, .fl-t .fl-c-size, .fl-t .fl-c-at { display: none; }
+  .fl-t, .fl-t tbody { display: block; width: 100%; }
+  .fl-t tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; border-bottom: 1px solid var(--line-2); }
+  .fl-t tr:last-child { border-bottom: 0; }
+  .fl-t td { display: block; border: 0 !important; padding: 8px 12px 0; min-width: 0; }
+  .fl-t td:nth-child(2) { grid-column: 1; padding: 4px 12px 10px 54px; font-size: 13px; }
+  .fl-t td.fl-act { grid-column: 2; grid-row: 1 / span 2; padding: 10px 8px 0 0; }
+  .fl-t td.empty { grid-column: 1 / -1; }
+  .fl-nm > a { max-width: none; }
+  .fl-ext { width: 32px; height: 32px; font-size: 9.5px; }
+  .fl-find { flex-basis: 100%; }
+}

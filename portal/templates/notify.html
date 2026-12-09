@@ -14,7 +14,6 @@
       <p>Маленькая программа для Windows живёт значком возле часов и показывает уведомление о каждом новом сообщении, со звуком. Щелчок по уведомлению открывает переписку. Пароль вводить не нужно.</p>
       {% if have_exe %}
       <a class="btn primary nt-dl" href="{{ url_for('notify.download') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg>Скачать программу</a>
-      <small class="muted">Windows 10 и 11 · 30 КБ · без установки</small>
       {% else %}
       <div class="flash error">Программа ещё не собрана. Администратору: запустить <code>portal\tools\notify\build.bat</code> на любом компьютере с Windows.</div>
       {% endif %}
@@ -49,7 +48,7 @@
   </div>
 
   {% if user.is_admin %}
-  <div class="panel panel-b nt-note">Администратору: все программы для компьютеров с инструкциями — установка, проверка, удаление, раздача всем групповой политикой — в <a href="{{ url_for('admin.tools_page') }}#notify">«Администрирование → Программы»</a>.</div>
+  <div class="panel panel-b nt-note">Все программы для компьютера с инструкциями — установка, проверка, удаление — в <a href="{{ url_for('home.programs') }}#notify">«Программах»</a> на главной.</div>
   {% endif %}
 </div>
 {% endblock %}

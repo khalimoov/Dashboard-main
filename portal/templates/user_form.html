@@ -1,22 +1,31 @@
-{% extends 'base.html' %}{% block title %}{{ u.login if u else 'Новый пользователь' }}{% endblock %}
+{% extends 'base.html' %}{% block title %}{{ u.login if u else 'Новый пользователь портала' }}{% endblock %}
+{# Карточка пользователя портала (тот, кто входит и работает в портале): учётная запись, учреждения — одни права на все
+   разделы (смотреть / работать), доступ по разделам — одной строкой на раздел, внизу «Итого» словами.
+   Сохранение — views/admin.py _save_user; учреждения — core.user_orgs (portal/orgs.py save_access). #}
 {% block body %}
 {% set f = form or {} %}
 {% set src = f.get('source') or (u.source if u else 'ad') %}
 {% set org_sel = (f.get('org_id')|int if f.get('org_id') else None) or (u.org_id if u else user.org_id) %}
-<div class="head"><div class="page-h"><a class="back-btn" href="{{ url_for('admin.users') }}" title="Назад" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a><div><h1>{{ (u.name ~ ' · ' ~ u.login) if u else 'Новый пользователь' }}</h1><div class="sub">{% if u and u.last_login_at %}Вход {{ u.last_login_at|dt }}{% else %}Учётная запись{% endif %}</div></div></div></div>
+{% set zb = blocks.get('zayavki') %}{% set ab = blocks.get('asset') %}
+{% macro on(name) %}{{ 'checked' if (u and u[name]) or f.get(name) }}{% endmacro %}
+<div class="head"><div class="page-h"><a class="back-btn" href="{{ url_for('admin.users') }}" title="Назад" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a><div><h1>{{ (u.name ~ ' · ' ~ u.login) if u else 'Новый пользователь портала' }}</h1><div class="sub">Пользователь портала{% if u and u.last_login_at %} · вход {{ u.last_login_at|dt }}{% endif %}</div></div></div></div>
 
 {% set owner_ro = u and u.is_owner and not user.is_owner %}
+{% for p in paused or [] %}<div class="alert warn pause-alert">Вход на паузе: {{ p.n }} неверных паролей подряд (логин <span class="mono">{{ p.key }}</span>) — откроется сам в {{ p.until|dt }}.
+  <form method="post" action="{{ url_for('admin.logins_unpause') }}"><input type="hidden" name="kind" value="login"><input type="hidden" name="key" value="{{ p.key }}">
+    <input type="hidden" name="back" value="{{ request.path }}"><button class="btn sm">Снять паузу сейчас</button></form></div>{% endfor %}
 {% if owner_ro %}<div class="alert warn">Это главный администратор портала — его учётную запись меняет только он сам. Здесь — только просмотр.</div>{% endif %}
 <form method="post" id="userForm" autocomplete="off" class="user-form"{% if owner_ro %} inert{% endif %}>
   <div class="panel">
-    <div class="panel-h"><h2>Учётная запись</h2></div>
+    <div class="panel-h"><h2>Учётная запись</h2>
+      {% if u %}<label class="check"><input type="checkbox" name="active" {{ 'checked' if u.active }} {{ 'disabled' if u.id == user.id }}> Активен</label>{% endif %}</div>
     <div class="panel-b form-grid cols-2">
       <div class="f"><span>Как входит</span>
         <div class="kind-switch" role="radiogroup" aria-label="Как входит">
           <label><input type="radio" name="source" value="ad" {{ 'checked' if src == 'ad' }}><span>Учётка AD</span></label>
           <label><input type="radio" name="source" value="local" {{ 'checked' if src == 'local' }}><span>Свой пароль</span></label>
         </div></div>
-      <label class="f"><span>Учреждение</span><select name="org_id">
+      <label class="f"><span>Основное учреждение</span><select name="org_id" id="uOrg">
         <option value="">— не указано</option>
         {% for o in orgs_list %}<option value="{{ o.id }}" {{ 'selected' if org_sel == o.id }}>{{ o.name }}</option>{% endfor %}
       </select></label>
@@ -24,40 +33,97 @@
       <label class="f"><span>Имя (Фамилия И.О.)</span><input type="text" name="name" id="uName" value="{{ f.get('name') or (u.name if u else '') }}"></label>
       <label class="f"><span>Должность</span><input type="text" name="position" id="uPos" maxlength="120" value="{{ f.get('position') or (u.position if u else '') }}" placeholder="Необязательно — человек может указать сам в «Моём профиле»"></label>
       <label class="f" data-local><span>{{ 'Новый пароль' if u else 'Пароль' }}</span><input type="password" name="password" minlength="8" autocomplete="new-password" {{ '' if u else 'data-req' }}></label>
-      <div class="f"><span>Права в портале</span>
-        <label class="check"><input type="checkbox" name="is_admin" {{ 'checked' if (u and u.is_admin) or f.get('is_admin') }} {{ 'disabled' if u and u.id == user.id }}> Администратор портала</label>
-        <label class="check" style="margin-top:6px"><input type="checkbox" name="links_access" {{ 'checked' if (u and u.links_access) or f.get('links_access') }}> Раздел «Ссылки»</label>
-        <label class="check" style="margin-top:6px" title="Добавлять, изменять и удалять новости на главном экране. Администраторы портала могут это и так"><input type="checkbox" name="can_news" {{ 'checked' if (u and u.can_news) or f.get('can_news') }}> Публикует новости</label>
-        {% if u %}<label class="check" style="margin-top:6px"><input type="checkbox" name="active" {{ 'checked' if u.active }} {{ 'disabled' if u.id == user.id }}> Активен</label>{% endif %}
-        {% if u and u.id == user.id %}<input type="hidden" name="is_admin" value="1"><input type="hidden" name="active" value="1">{% endif %}
-      </div>
+      {% if u and u.id == user.id %}<input type="hidden" name="portal_role" value="admin"><input type="hidden" name="active" value="1">{% endif %}
     </div>
   </div>
 
-  {% for b in blocks %}{% set a = b.app %}{% set d = b.data %}
-  <div class="panel app-block" data-app="{{ a.key }}">
-    <div class="panel-h"><h2><img src="{{ url_for('static', filename=a.key ~ '.svg') }}" width="22" height="22" alt=""> {{ a.title }}</h2>
-      <label class="check app-on"><input type="checkbox" name="{{ a.key }}_on" {{ 'checked' if d.on }}> есть доступ</label></div>
-    <div class="panel-b app-rights">
-    {% if a.key == 'zayavki' %}
-      <div class="form-grid cols-2">
-        <label class="f"><span>Роль</span><select name="zayavki_role" data-role>{% for k, v in d.roles.items() %}<option value="{{ k }}" {{ 'selected' if d.role == k }}>{{ v }}</option>{% endfor %}</select></label>
-        <label class="check" style="margin-top:22px"><input type="checkbox" name="zayavki_all_orgs" {{ 'checked' if d.all_orgs }}> все учреждения</label>
-        <div class="f full"><span>Видит</span><div class="rights-pages">
-          {% for k, v in d.pages %}<label class="check"><input type="checkbox" name="zayavki_pages" value="{{ k }}" {{ 'checked' if k in d.checked }}> {{ v }}</label>{% endfor %}
-          {% if not d.pages %}<span class="muted small">нет категорий</span>{% endif %}
-        </div></div>
-      </div>
-    {% else %}
-      <div class="form-grid cols-2">
-        <label class="f"><span>Роль</span><select name="asset_role">{% for r in d.roles %}<option value="{{ r.id }}" {{ 'selected' if d.role == r.id }} title="{{ r.descr }}">{{ r.name }}</option>{% endfor %}</select></label>
-        <label class="f"><span>Должность</span><input type="text" name="asset_position" value="{{ d.position }}"></label>
-        <label class="check"><input type="checkbox" name="asset_is_master" {{ 'checked' if d.is_master }}> Мастер</label>
-      </div>
-    {% endif %}
+  {% if u and u.is_owner %}
+  <div class="panel"><div class="panel-b muted">Главный администратор — полный доступ во всех разделах и во всех учреждениях.
+    Выдаётся автоматически, в том числе в новых учреждениях и разделах.</div></div>
+  {% else %}
+  <div class="panel">
+    <div class="panel-h"><h2>Учреждения</h2></div>
+    <div class="panel-b">
+      <div class="acc-note" id="admNoteOrgs" hidden>Администратору портала открыты все учреждения — работать.</div>
+      <table class="t acc-orgs" id="orgTable">
+        <thead><tr><th>Учреждение</th><th>Нет доступа</th><th>Только смотреть</th><th>Работать</th></tr></thead>
+        <tbody>{% for o in orgs_list %}{% set lv = f.get('orgacc_' ~ o.id) or org_levels.get(o.id, '') %}
+          <tr data-org="{{ o.id }}"><td><b>{{ o.name }}</b> <span class="tag acc-home" hidden>основное</span></td>
+            {% for v, t in [('', 'нет'), ('view', 'смотреть'), ('work', 'работать')] %}
+            <td><label class="acc-radio" title="{{ o.name }}: {{ t }}"><input type="radio" name="orgacc_{{ o.id }}" value="{{ v }}" {{ 'checked' if lv == v }} aria-label="{{ o.name }}: {{ t }}"></label></td>
+            {% endfor %}</tr>{% endfor %}</tbody>
+      </table>
+      <p class="muted small acc-hint" id="orgHint" hidden></p>
     </div>
   </div>
-  {% endfor %}
+
+  <div class="panel">
+    {% set prole = f.get('portal_role') or ('admin' if (u and u.is_admin) or f.get('is_admin') else 'lead' if u and u.is_lead else '') %}
+    <div class="panel-h"><h2>Доступ по разделам</h2>
+      <div class="kind-switch role-switch" role="radiogroup" aria-label="Общая роль">
+        {% for v, t, h in [('', 'По разделам', 'Права выбираются по каждому разделу ниже'),
+                           ('lead', 'Руководитель', 'Как администратор во всех разделах и учреждениях, но без настроек и без «Прочего»'),
+                           ('admin', 'Администратор портала', 'Всё во всех разделах и учреждениях, включая настройки')] %}
+        <label title="{{ h }}"><input type="radio" name="portal_role" value="{{ v }}" {{ 'checked' if prole == v }} {{ 'disabled' if u and u.id == user.id and v != 'admin' }}><span>{{ t }}</span></label>{% endfor %}
+      </div></div>
+    <div class="panel-b">
+      <div class="acc-note" id="roleNote" hidden></div>
+      {# выбрана роль — вместо таблицы разделов: что она даёт (по разделам отдельно права не выбираются) #}
+      <table class="t acc-apps role-grants" id="roleGrants" hidden><thead><tr><th>Раздел</th><th>Права по роли</th></tr></thead><tbody></tbody></table>
+      <table class="t acc-apps" id="appTable">
+        <thead><tr><th>Раздел</th><th>Доступ</th><th>Дополнительно</th></tr></thead>
+        <tbody>
+        {% if zb %}{% set d = zb.data %}
+        <tr data-app="zayavki"><td><img src="{{ url_for('static', filename='zayavki.svg') }}" width="18" height="18" alt=""> <b>Mercury</b></td>
+          <td><select name="zayavki_role" data-acc aria-label="Mercury: доступ"><option value="">Нет доступа</option>
+            {% for k, v in d.roles.items() %}<option value="{{ k }}" {{ 'selected' if d.on and d.role == k }} title="{{ d.hints.get(k, '') if d.hints else '' }}">{{ v }}</option>{% endfor %}</select></td>
+          <td class="acc-more"><div class="acc-cap">видит страницы</div>
+            {% if d.pages %}<div class="acc-checks">{% for k, v in d.pages %}<label class="check"><input type="checkbox" name="zayavki_pages" value="{{ k }}" {{ 'checked' if k in d.checked }}> <span>{{ v }}</span></label>{% endfor %}</div>
+            {% else %}<div class="acc-cap">нет категорий</div>{% endif %}</td></tr>
+        {% endif %}
+        {% if ab %}{% set d = ab.data %}
+        <tr data-app="asset"><td><img src="{{ url_for('static', filename='asset.svg') }}" width="18" height="18" alt=""> <b>Athena</b></td>
+          <td><select name="asset_on" data-acc aria-label="Athena: доступ"><option value="">Нет доступа</option><option value="1" {{ 'selected' if d.on }}>Работает</option></select></td>
+          <td class="acc-more"><div class="acc-checks acc-athena">
+            {# разделы — их видят все, отмечается «правит»; IP, накладные и справочники — «видит» и «правит» #}
+            <table class="acc-mx"><thead><tr><th></th><th>видит</th><th>правит</th></tr></thead><tbody>
+            {% for r in d.regs %}<tr><td>{{ r.name }}</td><td><input type="checkbox" class="acc-fixed" checked disabled aria-label="{{ r.name }}: видит"></td>
+              <td><input type="checkbox" name="asset_edit" value="{{ r.key }}" {{ 'checked' if r.level == 'edit' }} aria-label="{{ r.name }}: правит"></td></tr>{% endfor %}
+            {% for a in d.areas %}<tr{{ ' class=acc-mx-sep' if loop.first }}><td>{{ a.title }}</td>
+              <td>{% if a.group == 'ledger' %}<input type="checkbox" class="acc-fixed" checked disabled aria-label="{{ a.title }}: видит">{% else %}<input type="checkbox" name="asset_see" value="{{ a.key }}" {{ 'checked' if a.level != 'none' }} aria-label="{{ a.title }}: видит">{% endif %}</td>
+              <td><input type="checkbox" name="asset_edit" value="{{ a.key }}" {{ 'checked' if a.level == 'edit' }} aria-label="{{ a.title }}: правит"></td></tr>{% endfor %}
+            </tbody></table>
+            <label class="check" title="В списке мастеров при ремонте («TO DO»)"><input type="checkbox" name="asset_is_master" {{ 'checked' if d.is_master }}> <span>мастер по ремонту</span></label>
+          </div></td></tr>
+        {% endif %}
+        <tr data-app="tasks"><td><img src="{{ url_for('static', filename='tasks.svg') }}" width="18" height="18" alt=""> <b>TO DO</b></td>
+          <td><select name="can_tasks" data-acc aria-label="TO DO: доступ"><option value="">Нет доступа</option><option value="1" {{ 'selected' if (u and u.can_tasks) or f.get('can_tasks') }}>Работает</option></select></td>
+          <td class="acc-more"><div class="acc-cap">задачи, проекты, заявки пользователей, ремонты; руководитель группы — в настройках группы</div></td></tr>
+        <tr data-app="adm"><td><img src="{{ url_for('static', filename='adm.svg') }}" width="18" height="18" alt=""> <b>AD</b></td>
+          <td><select name="adm_view" data-acc aria-label="AD: доступ"><option value="">Нет доступа</option><option value="1" {{ 'selected' if (u and (u.adm_view or u.adm_password or u.adm_enable or u.adm_move or u.adm_create)) or f.get('adm_view') }}>Смотрит</option></select></td>
+          <td class="acc-more"><div class="acc-cap">действия с учётками и компьютерами</div><div class="acc-checks">
+            {% for k, t, h in [('adm_password', 'сбрасывает пароли', 'Новый пароль и снятие блокировки'), ('adm_enable', 'отключает и включает', 'Учётки и компьютеры: отключить при увольнении, включить обратно'), ('adm_move', 'переводит', 'Перенос учётки и ПК в папку другого отдела, правка отдела и должности'), ('adm_create', 'заводит новые', 'Новые учётки, компьютеры и папки (OU)')] %}
+            <label class="check" title="{{ h }}"><input type="checkbox" name="{{ k }}" {{ on(k) }}> <span>{{ t }}</span></label>{% endfor %}</div></td></tr>
+        <tr data-app="links"><td><img src="{{ url_for('static', filename='links.svg') }}" width="18" height="18" alt=""> <b>Ссылки</b></td>
+          <td><select name="links_access" data-acc aria-label="Ссылки: доступ"><option value="">Нет доступа</option><option value="1" {{ 'selected' if (u and u.links_access) or f.get('links_access') }}>Смотрит</option></select></td>
+          <td class="acc-more"><div class="acc-cap">логины и пароли в ссылках</div><div class="acc-checks">
+            {% for k, t in [('links_acc_view', 'смотрит'), ('links_acc_add', 'добавляет'), ('links_acc_edit', 'изменяет'), ('links_acc_delete', 'удаляет')] %}
+            <label class="check"><input type="checkbox" name="{{ k }}" {{ on(k) }}> <span>{{ t }}</span></label>{% endfor %}</div></td></tr>
+        <tr data-app="other" class="acc-other"><td><b>Прочее</b></td><td></td>
+          <td class="acc-more"><div class="acc-checks">
+            <label class="check" data-sect title="Добавлять, изменять и удалять новости на главном экране"><input type="checkbox" name="can_news" {{ on('can_news') }}> <span>публикует новости</span></label>
+            <label class="check" data-sect title="Писать и править статьи базы знаний, читать разделы «только для ИТ»"><input type="checkbox" name="can_kb" {{ on('can_kb') }}> <span>пишет в базу знаний</span></label>
+            {% if user.is_owner and not (u and u.is_owner) %}
+            <label class="check" data-admin-only title="Резервные копии, медленные страницы, размер базы. Только администратору портала"><input type="checkbox" name="can_health" {{ on('can_health') }}> <span>«Обслуживание»</span></label>
+            <label class="check" data-admin-only title="На крайний случай: если главный администратор потеряет пароль, этот человек задаст временный. Такой человек один"><input type="checkbox" name="can_reset_owner" {{ on('can_reset_owner') }}> <span>может сбросить пароль главного администратора</span></label>
+            {% endif %}</div></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="panel acc-sum"><div class="panel-b"><b>Итого:</b> <span id="accSum">—</span></div></div>
+  {% endif %}
 
   <div class="btns form-foot">
     <button class="btn primary" name="act" value="save">Сохранить</button>
@@ -69,30 +135,165 @@
 {% block scripts %}
 <script>
 const uf = document.getElementById('userForm');
+const $$ = s => [...uf.querySelectorAll(s)];
 // как входит: учётка AD — подсказки из домена и без пароля; свой пароль — поле пароля
 function srcChanged() {
   const ad = uf.source.value === 'ad';
-  uf.querySelectorAll('[data-local]').forEach(el => { el.hidden = ad; el.querySelectorAll('input').forEach(i => { i.required = !ad && i.hasAttribute('data-req'); }); });
-  uf.querySelectorAll('[data-ad]').forEach(el => { el.hidden = !ad; });
+  $$('[data-local]').forEach(el => { el.hidden = ad; el.querySelectorAll('input').forEach(i => { i.required = !ad && i.hasAttribute('data-req'); }); });
 }
-uf.querySelectorAll('input[name=source]').forEach(r => r.addEventListener('change', srcChanged));
+$$('input[name=source]').forEach(r => r.addEventListener('change', srcChanged));
 srcChanged();
-// права приложения — только когда доступ включён
-uf.querySelectorAll('.app-block').forEach(b => {
-  const on = b.querySelector('.app-on input'), body = b.querySelector('.app-rights');
-  const upd = () => { body.classList.toggle('off', !on.checked); };
-  on.addEventListener('change', upd); upd();
-});
-// «Заявки»: администратору открыты все страницы; «во всех учреждениях» — только администратору
-const zr = uf.querySelector('[data-role]');
-if (zr) {
-  const upd = () => {
-    const admin = zr.value === 'admin';
-    uf.querySelectorAll('input[name=zayavki_pages]').forEach(c => { c.disabled = admin; });
-    const all = uf.querySelector('input[name=zayavki_all_orgs]');
-    all.disabled = !admin; if (!admin) all.checked = false;
+
+const table = document.getElementById('appTable');
+if (table) {
+  // общая роль: '' — по разделам, 'lead' — руководитель, 'admin' — администратор портала
+  const ROLE_GRANTS = {
+    admin: [['orgs', 'все — работать'], ['zayavki', 'администратор, все страницы и настройки'],
+            ['asset', 'администратор: весь учёт, роли и доступ, настройка разделов'],
+            ['tasks', 'всё: все группы, «Сводка», настройки'],
+            ['adm', 'всё: смотрит, сбрасывает пароли, отключает, переводит, заводит, настройки'],
+            ['links', 'всё: ссылки, логины и пароли — смотрит, добавляет, меняет, удаляет'],
+            ['other', 'публикует новости, пишет в базу знаний']],
+    lead: [['orgs', 'все — работать'], ['zayavki', 'администратор, без «Настроек»'],
+           ['asset', 'весь учёт во всех учреждениях; без ролей и доступа и без настройки разделов'],
+           ['tasks', 'всё: все группы, «Сводка»; без «Настроек»'],
+           ['adm', 'смотрит, сбрасывает пароли, отключает, переводит, заводит; без настроек'],
+           ['links', 'всё: ссылки, логины и пароли — смотрит, добавляет, меняет, удаляет'],
+           ['other', '<span class="muted">не выдаётся (новости, база знаний, обслуживание)</span>']],
   };
-  zr.addEventListener('change', upd); upd();
+  const role = () => (uf.querySelector('input[name=portal_role]:checked') || {}).value || '';
+  const isAdmin = { get checked() { return role() === 'admin'; } };
+  const full = () => role() !== '';
+  const sel = n => uf.querySelector(`select[name="${n}"]`);
+  // учреждения: основное — всегда «работать»; администратору — все, отдельно не выбираются
+  const homeSel = document.getElementById('uOrg');
+  const orgRows = $$('#orgTable tr[data-org]');
+  const drawOrgs = () => {
+    const admin = full(), home = homeSel.value;
+    const note = document.getElementById('admNoteOrgs');
+    note.hidden = !admin;
+    note.textContent = (role() === 'lead' ? 'Руководителю' : 'Администратору портала') + ' открыты все учреждения — работать.';
+    document.getElementById('orgTable').hidden = admin;
+    document.getElementById('orgHint').hidden = admin;
+    orgRows.forEach(tr => {
+      const isHome = tr.dataset.org === home;
+      tr.querySelector('.acc-home').hidden = !isHome;
+      if (isHome) tr.querySelector('input[value=work]').checked = true;
+      tr.querySelectorAll('input').forEach(i => { i.disabled = admin || (isHome && i.value !== 'work'); });
+      tr.classList.toggle('off', admin);
+    });
+  };
+  // строка раздела: доп. права — только при доступе; «Заявки», администратор — все страницы
+  const rows = $$('#appTable tr[data-app]');
+  // роль выбрана — права по разделам отдельно не выдаются (строки неактивны); в «Прочем» у администратора —
+  // только «Обслуживание» и сброс пароля главного, у руководителя «Прочего» нет совсем
+  const drawApps = () => {
+    const r = role();
+    const rn = document.getElementById('roleNote');
+    rn.hidden = !r;
+    rn.textContent = r === 'admin' ? 'Администратор портала — все права во всех разделах и учреждениях. Отдельно выдаются только «Обслуживание» и сброс пароля главного администратора.'
+      : r === 'lead' ? 'Руководитель — права администратора во всех разделах и учреждениях, но без настроек. «Прочее» не выдаётся.' : '';
+    // что даёт роль — вместо таблицы (только разделы, которые есть в таблице)
+    const grants = document.getElementById('roleGrants');
+    grants.hidden = !r;
+    if (r) {
+      const have = new Set(rows.map(tr => tr.dataset.app));
+      const name = k => { const tr = rows.find(x => x.dataset.app === k); return tr ? tr.querySelector('td').innerHTML : k; };
+      const list = (r === 'admin' ? ROLE_GRANTS.admin : ROLE_GRANTS.lead).filter(([k]) => k === 'orgs' || have.has(k));
+      grants.tBodies[0].innerHTML = list.map(([k, t]) => `<tr><td>${k === 'orgs' ? '<b>Учреждения</b>' : name(k)}</td><td>${t}</td></tr>`).join('');
+    }
+    rows.forEach(tr => {
+      const s = tr.querySelector('select[data-acc]');
+      if (!s) {  // «Прочее»: у администратора — только «Обслуживание» и сброс пароля главного, у руководителя нет совсем
+        let shown = 0;
+        tr.querySelectorAll('.acc-more label').forEach(l => {
+          const i = l.querySelector('input');
+          const off = r === 'lead' || (r === 'admin' ? l.hasAttribute('data-sect') : l.hasAttribute('data-admin-only'));
+          i.disabled = off; l.classList.toggle('off', off);
+          l.hidden = off && (!!r || l.hasAttribute('data-admin-only'));  // «Обслуживание» и сброс — только у администратора
+          if (!l.hidden) shown++;
+        });
+        tr.hidden = !!r && !shown;
+        tr.classList.remove('off');
+        return;
+      }
+      tr.hidden = !!r;  // роль выбрана — строки раздела не нужны: права даёт роль
+      s.disabled = !!r;
+      const off = !!r || !s.value;
+      tr.classList.toggle('off', off);
+      tr.querySelectorAll('.acc-more input:not(.acc-fixed)').forEach(i => { i.disabled = off; });  // «видит» у разделов Athena — всегда
+      // нет доступа к разделу — галочки не показываем (бледные неактивные путают), вместо них подсказка
+      const grid = tr.querySelector('.acc-checks');
+      if (grid) {
+        grid.hidden = off;
+        let hint = tr.querySelector('.acc-off');
+        if (!hint) { hint = document.createElement('div'); hint.className = 'acc-off'; hint.textContent = 'сначала выберите доступ к разделу'; grid.after(hint); }
+        hint.hidden = !off;
+      }
+    });
+    // у администратора от таблицы остаётся строка «Обслуживание» и сброс пароля главного — без шапки, как «Отдельно»
+    document.querySelector('#appTable thead').hidden = !!r;
+    document.getElementById('appTable').hidden = !!r && rows.every(tr => tr.hidden);
+    const other = rows.find(tr => tr.dataset.app === 'other');
+    if (other) other.querySelector('td b').textContent = r === 'admin' ? 'Отдельно' : 'Прочее';
+    const zr = sel('zayavki_role');
+    if (zr) {
+      $$('input[name=zayavki_pages]').forEach(c => { c.disabled = c.disabled || zr.value === 'admin'; });
+      // администратор «Заявок» видит все страницы — галочки не нужны
+      const tr = zr.closest('tr'), grid = tr.querySelector('.acc-checks'), hint = tr.querySelector('.acc-off');
+      if (grid && hint && zr.value === 'admin' && !role()) {
+        grid.hidden = true; hint.hidden = false; hint.textContent = 'администратор «Mercury» видит все страницы';
+      } else if (hint) hint.textContent = 'сначала выберите доступ к разделу';
+    }
+  };
+  // отметили действие — значит, раздел видит
+  [['adm_view', ['adm_password', 'adm_enable', 'adm_move', 'adm_create']],
+   ['links_access', ['links_acc_view', 'links_acc_add', 'links_acc_edit', 'links_acc_delete']]].forEach(([v, more]) => {
+    more.forEach(n => uf.querySelector(`input[name=${n}]`).addEventListener('change', e => {
+      if (e.target.checked) { sel(v).value = '1'; if (v === 'links_access' && n !== 'links_acc_view') uf.querySelector('input[name=links_acc_view]').checked = true; }
+      draw();
+    }));
+  });
+  uf.querySelector('input[name=links_acc_view]').addEventListener('change', e => {
+    if (!e.target.checked) ['links_acc_add', 'links_acc_edit', 'links_acc_delete'].forEach(n => { uf.querySelector(`input[name=${n}]`).checked = false; });
+  });
+  // «Итого» — права словами
+  const txt = s => s.options[s.selectedIndex].text;
+  const checked = names => names.filter(n => { const i = uf.querySelector(`input[name=${n}]`); return i && i.checked; })
+    .map(n => uf.querySelector(`input[name=${n}]`).closest('label').textContent.trim());
+  const summary = () => {
+    if (isAdmin.checked) {
+      const extra = checked(['can_health', 'can_reset_owner']);
+      return 'администратор портала — всё во всех разделах и всех учреждениях' + (extra.length ? ' · ' + extra.join(', ') : '');
+    }
+    if (role() === 'lead') return 'руководитель — права администратора во всех разделах и всех учреждениях, без настроек и «Прочего»';
+    const parts = [];
+    const orgs = orgRows.map(tr => { const v = (tr.querySelector('input:checked') || {}).value; const n = tr.querySelector('b').textContent;
+      return v === 'work' ? n + ' — работать' : v === 'view' ? n + ' — смотреть' : ''; }).filter(Boolean);
+    parts.push(orgs.length ? 'учреждения: ' + orgs.join(', ') : 'учреждения не выбраны');
+    rows.forEach(tr => {
+      const s = tr.querySelector('select[data-acc]'); if (!s || !s.value) return;
+      const name = tr.querySelector('b').textContent;
+      // «Athena»: галочки таблицы — без подписи-label: «правит: ПК, …»
+      const edits = [...tr.querySelectorAll('input[name=asset_edit]:checked')].map(i => i.closest('tr').querySelector('td').textContent.trim());
+      const more = [...tr.querySelectorAll('.acc-more input:checked')].filter(i => i.name !== 'zayavki_pages' && i.closest('label')).map(i => i.closest('label').textContent.trim());
+      if (edits.length) more.unshift('правит: ' + edits.join(', '));
+      parts.push(`${name} — ${txt(s).toLowerCase()}${more.length ? ' (' + more.join(', ') + ')' : ''}`);
+    });
+    const other = checked(['can_news', 'can_kb', 'can_health', 'can_reset_owner']);
+    if (other.length) parts.push(other.join(', '));
+    return parts.join(' · ');
+  };
+  const draw = () => { drawOrgs(); drawApps(); document.getElementById('accSum').textContent = summary(); };
+  // «Athena»: правит — значит и видит; не видит — значит и не правит
+  uf.addEventListener('change', e => {
+    const i = e.target, tr = i.closest && i.closest('.acc-mx tr'); if (!tr) return;
+    const see = tr.querySelector('input[name=asset_see]'), edit = tr.querySelector('input[name=asset_edit]');
+    if (i === edit && edit.checked && see) see.checked = true;
+    if (i === see && !see.checked && edit) edit.checked = false;
+  });
+  uf.addEventListener('change', draw);
+  draw();
 }
 adAccounts(document.getElementById('uLogin'), document.getElementById('uName'), () => uf.source.value === 'ad');
 </script>

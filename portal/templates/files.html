@@ -1,0 +1,99 @@
+{% extends 'base.html' %}{% block title %}Файлы{% endblock %}
+{# «Файлы» — views/files.py: документы всех разделов в одной таблице. Каждое приложение отдаёт свои файлы по своим
+   правам (feeds), страница сводит их; слева — фильтр по источнику (#zreq и т. п. в адресе), сверху — поиск. #}
+{% block layout %}
+<link rel="stylesheet" href="{{ url_for('static', filename='files.css') }}?v=1">
+<div class="ps-body">
+  <aside class="ps-side" aria-label="Файлы">
+    <a class="ps-brand" href="{{ url_for('files.index') }}"><img src="{{ url_for('static', filename='files.svg') }}" alt=""><span>Файлы<small>Все документы портала</small></span></a>
+    <a class="ps-ni on" href="#" data-src=""><span class="ps-nm">Все файлы</span><span class="ps-c" data-n=""></span></a>
+    <div class="ps-grp">Откуда</div>
+    {% for s in sources %}
+    <a class="ps-ni" href="#{{ s.key }}" data-src="{{ s.key }}" title="{{ s.hint }}"><span class="ps-sw fl-{{ s.key }}"></span><span class="ps-nm">{{ s.title }}</span><span class="ps-c" data-n="{{ s.key }}"></span></a>
+    {% endfor %}
+  </aside>
+  <main class="ps-main"><div class="wrap">
+    <div class="head"><div class="page-h"><div><h1 id="flTitle">Все файлы</h1><div class="sub">Сканы заявок, файлы сотрудников, накладные, вложения новостей и базы знаний — то, что открыто вам в этих разделах</div></div></div></div>
+    <div class="fl-bar">
+      <label class="fl-find"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input type="search" id="flQ" placeholder="Имя файла, Ф.И.О., номер заявки или накладной" aria-label="Поиск файлов" autocomplete="off"></label>
+      <span class="muted small" id="flInfo" role="status"></span>
+    </div>
+    <div class="fl-warn" id="flWarn" hidden></div>
+    <div class="panel fl-panel">
+      <table class="t fl-t">
+        <thead><tr><th>Файл</th><th>Откуда</th><th class="fl-c-at">Загружен</th><th class="fl-c-size">Размер</th><th></th></tr></thead>
+        <tbody id="flRows"><tr><td colspan="5" class="empty">Загрузка…</td></tr></tbody>
+      </table>
+      <div class="fl-more" id="flMore" hidden><button type="button" class="btn">Показать ещё</button></div>
+    </div>
+  </div></main>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const FEEDS = {{ feeds|tojson }};
+  const NAMES = { zayavki: '«Mercury»', asset: '«Athena»', portal: 'портал' };
+  const TITLES = Object.fromEntries([...document.querySelectorAll('.ps-side [data-src]')].map(a => [a.dataset.src, a.querySelector('.ps-nm').textContent]));
+  const PAGE = 200;
+  const $ = id => document.getElementById(id);
+  let all = [], shown = PAGE, src = '', seq = 0, timer = 0;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const size = n => n == null ? '' : n < 1024 ? n + ' Б' : n < 1048576 ? Math.round(n / 1024) + ' КБ' : (n / 1048576).toFixed(1).replace('.', ',') + ' МБ';
+  const when = iso => { const d = new Date(iso); if (isNaN(d)) return ''; const p = x => String(x).padStart(2, '0');
+    return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+  const ext = name => { const m = /\.([a-z0-9]{1,5})$/i.exec(name || ''); return m ? m[1].toLowerCase() : 'file'; };
+  const ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+
+  async function load() {
+    const my = ++seq, q = $('flQ').value.trim();
+    $('flInfo').textContent = 'Загрузка…';
+    const res = await Promise.allSettled(FEEDS.map(f => fetch(f.url + '?q=' + encodeURIComponent(q), { headers: { 'X-Requested-With': 'fetch' } })
+      .then(r => r.ok ? r.json() : Promise.reject(r.status))));
+    if (my !== seq) return;  // пока ждали, поиск уже поменяли
+    all = []; const bad = [], cut = [];
+    res.forEach((r, i) => {
+      if (r.status === 'fulfilled') { all.push(...(r.value.items || [])); if (r.value.more) cut.push(NAMES[FEEDS[i].app]); }
+      else bad.push(NAMES[FEEDS[i].app]);
+    });
+    all.sort((a, b) => (b.at || '').localeCompare(a.at || ''));
+    const w = [];
+    if (bad.length) w.push('Не ответил ' + bad.join(', ') + ' — его файлов в списке нет. Обновите страницу.');
+    if (cut.length) w.push('Показаны самые новые файлы (' + cut.join(', ') + '). Более старые найдутся поиском.');
+    $('flWarn').hidden = !w.length; $('flWarn').textContent = w.join(' ');
+    shown = PAGE; render();
+  }
+
+  function render() {
+    const rows = src ? all.filter(f => f.src === src) : all;
+    const n = {}; all.forEach(f => { n[f.src] = (n[f.src] || 0) + 1; });
+    document.querySelectorAll('.ps-side [data-n]').forEach(el => { const k = el.dataset.n; el.textContent = k ? (n[k] || '') : (all.length || ''); });
+    document.querySelectorAll('.ps-side [data-src]').forEach(a => a.classList.toggle('on', a.dataset.src === src));
+    $('flTitle').textContent = src ? TITLES[src] : 'Все файлы';
+    $('flInfo').textContent = rows.length ? 'Файлов: ' + rows.length : '';
+    $('flRows').innerHTML = rows.length ? rows.slice(0, shown).map(f => `<tr>
+      <td><div class="fl-name"><span class="fl-ext fl-${esc(f.src)}">${esc(ext(f.name).slice(0, 4))}</span><div class="fl-nm">
+        ${f.open ? `<a href="${esc(f.open)}" target="_blank" rel="noopener">${esc(f.name)}</a>` : `<a href="${esc(f.dl)}">${esc(f.name)}</a>`}
+        <div class="small muted">${esc(f.kind)}</div></div></div></td>
+      <td><a href="${esc(f.ctx_url)}">${esc(f.ctx)}</a>${f.ctx_note ? `<div class="small muted">${esc(f.ctx_note)}</div>` : ''}</td>
+      <td class="fl-c-at nowrap">${esc(when(f.at))}${f.who ? `<div class="small muted">${esc(f.who)}</div>` : ''}</td>
+      <td class="fl-c-size nowrap muted">${esc(size(f.size))}</td>
+      <td class="fl-act nowrap">${f.open ? `<a class="btn sm ghost icon" href="${esc(f.open)}" target="_blank" rel="noopener" title="Открыть" aria-label="Открыть ${esc(f.name)}">${ICO}<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></a>` : ''}
+        <a class="btn sm ghost icon" href="${esc(f.dl)}" title="Скачать" aria-label="Скачать ${esc(f.name)}">${ICO}<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></a></td></tr>`).join('')
+      : `<tr><td colspan="5" class="empty">${$('flQ').value.trim() ? 'Ничего не нашлось' : 'Файлов пока нет'}</td></tr>`;
+    $('flMore').hidden = rows.length <= shown;
+  }
+
+  const fromHash = () => { const h = location.hash.slice(1); src = TITLES[h] !== undefined ? h : ''; };
+  document.querySelectorAll('.ps-side [data-src]').forEach(a => a.addEventListener('click', e => {
+    e.preventDefault(); src = a.dataset.src; shown = PAGE;
+    history.replaceState(null, '', src ? '#' + src : location.pathname); render();
+  }));
+  window.addEventListener('hashchange', () => { fromHash(); render(); });
+  $('flQ').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 300); });
+  $('flMore').querySelector('button').addEventListener('click', () => { shown += PAGE; render(); });
+  fromHash(); load();
+})();
+</script>
+{% endblock %}

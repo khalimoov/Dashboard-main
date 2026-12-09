@@ -2,7 +2,7 @@
 пользователя, проверка подключения и папки учреждения.
 
 Загрузку сотрудников делают приложения своим кодом (у каждого свой разбор: в «Заявках» подразделения — это
-папки OU, в «Учёте ИТ» — поле «Организация» и признак employeeType), а настройки им даёт портал (portal.ad).
+папки OU, в «Athena» — поле «Организация» и признак employeeType), а настройки им даёт портал (portal.ad).
 """
 import re
 import ssl
@@ -12,6 +12,19 @@ ATTRS_LOOKUP = ["sAMAccountName", "description", "displayName", "cn", "sn", "giv
                 "userAccountControl", "mail"]
 UAC_DISABLED = 2
 BIND_FAILED = "Не удалось войти в AD"
+# коды отказа AD при входе (AcceptSecurityContext error, data …): что сказать человеку
+BIND_CODES = {
+    "52e": "неверный пароль",
+    "525": "учётка не найдена в домене",
+    "530": "вход в это время запрещён",
+    "531": "вход с этого компьютера запрещён",
+    "532": "срок действия пароля истёк — смените пароль в Windows (Ctrl+Alt+Del → «Сменить пароль»)",
+    "533": "учётка отключена в AD",
+    "701": "срок действия учётки истёк (AD → «Срок действия»)",
+    "773": "пароль сброшен с требованием сменить его при входе — смените пароль в Windows (Ctrl+Alt+Del → «Сменить пароль») "
+           "или снимите в AD галочку «Требовать смену пароля при следующем входе»",
+    "775": "учётка заблокирована после неверных паролей — разблокируйте в «AD» или подождите",
+}
 TLS_MODES = {"none": "Без шифрования (389)", "ldaps": "LDAPS (636)", "starttls": "StartTLS (389)"}
 
 
@@ -45,6 +58,16 @@ def split_dn(dn):
         i += 1
     parts.append(buf)
     return [x.strip() for x in parts if x.strip()]
+
+
+def norm_dn(dn):
+    """Адрес папки как его понимает ldap3: без пробелов вокруг «,» и «=» и по краям.
+    'OU=ГМЗ-6, DC=ngmk , DC = uz' -> 'OU=ГМЗ-6,DC=ngmk,DC=uz' (иначе «character ' ' not allowed in attribute type»)."""
+    out = []
+    for p in split_dn(str(dn or "")):
+        k, eq, v = p.partition("=")
+        out.append(f"{k.strip()}={v.strip()}" if eq else p)
+    return ",".join(out)
 
 
 def dc_root(dn):
@@ -91,8 +114,9 @@ def disabled(attrs):
         return False
 
 
-def connect(cfg, user=None, password=None):
-    """Подключение и вход: под служебной учёткой из настроек или под user/password."""
+def connect(cfg, user=None, password=None, write=False):
+    """Подключение и вход: под служебной учёткой из настроек или под user/password.
+    write — подключение для изменений («AD», portal/adm.py); обычное — только чтение."""
     try:
         import ldap3
         from ldap3.core.exceptions import LDAPException
@@ -111,16 +135,21 @@ def connect(cfg, user=None, password=None):
     pool = ldap3.ServerPool(servers, ldap3.FIRST, active=1, exhaust=True) if len(servers) > 1 else servers[0]
     if user is None:
         user, password = (cfg.get("ad_user") or "").strip(), cfg.get("ad_password") or ""
+    if "=" in (user or "") and not re.search(r"[\\@]", user.split("=", 1)[0]):
+        user = norm_dn(user)  # учётка в виде CN=…,OU=…
     conn = ldap3.Connection(pool, user=user or None, password=password or None,
                             authentication=ldap3.SIMPLE if user else ldap3.ANONYMOUS,
-                            read_only=True, receive_timeout=60, auto_referrals=False)
+                            read_only=not write, receive_timeout=60, auto_referrals=False)
     try:
         conn.open()
         if mode == "starttls":
             conn.start_tls()
         if not conn.bind():
             msg = conn.result.get("message") or conn.result.get("description") or ""
-            if "data 52e" in msg:
+            code = re.search(r"data ([0-9a-f]{3})", msg)
+            if code and code.group(1) in BIND_CODES:  # код отказа AD — в начале текста, чтобы его разобрал authenticate
+                msg = f"[{code.group(1)}] {BIND_CODES[code.group(1)]}"
+            elif "data 52e" in msg:
                 msg = "неверный логин или пароль"
             elif re.search(r"data (530|531|532|533|701|773|775)", msg):
                 msg = "вход учётке запрещён (отключена, заблокирована, истёк пароль или срок действия)"
@@ -133,7 +162,7 @@ def connect(cfg, user=None, password=None):
 
 
 def _root(cfg):
-    root = (cfg.get("ad_root") or "").strip()
+    root = norm_dn(cfg.get("ad_root"))
     if not root:
         raise ADError("Не указан корень домена (например, DC=ngmk,DC=uz) — страница «Active Directory»")
     return root
@@ -149,23 +178,41 @@ def _search(cfg, flt, attrs, limit):
         conn.unbind()
 
 
-def authenticate(cfg, login, password):
+def authenticate(cfg, login, password, why=None):
     """Проверить доменный логин и пароль -> dict(login, name, dn) или None (неверный пароль, учётка отключена).
+    why — словарь: при отказе в него кладутся code (код AD: 52e, 773…, или not_found / many / disabled) и text.
     ADError — домен недоступен или подключение не настроено."""
+    why = why if why is not None else {}
     if not password or not (cfg.get("ad_server") or "").strip():
+        why.update(code="no_password", text="пустой пароль")
         return None  # пустой пароль в AD — «анонимный вход», он всегда «успешен»: не пускаем
-    found = _search(cfg, f"(sAMAccountName={escape(login_key(login))})",
+    key = login_key(login)
+    found = _search(cfg, f"(sAMAccountName={escape(key)})",
                     ["sAMAccountName", "displayName", "userAccountControl", "description", "sn", "givenName",
                      "middleName", "cn"], 2)
-    if len(found) != 1 or disabled(found[0]["attributes"]):
+    if not found:
+        why.update(code="not_found", text=f"в AD нет учётки с логином (sAMAccountName) «{key}»")
+        return None
+    if len(found) > 1:
+        why.update(code="many", text=f"в AD несколько учёток с логином «{key}»")
+        return None
+    if disabled(found[0]["attributes"]):
+        why.update(code="533", text=BIND_CODES["533"])
         return None
     e = found[0]
     try:
         connect(cfg, e["dn"], password)[0].unbind()  # вход под самим пользователем: пароль верный, если bind прошёл
     except ADError as ex:
-        if str(ex).startswith(BIND_FAILED):
+        if not str(ex).startswith(BIND_FAILED):
+            raise
+        m = re.search(r"\[([0-9a-f]{3})\] (.*)", str(ex))
+        why.update(code=m.group(1), text=m.group(2)) if m else why.update(code="", text=str(ex)[len(BIND_FAILED) + 2:])
+        # 531 — учётке в AD разрешён вход только на перечисленные компьютеры («Вход на…», userWorkstations), а сервера
+        # портала в списке нет. AD отвечает так только на ВЕРНЫЙ пароль, а ограничение — для входа в Windows: в портал
+        # пускаем (why.note — для журнала входов)
+        if why.get("code") != "531":
             return None
-        raise
+        why.update(note="ограничение AD «Вход на компьютеры» не учитывается")
     a = e["attributes"]
     return dict(dn=e["dn"], login=val(a, "sAMAccountName"),
                 name=short_fio(fio(a, cfg.get("ad_fio_attr"))) or val(a, "displayName"))
@@ -203,11 +250,12 @@ def test(cfg, bases=()):
     conn, ldap3 = connect(cfg)
     try:
         out = []
-        for dn in [_root(cfg)] + [b for b in bases if b]:
+        bases = [norm_dn(b) for b in bases if norm_dn(b)]
+        for dn in [_root(cfg)] + bases:
             ok = conn.search(dn, "(objectClass=*)", search_scope=ldap3.BASE, attributes=["objectClass"])
             if not ok and (conn.result or {}).get("description") == "noSuchObject":
                 raise ADError(f"Папка не найдена в домене: {dn}")
-        for dn in [b for b in bases if b]:
+        for dn in bases:
             n = 0
             for e in conn.extend.standard.paged_search(dn, "(&(objectCategory=person)(objectClass=user))",
                                                        search_scope=ldap3.SUBTREE, attributes=["sAMAccountName"],

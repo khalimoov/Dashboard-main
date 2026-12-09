@@ -1,0 +1,104 @@
+{% extends "tasks/base.html" %}
+{% from "tasks/_macros.html" import av with context %}
+{% block content %}
+<div class="tk-head">
+  <div class="tk-title"><span class="tk-team-dot tk-c{{ t.color }}"></span><h1>{{ t.name }}</h1><span class="tk-key">{{ t.key }}</span>{% if t.archived_at %}<span class="tag">архив</span>{% endif %}</div>
+  <nav class="tk-tabs"><a href="{{ BASE }}/team/{{ t.key }}">Задачи</a><a href="{{ BASE }}/team/{{ t.key }}/board">Доска</a><a href="#" class="on">Настройки</a></nav>
+</div>
+<div class="tk-pad tk-narrow">
+  {% if not can %}<div class="flash warn">Менять настройки группы может её руководитель или администратор.</div>{% endif %}
+  <div class="panel" id="team"><div class="panel-h"><h2>Группа</h2></div>
+    <form method="post" class="panel-b tk-form"><input type="hidden" name="act" value="team">
+    <fieldset {{ 'disabled' if not can }}>
+      <div class="tk-form-row">
+        <label class="f tk-grow"><span>Название</span><input type="text" name="name" value="{{ t.name }}" required></label>
+        <label class="f" style="width:110px"><span>Ключ</span><input type="text" name="key" value="{{ t.key }}" maxlength="6" class="mono" style="text-transform:uppercase"></label>
+      </div>
+      <label class="f"><span>Описание</span><input type="text" name="descr" value="{{ t.descr }}"></label>
+      <div class="tk-form-row">
+        <div class="f"><span>Цвет</span><div class="tk-colors">{% for c in range(8) %}<label class="tk-c{{ c }}"><input type="radio" name="color" value="{{ c }}"{{ ' checked' if c == t.color }}></label>{% endfor %}</div></div>
+        <label class="tk-inline"><input type="checkbox" name="private" value="1"{{ ' checked' if t.is_private }}> закрытая — видят только участники</label>
+        <label class="tk-inline"><input type="checkbox" name="requests" value="1"{{ ' checked' if t.requests }}> принимает заявки пользователей</label>
+        <label class="tk-inline" title="Сюда приходят заявки «Увольнение» (учётку удалили или отключили в AD, «Уволить…» в карточке сотрудника), «Приём на работу» и «Перевод». В учреждении такая группа одна — не отмечена ни одна, берётся первая группа заявок"><input type="checkbox" name="offboard" value="1"{{ ' checked' if t.offboard }}> сюда — увольнения, приём на работу и переводы</label>
+      </div>
+      {% if can %}<div class="btns"><button class="btn primary">Сохранить</button></div>{% endif %}
+    </fieldset></form>
+  </div>
+
+  <div class="panel" id="member"><div class="panel-h"><h2>Участники</h2></div>
+    <table class="t mid">{% for m in members %}{% set p = who.get(m.user_id) %}
+      <tr><td><span class="tk-person">{{ av(p) }} {{ p.name if p else '?' }}</span></td><td class="muted">{{ p.position if p }}</td>
+        <td>{% if can %}<form method="post" class="btns"><input type="hidden" name="act" value="member"><input type="hidden" name="user_id" value="{{ m.user_id }}">
+          <select name="role" onchange="this.form.submit()" aria-label="Роль"><option value="member"{{ ' selected' if m.role == 'member' }}>участник</option><option value="lead"{{ ' selected' if m.role == 'lead' }}>руководитель</option></select></form>
+          {% else %}{{ 'руководитель' if m.role == 'lead' else 'участник' }}{% endif %}</td>
+        <td class="act">{% if can %}<form method="post"><input type="hidden" name="act" value="member_del"><input type="hidden" name="user_id" value="{{ m.user_id }}"><button class="btn sm ghost danger">Убрать</button></form>{% endif %}</td></tr>
+    {% else %}<tr><td class="muted">Участников нет.</td></tr>{% endfor %}</table>
+    {% if can %}<form method="post" class="panel-b btns"><input type="hidden" name="act" value="member">
+      <select name="user_id" required aria-label="Сотрудник"><option value="">Добавить сотрудника…</option>{% set ids = members | map(attribute='user_id') | list %}{% for s in staff if s.id not in ids %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select>
+      <select name="role" aria-label="Роль"><option value="member">участник</option><option value="lead">руководитель</option></select><button class="btn sm">Добавить</button></form>{% endif %}
+  </div>
+
+  <div class="panel" id="state"><div class="panel-h"><h2>Статусы</h2></div>
+    <table class="t mid tk-states">{% for s in states %}
+      <tr><td class="tk-nowrap">{% if can %}<form method="post" class="btns tk-updown"><input type="hidden" name="id" value="{{ s.id }}">
+          <button class="btn sm icon ghost" name="act" value="state_up" title="Выше" aria-label="Выше"{{ ' disabled' if loop.first }}>↑</button>
+          <button class="btn sm icon ghost" name="act" value="state_down" title="Ниже" aria-label="Ниже"{{ ' disabled' if loop.last }}>↓</button></form>{% endif %}</td>
+        <td><form method="post" class="btns tk-state-form"><input type="hidden" name="id" value="{{ s.id }}"><input type="hidden" name="act" value="state">
+          <span class="tk-st st-{{ s.type }} tk-sc{{ s.color }}"></span>
+          <input type="text" name="name" value="{{ s.name }}" required aria-label="Название статуса"{{ ' disabled' if not can }}>
+          <select name="type" aria-label="Тип"{{ ' disabled' if not can }}>{% for k, v in state_types %}<option value="{{ k }}"{{ ' selected' if k == s.type }}>{{ v }}</option>{% endfor %}</select>
+          <select name="color" aria-label="Цвет"{{ ' disabled' if not can }}>{% for c in range(8) %}<option value="{{ c }}"{{ ' selected' if c == s.color }}>цвет {{ c + 1 }}</option>{% endfor %}</select>
+          {% if can %}<button class="btn sm">Сохранить</button>{% endif %}</form></td>
+        <td class="tk-nowrap">{% if s.is_default %}<span class="tag access">для новых</span>{% elif can %}<form method="post"><input type="hidden" name="act" value="state_default"><input type="hidden" name="id" value="{{ s.id }}"><button class="btn sm ghost">Для новых</button></form>{% endif %}</td>
+        <td class="muted tk-nowrap">{{ s.n }} задач</td>
+        <td class="act">{% if can and states | length > 1 %}<form method="post" class="btns"><input type="hidden" name="act" value="state_del"><input type="hidden" name="id" value="{{ s.id }}">
+          {% if s.n %}<select name="move_to" aria-label="Куда перенести задачи">{% for o in states if o.id != s.id %}<option value="{{ o.id }}">→ {{ o.name }}</option>{% endfor %}</select>{% endif %}
+          <button class="btn sm ghost danger" onclick="return confirm('Удалить статус «{{ s.name }}»?')">Удалить</button></form>{% endif %}</td></tr>
+    {% endfor %}</table>
+    {% if can %}<form method="post" class="panel-b btns"><input type="hidden" name="act" value="state">
+      <input type="text" name="name" placeholder="Новый статус" required>
+      <select name="type" aria-label="Тип">{% for k, v in state_types %}<option value="{{ k }}"{{ ' selected' if k == 'started' }}>{{ v }}</option>{% endfor %}</select>
+      <select name="color" aria-label="Цвет">{% for c in range(8) %}<option value="{{ c }}">цвет {{ c + 1 }}</option>{% endfor %}</select>
+      <button class="btn sm">Добавить</button></form>{% endif %}
+  </div>
+
+  {% if t.requests %}{% set c = sla_cfg or {} %}{% set hours = c.hours or {} %}
+  <div class="panel" id="sla"><div class="panel-h"><h2>Нормы сроков заявок</h2></div>
+    <form method="post" class="panel-b tk-form"><input type="hidden" name="act" value="sla">
+    <fieldset {{ 'disabled' if not can }}>
+      <div class="tk-form-row tk-sla-h">{% for p, name in priorities %}
+        <label class="f"><span>{{ name }}</span><input type="number" name="sla_h{{ p }}" min="0" step="0.5" max="2160" value="{% set hv = hours.get(p|string) %}{{ ('%g' % hv) if hv else '' }}" placeholder="без нормы" inputmode="decimal"></label>{% endfor %}
+      </div>
+      <div class="tk-form-row">
+        <label class="tk-inline"><input type="checkbox" name="sla_work" value="1"{{ ' checked' if c.work }}> считать только рабочее время</label>
+        <label class="f"><span>с</span><input type="time" name="sla_from" value="{{ c.get('from') or '08:00' }}"></label>
+        <label class="f"><span>до</span><input type="time" name="sla_to" value="{{ c.get('to') or '17:00' }}"></label>
+        <div class="f"><span>Рабочие дни</span><div class="tk-days">{% for d in range(7) %}<label><input type="checkbox" name="sla_days" value="{{ d }}"{{ ' checked' if d in (c.days or [0, 1, 2, 3, 4]) }}> {{ ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'][d] }}</label>{% endfor %}</div></div>
+      </div>
+      <div class="f"><span>Пауза — время не идёт, пока заявка в статусе</span><div class="tk-days">{% for s in states if s.type in ('started', 'unstarted', 'backlog') %}
+        <label><input type="checkbox" name="sla_pause" value="{{ s.id }}"{{ ' checked' if s.id in (c.pause or []) }}> {{ s.name }}</label>{% endfor %}</div></div>
+      {% if can %}<div class="btns"><button class="btn primary">Сохранить</button></div>{% endif %}
+    </fieldset></form>
+  </div>
+  {% endif %}
+
+  <div class="panel" id="label"><div class="panel-h"><h2>Метки группы</h2></div>
+    <div class="panel-b tk-labels-edit">
+      {% for lb in labels %}<form method="post" class="tk-label-row"><input type="hidden" name="id" value="{{ lb.id }}">
+        <span class="tk-label tk-lc{{ lb.color }}"><i></i>{{ lb.name }}</span><small class="muted">{{ lb.n }} задач</small>
+        {% if can %}<input type="text" name="name" value="{{ lb.name }}" required aria-label="Название"><select name="color" aria-label="Цвет">{% for c in range(8) %}<option value="{{ c }}"{{ ' selected' if c == lb.color }}>цвет {{ c + 1 }}</option>{% endfor %}</select>
+        <button class="btn sm" name="act" value="label">Сохранить</button><button class="btn sm ghost danger" name="act" value="label_del">Удалить</button>{% endif %}</form>
+      {% else %}<p class="muted">Своих меток нет.</p>{% endfor %}
+      {% if can %}<form method="post" class="tk-label-row"><input type="hidden" name="act" value="label"><input type="text" name="name" placeholder="Новая метка" required>
+        <select name="color" aria-label="Цвет">{% for c in range(8) %}<option value="{{ c }}">цвет {{ c + 1 }}</option>{% endfor %}</select><button class="btn sm">Добавить</button></form>{% endif %}
+    </div>
+  </div>
+
+  <div class="panel" id="restore"><div class="panel-h"><h2>Корзина</h2><small class="muted">через 30 дней удаляется насовсем</small></div>
+    <table class="t mid">{% for x in trash %}<tr><td class="mono">{{ ident(x) }}</td><td>{{ x.title }}</td><td class="muted tk-nowrap">{{ x.deleted_at | dt }}</td>
+      <td class="act"><form method="post"><input type="hidden" name="act" value="restore"><input type="hidden" name="id" value="{{ x.id }}"><button class="btn sm">Вернуть</button></form></td></tr>
+    {% else %}<tr><td class="muted">Корзина пуста.</td></tr>{% endfor %}</table>
+  </div>
+  {% if tk.settings %}<form method="post" class="btns"><input type="hidden" name="act" value="archive"><button class="btn sm{{ '' if t.archived_at else ' danger' }}">{{ 'Вернуть группу из архива' if t.archived_at else 'Архивировать группу' }}</button></form>{% endif %}
+</div>
+{% endblock %}

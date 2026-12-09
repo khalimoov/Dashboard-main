@@ -5,17 +5,17 @@ import os
 import re
 from urllib.parse import quote, urlencode
 
-from flask import (Blueprint, Response, abort, current_app, flash, jsonify, redirect, render_template, request,
+from flask import (Blueprint, Response, abort, current_app, flash, jsonify, make_response, redirect, render_template, request,
                    send_file, url_for)
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 from ..auth import (access, can, current_org, current_user, default_category, home_url, login_required, need,
                     open_category, org_id, same_org)
-from ..constants import FILE_KINDS, PC_KINDS, PERMS, STORE_TYPES
+from ..constants import FILE_KINDS, PC_KINDS, PERMS, STATUSES, STORE_TYPES
 from ..db import get_db
 from ..security import app_path, json_body, safe_path
-from ..services import (approvers, athena, catalog, categories as cats, docgen, files as file_store, orgs, pdf,
-                        persons, requests, rights)
+from ..services import (approvers, athena, catalog, categories as cats, docgen, files as file_store, glpi, orgs,
+                        pdf, persons, requests, rights)
 
 bp = Blueprint("requests", __name__)
 
@@ -29,7 +29,26 @@ def _load(rid, guard=True, edit=None):
     if guard:
         same_org(r["org_id"])
         open_category(r["category_id"], edit)
+        _done_lock(r)
     return r
+
+
+DONE_TEXT = "Заявка исполнена и завершена — изменить её нельзя"
+
+
+def _done_lock(r):
+    """Исполненная заявка — завершена: ни правки, ни файлов, ни отказа, ни удаления, ни GLPI. Смотреть, печатать
+    и «Создать по образцу» — можно. Вернуть «Готова к исполнению» (отметили по ошибке) — только администратор «Заявок»."""
+    if r["status"] != "done":
+        return
+    ep = request.endpoint or ""
+    if (request.method in ("GET", "HEAD") and ep != "requests.edit") or ep == "requests.api_mail":  # письмо с заявкой — можно
+        return
+    if ep == "glpi.done" and request.form.get("on") == "0" and current_user()["role"] == "admin":
+        return
+    if request.path.startswith("/api/"):
+        abort(make_response(jsonify(error=DONE_TEXT), 409))
+    abort(make_response(render_template("error.html", title="Заявка завершена", text=DONE_TEXT), 409))
 
 
 def _load_pc(rid, guard=True, edit=None):
@@ -74,7 +93,7 @@ def category(cid):
     q, kind, status, year = a.get("q", "").strip(), a.get("kind", ""), a.get("status", ""), a.get("year", "")
     return render_template("index.html", cat=c, rows=requests.search(db, c, q, kind, status, year), q=q, kind=kind,
                            status=status, year=year, years=requests.years(db, c),
-                           counts=requests.status_counts(db, c), kinds=PC_KINDS)
+                           counts=requests.status_counts(db, c), kinds=PC_KINDS, GLPI_STATUS=glpi.STATUS)
 
 
 @bp.route("/c/<int:cid>/go")
@@ -106,11 +125,141 @@ def view(rid):
     r = _load(rid)
     if r["kind"] == "store":
         return redirect(_card_url(r))
+    if r["glpi_id"]:  # статус GLPI — свежий, если давно не спрашивали
+        glpi.refresh_one(db, current_app.config["ZAYAVKI"], rid)
+        r = _load(rid)
     files = db.all("SELECT a.*, u.name AS who FROM attachments a LEFT JOIN users u ON u.id = a.uploaded_by "
                    "WHERE request_id = :id ORDER BY a.id", id=rid)
-    return render_template("request_view.html", r=r, files=files, hist=requests.history(db, rid),
-                           author=r["author"] or "", docname=_docname(r),
-                           label=r["display_label"])
+    # Lotus и ключи E-Xat сотрудников заявки — тем, кто их выдаёт: загрузить можно прямо из карточки заявки
+    pfiles = {}
+    if can("persons.files", True):
+        for e in r["employees"]:
+            if e.get("person_id") and e["person_id"] not in pfiles:
+                pfiles[e["person_id"]] = persons.files(db, e["person_id"])
+    gc = glpi.conf(db, current_app.config["ZAYAVKI"])
+    return render_template("request_view.html", r=r, files=files, hist=requests.history(db, rid), pfiles=pfiles,
+                           author=r["author"] or "", docname=_docname(r), GLPI_STATUS=glpi.STATUS,
+                           glpi_ready=gc["ready"], glpi_url=glpi.ticket_url(gc, r["glpi_id"]) if r["glpi_id"] else "",
+                           glpi_by=db.value("SELECT name FROM users WHERE id = :u", u=r["glpi_by"]) if r["glpi_by"] else "",
+                           label=r["display_label"], **refusal_context(r))
+
+
+def refusal_context(r):
+    """Для окна и плашки отказа (templates/_refusal.html): строки заявки и что по ним отказано / убрано."""
+    leaves = requests.leaves(r)
+    refused = {o: [f"{g['name']} → {it['name']}" if g else it["name"] for g, it in leaves if it["outcome"] == o]
+               for o in ("refused", "removed")}
+    return dict(leaves=leaves, refused=refused)
+
+
+@bp.route("/api/search")
+@login_required
+def api_search():
+    """Общий поиск портала (Ctrl+K в шапке, portal/static/shell.js): заявки категорий, открытых пользователю,
+    и сотрудники — в текущем учреждении. Ищет как поиск в списках (search_key: ФИО, подразделение, ресурсы, номер)."""
+    from ..auth import categories
+    from ..constants import KINDS
+    from ..text import norm
+    q = " ".join(request.args.get("q", "").split())[:100]
+    if len(q) < 2:
+        return jsonify(groups=[])
+    db = get_db()
+    like = f"%{norm(q)}%"
+    cat_ids = [c["id"] for c in categories()]
+    groups = []
+    if cat_ids:
+        ids = [r["id"] for r in db.all("SELECT id FROM requests WHERE category_id = ANY(:c) AND search_key LIKE :q "
+                                       "ORDER BY doc_date DESC, id DESC LIMIT 6", c=cat_ids, q=like)]
+        reqs = requests.load_many(db, ids)
+        items = []
+        for rid in ids:
+            r = reqs[rid]
+            who = ", ".join(e["short_fio"] or e["fio"] for e in r["employees"][:2] if e.get("short_fio") or e.get("fio"))
+            items.append(dict(t=f"{KINDS.get(r['kind'], 'Заявка')}" + (f" № {r['number']}" if r["number"] else "")
+                                + (f" — {who}" if who else ""),
+                              s=" · ".join(x for x in (r["category_name"], _date_ru(r["doc_date"]), r["display_label"]) if x),
+                              u=_card_url(r)))
+        if items:
+            groups.append(dict(key="zreq", title="Заявки", items=items))
+    if can("persons"):
+        rows = persons.search(db, org_id(), q)[:6]
+        items = [dict(t=p["fio"], s=" · ".join(x for x in (p["position"], p["subdivision"]) if x),
+                      u=url_for("persons.card", pid=p["id"])) for p in rows]
+        if items:
+            groups.append(dict(key="zper", title="Сотрудники в «Заявках»", items=items))
+    return jsonify(groups=groups)
+
+
+FILES_LIMIT = 500
+VIEWABLE = (".pdf", ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".docx")
+
+
+@bp.route("/api/files")
+@login_required
+def api_files():
+    """Общий раздел портала «Файлы» (portal/views/files.py): сканы и файлы заявок открытых пользователю категорий
+    и файлы сотрудников (Lotus, E-Xat — тем, кто их выдаёт) текущего учреждения, новые сверху; q — по имени файла,
+    Ф.И.О., номеру. Ответ: items [{src, name, kind, size, at, who, ctx, ctx_url, open, dl}]."""
+    from ..auth import categories
+    from ..constants import KINDS, PERSON_FILE_KINDS
+    from ..text import norm
+    db, q = get_db(), norm(" ".join(request.args.get("q", "").split())[:100])
+    like = f"%{q}%"
+    items, more = [], False
+    cat_ids = [c["id"] for c in categories()]
+    if cat_ids:
+        rows = db.all("SELECT a.id, a.request_id, a.kind, a.filename, a.size, a.uploaded_at, u.name AS who "
+                      "FROM attachments a JOIN requests r ON r.id = a.request_id LEFT JOIN users u ON u.id = a.uploaded_by "
+                      "WHERE r.category_id = ANY(:c) AND (:q = '' OR lower(a.filename) LIKE :like OR r.search_key LIKE :like) "
+                      "ORDER BY a.uploaded_at DESC, a.id DESC LIMIT :n", c=cat_ids, q=q, like=like, n=FILES_LIMIT + 1)
+        more = len(rows) > FILES_LIMIT
+        rows = rows[:FILES_LIMIT]
+        reqs = requests.load_many(db, list({r["request_id"] for r in rows}))
+        for a in rows:
+            r = reqs.get(a["request_id"])
+            if not r:
+                continue
+            who = ", ".join(e["short_fio"] or e["fio"] for e in r["employees"][:2] if e.get("short_fio") or e.get("fio"))
+            ctx = (r["category_name"] if r["kind"] == "store" else KINDS.get(r["kind"], "Заявка")) \
+                + (f" № {r['number']}" if r["number"] else "") + (f" — {who}" if who else "")
+            ext = os.path.splitext(a["filename"])[1].lower()
+            items.append(dict(src="zreq", name=a["filename"], kind=FILE_KINDS.get(a["kind"], a["kind"]), size=a["size"],
+                              at=a["uploaded_at"].isoformat(timespec="seconds"), who=a["who"] or "",
+                              ctx=ctx, ctx_note=f"заявка от {_date_ru(r['doc_date'])}", ctx_url=_card_url(r),
+                              open=url_for(".file_view", aid=a["id"]) if ext in VIEWABLE else "",
+                              dl=url_for(".file_get", aid=a["id"], dl=1)))
+    if can("persons.files", True):
+        rows = db.all("SELECT f.id, f.person_id, f.kind, f.filename, f.size, f.uploaded_at, u.name AS who, p.fio "
+                      "FROM person_files f JOIN persons p ON p.id = f.person_id LEFT JOIN users u ON u.id = f.uploaded_by "
+                      "WHERE p.org_id = :o AND (:q = '' OR lower(f.filename) LIKE :like OR lower(p.fio) LIKE :like) "
+                      "ORDER BY f.uploaded_at DESC, f.id DESC LIMIT :n", o=org_id(), q=q, like=like, n=FILES_LIMIT + 1)
+        more = more or len(rows) > FILES_LIMIT
+        for f in rows[:FILES_LIMIT]:
+            items.append(dict(src="zper", name=f["filename"], kind=PERSON_FILE_KINDS.get(f["kind"], f["kind"]),
+                              size=f["size"], at=f["uploaded_at"].isoformat(timespec="seconds"), who=f["who"] or "",
+                              ctx=f["fio"], ctx_note="сотрудник", ctx_url=url_for("persons.card", pid=f["person_id"]),
+                              open="", dl=url_for("persons.file_get", fid=f["id"])))
+    return jsonify(items=items, more=more)
+
+
+def _date_ru(iso):
+    y, m, d = (iso or "--").split("-") if iso and iso.count("-") == 2 else ("", "", "")
+    return f"{d}.{m}.{y}" if y else ""
+
+
+@bp.route("/requests/<int:rid>/refusal", methods=["POST"])
+@login_required
+def refusal(rid):
+    """Отказ руководства: отметка у каждого ресурса («o_<строка>»: '' / refused / removed), у заявки без
+    ресурсов — «o_all»; «note» — причина, кто отказал."""
+    r = _load(rid)
+    f = request.form
+    marks = {int(k[2:]): v for k, v in f.items() if k.startswith("o_") and k[2:].isdigit()}
+    marks["all"] = f.get("o_all", "")
+    res = requests.set_outcomes(get_db(), r, marks, f.get("note", ""), current_user()["id"])
+    flash({"full": "Отмечено: отказано полностью", "partial": "Отмечено: частично отказано"}.get(res, "Отказа нет"),
+          "ok")
+    return redirect(_card_url(r))
 
 
 @bp.route("/requests/<int:rid>/delete", methods=["POST"])
@@ -163,7 +312,7 @@ def api_preview():
     return _pdf_response(data, name)
 
 
-# ---------- ПК из «Учёта ИТ» (Athena) для строки «Рабочая станция» ----------
+# ---------- ПК из «Athena» для строки «Рабочая станция» ----------
 
 @bp.route("/api/athena/pc")
 @access("cats")
@@ -352,12 +501,16 @@ def files_upload(rid):
     with db.tx():
         st = requests.refresh_status(db, rid, current_user()["id"])
     if n:
-        done = st == "done" and r["kind"] != "store"  # у заявок хранения исполнения нет — только хранение
-        flash(f"Загружено файлов: {n}" + (" · заявка исполнена" if done else ""), "ok")
+        # у заявок хранения исполнения нет — только хранение; отказанная полностью не исполняется
+        pc = st in ("ready", "done") and r["kind"] != "store" and r["refusal"] != "full"
+        who = ", ".join(e["short_fio"] or e["fio"] for e in r["employees"] if e.get("short_fio") or e.get("fio"))
+        where = f"Заявка на {who}: загружено" if request.form.get("back") and who else "Загружено"
+        flash(f"{where} файлов: {n}" + (f" · {STATUSES[st].lower()}" if pc else ""), "ok")
     flash_too_big(big)
     if not (n or big):
         flash("Файлы не выбраны", "error")
-    return redirect(_card_url(r))
+    # из списка заявок («＋ скан» в строке) — обратно в список
+    return redirect(app_path(request.form.get("back"), _card_url(r)))
 
 
 def flash_too_big(names):
@@ -367,12 +520,14 @@ def flash_too_big(names):
 
 def _attachment(aid):
     """Файл заявки своего учреждения и открытого пользователю раздела."""
-    a = get_db().one("SELECT a.*, r.org_id, r.category_id FROM attachments a JOIN requests r ON r.id = a.request_id "
-                     "WHERE a.id = :id", id=aid)
+    a = get_db().one("SELECT a.*, r.org_id, r.category_id, r.status AS req_status FROM attachments a "
+                     "JOIN requests r ON r.id = a.request_id WHERE a.id = :id", id=aid)
     if not a:
         abort(404)
     same_org(a["org_id"])
     need(cats.page(a["category_id"]))
+    if a["req_status"] == "done" and request.method not in ("GET", "HEAD"):  # файлы завершённой заявки не меняются
+        abort(make_response(render_template("error.html", title="Заявка завершена", text=DONE_TEXT), 409))
     return a
 
 
@@ -427,6 +582,27 @@ def file_pdf(aid):
     return _pdf_response(_attachment_data(a), a["filename"])
 
 
+@bp.route("/files/<int:aid>/kind", methods=["POST"])
+@login_required
+def file_kind(aid):
+    """Сменить вид загруженного файла (напр. скан заявки ушёл как «Копия паспорта») — статус пересчитывается."""
+    db = get_db()
+    a = _attachment(aid)
+    r = _load(a["request_id"])
+    kind = request.form.get("kind", "")
+    if kind in FILE_KINDS and kind != a["kind"]:
+        with db.tx():
+            db.run("UPDATE attachments SET kind = :k WHERE id = :id", k=kind, id=aid)
+            requests.log(db, r["id"], current_user()["id"],
+                         f"Файл {a['filename']}: {FILE_KINDS.get(a['kind'], a['kind'])} → {FILE_KINDS[kind]}")
+            st = requests.refresh_status(db, r["id"], current_user()["id"])
+        msg = f"{a['filename']} — теперь «{FILE_KINDS[kind]}»"
+        if st and r["kind"] != "store" and r["refusal"] != "full":
+            msg += f" · {STATUSES[st].lower()}" if st != "created" else " · статус снова «Заявка создана»"
+        flash(msg, "ok")
+    return redirect(_card_url(r))
+
+
 @bp.route("/files/<int:aid>/delete", methods=["POST"])
 @login_required
 def file_delete(aid):
@@ -436,7 +612,8 @@ def file_delete(aid):
     with db.tx():
         db.run("DELETE FROM attachments WHERE id = :id", id=aid)
         requests.log(db, a["request_id"], current_user()["id"], f"Удалён файл: {a['filename']}")
-        if requests.refresh_status(db, a["request_id"], current_user()["id"]) and r["kind"] != "store":
+        if (requests.refresh_status(db, a["request_id"], current_user()["id"]) and r["kind"] != "store"
+                and r["refusal"] != "full"):
             flash("Скана заявки больше нет — статус снова «Заявка создана»", "ok")
     return redirect(_card_url(r))
 

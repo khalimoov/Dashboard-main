@@ -21,7 +21,7 @@ from portal import shell
 from . import constants, db as dbm, security, seed as seed_mod
 from .auth import can, categories, current_category, current_org, current_user, default_category, identity
 from .config import URL_PREFIX, Config
-from .services import ad_sync, categories as cats_service, files, orgs, pdf, persons
+from .services import ad_sync, categories as cats_service, files, glpi, orgs, pdf, persons
 from .text import fmt_date, fmt_dt
 
 
@@ -77,13 +77,28 @@ def create_app(cfg=None, scheduler=False):
     from .views import register
     register(app)
 
+    @app.after_request
+    def _portal_org(resp):
+        """Переключили учреждение — общий выбор портала (portal/orgpref.py), в номерах портала."""
+        if g.get("portal_org"):
+            try:
+                from portal import orgpref
+                orgpref.put(resp, orgpref.core_of("zayavki", g.portal_org))
+            except ImportError:
+                pass
+        return resp
+
     @app.context_processor
     def inject():
         u = current_user()
         org = current_org() if u else None
         # категории заявок в шапке; current — открытая сейчас (на общих страницах — последняя открытая)
-        return dict(org=org, orgs_all=orgs.all_orgs(dbm.get_db()) if u and u["all_orgs"] else [],
+        acc = (u or {}).get("org_access") or {}
+        orgs_all = [dict(o, name=o["name"] + (" — просмотр" if acc[o["id"]] == "view" else ""))
+                    for o in orgs.all_orgs(dbm.get_db()) if o["id"] in acc] if u else []
+        return dict(org=org, orgs_all=orgs_all if len(orgs_all) > 1 else [],
                     KINDS=constants.KINDS, STATUSES=constants.STATUSES, FILE_KINDS=constants.FILE_KINDS,
+                    OUTCOMES=constants.OUTCOMES, REFUSALS=constants.REFUSALS,
                     PERSON_FILE_KINDS=constants.PERSON_FILE_KINDS, PERSON_FILE_EXT=constants.PERSON_FILE_EXT,
                     ACTIONS=constants.ACTIONS, STORE_ACTIONS=constants.STORE_ACTIONS, AD_STATES=constants.AD_STATES,
                     CATEGORY_TYPES=constants.CATEGORY_TYPES, STORE_TYPES=constants.STORE_TYPES, user=u, can=can, ROLES=constants.ROLES,
@@ -109,6 +124,7 @@ def create_app(cfg=None, scheduler=False):
 
     if scheduler:  # загрузку из AD по расписанию ведёт портал
         app.extensions["pdf"].warm()  # Word запускается долго — заранее
+        glpi.start_poller(pool, cfg)  # статусы заявок, отправленных в GLPI
     return app
 
 

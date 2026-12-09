@@ -4,7 +4,7 @@
   <div class="page-h"><a class="back-btn" href="/" title="Назад" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a><div><h1>Active Directory</h1><div class="sub">{% if log %}{% set last = log[0] %}<span class="{{ '' if last.ok else 'err-text' }}">Загрузка {{ last.at|dt }} · {{ 'успешно' if last.ok else 'ошибка' }}</span>{% else %}Загрузка сотрудников{% endif %}</div></div></div>
   <form method="post" class="btns">
     <button type="button" class="btn" onclick="logDlg.showModal()">Журнал загрузок</button>
-    <button class="btn primary" name="act" value="sync" {{ 'disabled' if not cfg.ad_server }} title="Все учреждения — в оба приложения">⟳ Загрузить сотрудников</button>
+    <button class="btn primary" name="act" value="sync" {{ 'disabled' if not cfg.ad_server }} title="Все учреждения — одна загрузка во все разделы">⟳ Загрузить сотрудников</button>
   </form>
 </div>
 
@@ -17,7 +17,7 @@
 
 <div class="ad-cols">
   <form class="panel" method="post" autocomplete="off" style="margin:0">
-    <div class="panel-h"><h2>Подключение</h2><span class="muted small">общее</span></div>
+    <div class="panel-h"><h2>Подключение</h2></div>
     <div class="panel-b form-stack">
       <div class="pair-row">
         <label class="f"><span>Контроллер домена</span><input type="text" name="ad_server" value="{{ cfg.ad_server }}" placeholder="dc01.ngmk.local" class="mono"></label>
@@ -33,7 +33,7 @@
         <label class="f"><span>Таймаут, с</span><input type="number" name="ad_timeout" value="{{ cfg.ad_timeout }}" min="1" max="120"></label>
         <label class="f"><span>Автозагрузка, мин</span><input type="number" name="ad_interval" value="{{ cfg.ad_interval }}" min="0"></label>
       </div>
-      <label class="f"><span>Ф.И.О. («Заявки ИТ»)</span><select name="ad_fio_attr">{% for k, v in FIO_ATTRS.items() %}<option value="{{ k }}" {{ 'selected' if cfg.ad_fio_attr == k }}>{{ v }}</option>{% endfor %}</select></label>
+      <label class="f"><span>Ф.И.О. (во всех разделах)</span><select name="ad_fio_attr">{% for k, v in FIO_ATTRS.items() %}<option value="{{ k }}" {{ 'selected' if cfg.ad_fio_attr == k }}>{{ v }}</option>{% endfor %}</select></label>
       <label class="check"><input type="checkbox" name="ad_disabled_removed" {{ 'checked' if cfg.ad_disabled_removed == '1' }}> Отключённая учётка = уволен</label>
       <div class="btns">
         <button class="btn primary" name="act" value="save_conn">Сохранить</button>
@@ -53,20 +53,20 @@
     <div class="panel-b form-stack">
       {% if copied %}<div class="flash ok copied">Заполнено как у «{{ copied }}» — укажите папку и сохраните</div>{% endif %}
       <label class="f"><span>Папка (OU)</span><input type="text" name="ad_base" value="{{ oc.ad_base }}" placeholder="OU=ГМЗ-6,DC=ngmk,DC=uz" class="mono"></label>
-      <h3 class="org-h">«Заявки ИТ»</h3>
+      <h3 class="org-h">Кого не загружать</h3>
       <div class="pair-row">
-        <label class="f"><span>Не загружать папки</span><textarea name="ad_exclude_ous" rows="3" class="mono" placeholder="OU=Служебные,…">{{ oc.ad_exclude_ous }}</textarea></label>
-        <label class="f"><span>Не загружать логины</span><textarea name="ad_exclude_logins" rows="3" class="mono" placeholder="scanner&#10;test1">{{ oc.ad_exclude_logins }}</textarea></label>
+        <label class="f"><span>Папки</span><textarea name="ad_exclude_ous" rows="3" class="mono" placeholder="OU=Служебные,…">{{ oc.ad_exclude_ous }}</textarea></label>
+        <label class="f"><span>Логины</span><textarea name="ad_exclude_logins" rows="3" class="mono" placeholder="scanner&#10;test1">{{ oc.ad_exclude_logins }}</textarea></label>
       </div>
-      <h3 class="org-h">«Учёт ИТ»</h3>
+      <h3 class="org-h">Кого ещё загрузить — вне папки</h3>
       <div class="pair-row">
-        <label class="f"><span>Признак</span><input type="text" name="asset_mark_attr" value="{{ oc.asset_mark_attr }}" class="mono"></label>
-        <label class="f"><span>Значение</span><input type="text" name="asset_mark_value" value="{{ oc.asset_mark_value }}" class="mono"></label>
+        <label class="f"><span>Логины</span><textarea name="ad_extra_logins" rows="3" class="mono" placeholder="ivanov_ai&#10;petrov">{{ oc.ad_extra_logins }}</textarea></label>
+        <label class="f"><span>Папки</span><textarea name="ad_extra_ous" rows="3" class="mono" placeholder="OU=Охрана,OU=Площадка Пистали,…">{{ oc.ad_extra_ous }}</textarea></label>
       </div>
-      <label class="f"><span>Своя папка</span><input type="text" name="asset_ou" value="{{ oc.asset_ou }}" class="mono" placeholder="общая папка"></label>
-      <div class="btns">
-        <label class="check"><input type="checkbox" name="asset_subtree" {{ 'checked' if oc.asset_subtree == '1' }}> Вложенные папки</label>
-        <label class="check"><input type="checkbox" name="asset_skip_disabled" {{ 'checked' if oc.asset_skip_disabled == '1' }}> Без отключённых</label>
+      <h3 class="org-h">Признак сотрудника</h3>
+      <div class="pair-row">
+        <label class="f"><span>Атрибут AD</span><input type="text" name="asset_mark_attr" value="{{ oc.asset_mark_attr }}" class="mono" placeholder="employeeType"></label>
+        <label class="f"><span>Значение</span><input type="text" name="asset_mark_value" value="{{ oc.asset_mark_value }}" class="mono" placeholder="например, snp"></label>
       </div>
       <div class="btns"><button class="btn primary" name="act" value="save_org">Сохранить</button></div>
     </div>

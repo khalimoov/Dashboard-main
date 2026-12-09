@@ -1,0 +1,73 @@
+{# Отказ руководства — общий для заявок ПК и категорий хранения («Камеры»…): кнопка, плашка в карточке, окно
+   с отметками по строкам (ресурсы / объекты) и его скрипт. leaves — services.requests.leaves(r),
+   refused — {refused|removed: [названия]}. #}
+
+{% macro _ok_label(r) %}{{ ('Прекращается' if r.kind == 'store' else 'Снимается') if r.action == 'revoke' else 'Выдаётся' }}{% endmacro %}
+
+{% macro refusal_button(r) %}<button type="button" class="btn{{ ' refused' if r.refusal }}" id="refBtn" title="Руководство отказало во всём или в части заявки, вычеркнуло строку из заявки">Отказ руководства…</button>{% endmacro %}
+
+{% macro refusal_box(r, refused) %}{% if r.refusal %}
+<div class="refusal-box {{ r.refusal }}">
+  <div><b class="t">{{ REFUSALS[r.refusal] }}</b>{% if r.refusal == 'full' %} — {% if r.kind == 'exat' %}ключ ЭЦП не выдаётся{% elif r.action == 'revoke' %}{{ 'доступ не прекращается' if r.kind == 'store' else 'полномочия не снимаются' }}{% else %}{{ 'доступ не предоставляется' if r.kind == 'store' else 'по заявке ничего не выдаётся' }}{% endif %}{% endif %}</div>
+  {% for o, names in refused.items() if names %}<div><span class="muted">{{ OUTCOMES[o] }}:</span> {{ names|join('; ') }}</div>{% endfor %}
+  {% if r.refusal_note %}<div><span class="muted">Причина:</span> {{ r.refusal_note }}</div>{% endif %}
+</div>
+{% endif %}{% endmacro %}
+
+{% macro refusal_dialog(r, leaves) %}
+<dialog id="refDlg" aria-labelledby="refDlgT">
+  <form method="post" action="{{ B }}/requests/{{ r.id }}/refusal">
+  <div class="dh"><h2 style="margin:0" id="refDlgT">Отказ руководства</h2><button type="button" class="btn sm ghost icon" onclick="refDlg.close()" aria-label="Закрыть">✕</button></div>
+  <div class="db">
+    {% set ok = _ok_label(r) %}
+    {% if leaves %}
+    <div class="ref-all"><span class="small muted">Всем:</span>
+      <button type="button" class="btn sm" data-all="">{{ ok }}</button>
+      <button type="button" class="btn sm" data-all="refused">Отказано</button></div>
+    <table class="t ref-t"><tbody>
+    {% set ns = namespace(g=None) %}
+    {% for g, it in leaves %}
+      {% if g and g.row != ns.g %}<tr class="grp"><td colspan="2">{{ g.name }}</td></tr>{% endif %}{% set ns.g = g.row if g else None %}
+      <tr class="{{ 'child' if g }}"><td>{{ it.name }}{% if it.perm %}<div class="small muted">{{ it.perm }}</div>{% endif %}</td>
+        <td class="seg" role="radiogroup" aria-label="{{ it.name }}">{% for v, t in [('', ok), ('refused', 'Отказано'), ('removed', 'Убран из заявки')] %}<label class="seg-o {{ v or 'ok' }}"><input type="radio" name="o_{{ it.row }}" value="{{ v }}" {{ 'checked' if it.outcome == v }}><span>{{ t }}</span></label>{% endfor %}</td></tr>
+    {% endfor %}
+    </tbody></table>
+    {% else %}
+    <label class="ref-whole"><input type="checkbox" name="o_all" value="refused" {{ 'checked' if r.refusal == 'full' }}>
+      <span><b>Отказано</b> — {{ 'ключ ЭЦП не выдаётся' if r.kind == 'exat' else 'заявка не исполняется' }}</span></label>
+    {% endif %}
+    <label class="f"><span>Причина, кто отказал</span><textarea name="note" rows="2" maxlength="500" placeholder="{{ 'напр. Не согласовал начальник службы безопасности' if r.kind == 'store' else 'напр. Не согласовал главный инженер: интернет не положен по должности' }}">{{ r.refusal_note }}</textarea></label>
+    <div class="ref-sum" id="refSum" aria-live="polite"></div>
+  </div>
+  <div class="df"><button type="button" class="btn" onclick="refDlg.close()">Отмена</button><button class="btn primary">Сохранить</button></div>
+  </form>
+</dialog>
+{% endmacro %}
+
+{# скрипт окна (внутри <script>): «всем», итог по отметкам #}
+{% macro refusal_script() %}
+const refDlg = document.getElementById('refDlg'), refBtn = document.getElementById('refBtn');
+if (refDlg && refBtn) {
+  const sum = document.getElementById('refSum');
+  const names = [...new Set([...refDlg.querySelectorAll('.seg input')].map(i => i.name))];
+  const NAMES = {{ REFUSALS|tojson }};
+  const recount = () => {
+    let k = 0;
+    if (names.length) {
+      names.forEach(n => { if (refDlg.querySelector(`input[name="${n}"]:checked`)?.value) k++; });
+    } else {
+      k = refDlg.querySelector('[name=o_all]').checked ? 1 : 0;
+    }
+    const total = names.length || 1;
+    sum.className = 'ref-sum ' + (!k ? 'none' : k === total ? 'full' : 'partial');
+    sum.textContent = !k ? 'Итог: отказа нет' : k === total ? 'Итог: ' + NAMES.full.toLowerCase()
+      : `Итог: ${NAMES.partial.toLowerCase()} — ${k} из ${total}`;
+  };
+  refBtn.addEventListener('click', () => { recount(); refDlg.showModal(); });
+  refDlg.addEventListener('change', recount);
+  refDlg.querySelectorAll('[data-all]').forEach(b => b.addEventListener('click', () => {
+    names.forEach(n => { refDlg.querySelector(`input[name="${n}"][value="${b.dataset.all}"]`).checked = true; });
+    recount();
+  }));
+}
+{% endmacro %}

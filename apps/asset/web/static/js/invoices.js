@@ -1,5 +1,5 @@
 /* Приходные накладные и накладные по передаче: приём файла, разбор строк.
-   Часть страницы «Учёт ИТ-отдела»; порядок файлов задан в web/index.html. */
+   Часть страницы «Athena-отдела»; порядок файлов задан в web/index.html. */
 "use strict";
 
 /* ================== накладные ==================
@@ -96,7 +96,7 @@ function openXfer(t, source){
     (t.typeName ? " · " + t.typeName : "");
   $("xf_body").innerHTML = '<div class="kv">' +
     kv("Когда", esc(fmtWhen(t.at))) + kv("Кто передал", esc(t.who)) +
-    kv("Инвентарный номер", esc(t.inv)) + kv("Тип", esc(t.typeName)) +
+    kv("Инвентарный номер", esc(t.inv)) + kv("Наименование", esc(t.typeName)) +
     kv("Откуда", esc(t.fromLabel)) + kv("Куда", esc(t.toLabel)) +
     kv("Накладная", t.hasFile ? esc(t.origName || "файл") : "не прикладывали") +
     '</div>' +

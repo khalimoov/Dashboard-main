@@ -1,4 +1,4 @@
-/* Палитра — строго та же, что в программе «Заявки ИТ» (zayavki/static/app.css):
+/* Палитра — строго та же, что в программе «Mercury» (zayavki/static/app.css):
    обе стоят рядом и должны выглядеть одной системой. Меняем цвет — меняем в обеих.
    Тему всегда ставит скрипт (в <head> и в core.js): «как в системе» он сам переводит
    в light/dark, поэтому в CSS одна ветка на тему.
@@ -116,7 +116,7 @@ aside.side{--side-fg:var(--text);--side-ink:var(--ink-2);--side-muted:var(--mute
 .brand-txt:hover .brand-sub{letter-spacing:0;color:var(--side-fg)}
 .brand-txt:hover .brand-sub .x{max-width:10em;opacity:1}
 @media (prefers-reduced-motion: reduce){ .brand-sub .x{transition:none} }
-/* кнопка темы — как в «Заявках ИТ»: луна в светлой теме, солнце в тёмной.
+/* кнопка темы — как в «Mercury»: луна в светлой теме, солнце в тёмной.
    Стоит в строке пользователя рядом с «Выйти», отдельного блока не занимает */
 .whoami .theme-btn{display:grid;place-items:center;width:28px;height:28px;padding:0}
 .theme-btn svg{width:15px;height:15px}
@@ -187,6 +187,7 @@ main{display:flex;flex-direction:column;min-height:calc(100vh - var(--ps-h,0px))
   border-radius:6px;padding:5px 4px;font-size:11px;color:var(--side-ink)}
 .side #roleSw button.on{background:var(--side-hover);border-color:var(--side-mark);color:var(--side-fg);box-shadow:none}
 body.noadmin .col-adm{display:none}
+body.nocfgreg .col-cfg{display:none}
 body.nodict .col-dict{display:none}
 #xferBody td:last-child .ic, #xhistBody td:last-child .ic{margin-left:12px}
 .ntc{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--border);
@@ -200,6 +201,10 @@ body.nodict .col-dict{display:none}
 .ntc .when{font-size:11.5px;color:var(--muted);white-space:nowrap}
 .stat-row{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--border);
   border-radius:8px;margin-bottom:6px;background:var(--surface)}
+.stat-row input.op-in{flex:1;min-width:0;height:30px;padding:2px 8px}
+td.opts{white-space:normal;height:auto;padding-top:5px;padding-bottom:5px;line-height:1.9}
+td.opts .chip{margin:0 4px 0 0;white-space:nowrap}
+td.opts .js-opts{margin-right:6px;vertical-align:middle}
 .stat-row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 body.nosubs .col-sub{display:none}
 main{flex:1;min-width:0;padding:20px 22px 20px}
@@ -246,6 +251,21 @@ a.btn:hover{text-decoration:none;color:var(--text)}
 .ic{width:28px;height:28px;padding:0;font-size:13px;line-height:1;border-radius:7px;
   display:inline-flex;align-items:center;justify-content:center;margin-left:4px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+/* значение в таблице записей: клик — отбор по нему (номенклатура, категория, подкатегория, тип, ФИО) */
+.flt{cursor:pointer;border-bottom:1px dashed transparent}
+.flt:hover{color:var(--accent);border-bottom-color:currentColor}
+#fltChips{margin-top:0;min-height:0}
+#fltChips:empty{display:none}
+/* окно роли: доступ галочками «Видит / Правит» */
+.rl-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.rl-quick{display:flex;gap:6px;flex-wrap:wrap}
+table.rl-acc th.c,table.rl-acc td.c{text-align:center}
+table.rl-acc td.c input{width:16px;height:16px;margin:0;cursor:pointer}
+table.rl-acc td.c input:disabled{cursor:default}
+/* список + синяя кнопка «+» справа: кнопка по высоте ровно с полем */
+.row.pick-add{gap:6px;flex-wrap:nowrap;align-items:stretch}
+.row.pick-add>select{flex:1;min-width:0}
+.btn-plus{flex:0 0 auto;min-width:40px;padding:0 12px;font-size:18px;line-height:1;font-weight:600}
 nav.tabs{display:flex;gap:2px;border-bottom:1px solid var(--border);margin-bottom:18px;flex-wrap:wrap}
 nav.tabs button{border:none;background:none;border-radius:0;border-bottom:2px solid transparent;
   padding:9px 12px;color:var(--muted);font-weight:600;font-size:13px}
@@ -281,6 +301,16 @@ label{display:block;font-size:12px;color:var(--ink-2);margin-bottom:4px;font-wei
   font-weight:600;margin:6px 12px 0 0;cursor:pointer}
 .chk input{width:auto;margin:0;accent-color:var(--accent)}
 .field .chk{margin-top:6px}
+.spec-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:4px}
+.spec-head label{margin:0;min-width:0}
+.spec-add{flex:none;border:0;background:none;padding:0 2px;font:inherit;font-size:12px;font-weight:600;
+  color:var(--accent);cursor:pointer;white-space:nowrap}
+.spec-add:hover{text-decoration:underline}
+/* характеристики «из AD»: что нашлось у сотрудника, компьютеры — кнопками на выбор */
+.ad-hint{font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.7}
+.ad-hint .chip{cursor:pointer;font:inherit;font-size:11.5px;margin:0 2px 0 0}
+.ad-hint .chip:hover{border-color:var(--accent);color:var(--accent)}
+.ad-hint .chip.on{border-color:var(--accent);color:var(--accent);font-weight:600}
 .err{color:var(--danger);font-size:11.5px;margin-top:4px}
 input.bad,select.bad{border-color:var(--danger);outline-color:var(--danger)}
 .req{color:var(--danger);font-weight:700}
@@ -322,6 +352,12 @@ th,td{padding:0 12px;height:var(--rowh);text-align:left;border-bottom:1px solid 
 th{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);
   font-weight:600;background:var(--surface-2)}
 th[data-s],th.sortable{cursor:pointer;user-select:none}
+/* изменение ширины колонок записей (items.js): ручка у правого края заголовка */
+#tbl thead th{position:relative}
+#tbl .col-rsz{position:absolute;top:0;right:0;width:8px;height:100%;cursor:col-resize;z-index:2}
+#tbl .col-rsz::after{content:"";position:absolute;top:25%;bottom:25%;right:3px;width:2px;border-radius:1px;background:var(--border)}
+#tbl .col-rsz:hover::after,body.col-resizing #tbl .col-rsz::after{background:var(--accent)}
+body.col-resizing,body.col-resizing *{cursor:col-resize !important;user-select:none !important}
 tbody tr.pick{cursor:pointer}
 /* раздел открыт только на просмотр: формы правки спрятаны, кнопки и поля
    в таблицах категорий, типов, характеристик и наборов не нажимаются
@@ -335,6 +371,7 @@ td.mono{font-family:ui-monospace,Consolas,"Courier New",monospace;font-size:12.5
 th.num,td.num{text-align:center;padding:0 2px;color:var(--muted);
   font-size:11.5px;font-variant-numeric:tabular-nums}
 td select{width:100%;height:30px;padding:2px 8px;font-size:12.5px}
+td input.unit-in{width:100%;min-width:0;height:30px;padding:2px 8px;font-size:12.5px}
 /* массовый выбор (bulk.js): галочка в «#» — у строки по наведению, а когда что-то
    уже выбрано — у всех; в шапке — «выбрать все» */
 .bk-on td.num{cursor:pointer}
@@ -426,7 +463,7 @@ td.st-x .badge{white-space:nowrap}
 .adlog li{font-size:12.5px;color:var(--muted);margin-bottom:3px}
 .sec{margin-top:16px;border-top:1px dashed var(--border);padding-top:12px}
 .sec b{font-size:12.5px}
-/* карточка сотрудника: слева данные, техника и заявки, справа — полномочия из «Заявок ИТ».
+/* карточка сотрудника: слева данные, техника и заявки, справа — полномочия из «Mercury».
    Прокручивается всё окно целиком, без отдельных прокруток у таблиц. */
 .ui-grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
 #dlgUserInfo .miniwrap{max-height:none;overflow:visible}
@@ -473,6 +510,9 @@ td.st-x .badge{white-space:nowrap}
 .ipcell.busy{background:var(--ok-bg);color:var(--ok);border-color:transparent}
 .ipcell.res{background:var(--warn-bg);color:var(--warn);border-color:transparent}
 .ipcell.bad{background:var(--danger-bg);color:var(--danger);border-color:transparent}
+/* IP записан неверно: по сети этот ПК на другом адресе (ips.js ipWrong) */
+.ipcell.wrong{border:2px dashed var(--warn);padding:4px 2px}
+td.ip-wrong{text-decoration:underline wavy var(--warn);text-underline-offset:3px}
 .ipcell.free{color:var(--muted)}
 .ipcell:hover{outline:2px solid var(--accent);outline-offset:-2px}
 .lg{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--muted);margin-left:10px}
@@ -480,6 +520,7 @@ td.st-x .badge{white-space:nowrap}
 .lg i.busy{background:var(--ok-bg);border-color:var(--ok)}
 .lg i.res{background:var(--warn-bg);border-color:var(--warn)}
 .lg i.bad{background:var(--danger-bg);border-color:var(--danger)}
+.lg i.wrong{background:var(--ok-bg);border:2px dashed var(--warn)}
 .lg i.dot{border-radius:50%;width:8px;height:8px;border:none}
 .lg i.dot.on{background:#16a34a}
 .lg i.dot.off{background:var(--muted);opacity:.45}
@@ -529,6 +570,8 @@ dialog::backdrop{background:var(--backdrop)}
 dialog.wide{width:min(860px,96vw)}
 dialog.xwide{width:min(1120px,97vw)}
 dialog.xxwide{width:min(1400px,97vw)}
+/* кнопки карточки записи — одной ширины (по самой длинной, «В другой раздел»), а не по своему тексту */
+#dlg .dlg-foot>button{min-width:150px;text-align:center}
 /* Строки накладной: поля занимают ячейку целиком, отступы по краям срезаны
    (при 12px с каждой стороны на девять колонок уходило больше 200px впустую),
    а длинное наименование переносится на вторую строку вместо обрезки. */
@@ -649,6 +692,18 @@ tr.grp-row:hover td{background:var(--surface-2)}
 .plan-crumbs .sep{color:var(--muted)}
 .plan-crumbs .crumb-sub{color:var(--muted);font-size:12.5px;white-space:nowrap}
 .plan-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto}
+header.top .plan-tools + .scopepick{margin-left:0}
+/* путь плана на месте заголовка страницы — тем же размером, что h1; этажи рядом */
+/* путь — обычным размером (длинный путь в 3–4 здания должен влезать), этажи — строкой под ним */
+.plan-path{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;flex:1 1 320px}
+.plan-path .plan-crumbs{margin:0;font-size:14px;font-weight:600;display:flex;align-items:center;gap:2px;flex-wrap:wrap;min-width:0}
+.plan-path .plan-crumbs .crumb{font-size:inherit;font-weight:inherit;padding:2px 5px;border-radius:6px}
+.plan-path .plan-crumbs .crumb-sub{font-size:12px;font-weight:400;margin-left:6px}
+.plan-path .seg button{padding:3px 10px;font-size:12.5px}
+.plan-tools .plan-zoom{margin-left:0}
+.plan-editbar .plan-hint{margin-left:auto}
+/* шапки над схемой больше нет — схема сразу от верха карточки */
+#v-plan .plan-gridwrap{margin-top:12px}
 .plan-tools select{max-width:220px;font-size:12.5px}
 .plan-tools input{width:240px;font-size:12.5px}
 .seg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;background:var(--surface-2);
@@ -815,8 +870,11 @@ tr.grp-row:hover td{background:var(--surface-2)}
   .seat-row .seat-was{display:none}
 }
 .ps-kv{display:flex;justify-content:space-between;font-size:12.5px;padding:3px 0;color:var(--ink-2)}
-.ps-grp{padding:10px 10px 6px;border-bottom:1px solid var(--border)}
-.ps-grp:last-child{border-bottom:none}
+/* .pl-grp, не .ps-grp: «ps-» — классы шапки портала (shell.css), там .ps-grp — строка с заглавными буквами */
+.pl-grp{padding:10px 10px 6px;border-bottom:1px solid var(--border)}
+.pl-grp:last-child{border-bottom:none}
+.ps-it{min-width:0}
+.ps-it .ps-t{min-width:0}
 .ps-who{padding:0 4px 6px}
 .ps-who b{font-size:13px}
 .ps-who small{display:block;color:var(--muted);font-size:11.5px}
@@ -850,3 +908,12 @@ tr.grp-row:hover td{background:var(--surface-2)}
 
 /* портал IT-NGMK: без поясняющих подсказок (предупреждения и итоги действий остаются) */
 #at_hint,#rg_kindHint,#specHint,#applyHint,#prNote{display:none !important}
+/* история: подробности события («Добавлено в учёт» — все поля) свёрнуты */
+.hist-more{display:inline}
+.hist-more summary{display:inline;cursor:pointer;list-style:none}
+.hist-more summary::-webkit-details-marker{display:none}
+.hist-more summary .muted{text-decoration:underline dotted}
+.hist-more[open]{display:block}
+.hist .hist-more ul{max-height:none;margin:4px 0 6px;padding-left:16px}
+.hist .hist-more li{list-style:disc;margin-bottom:1px}
+

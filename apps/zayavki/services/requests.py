@@ -3,7 +3,7 @@
 import re
 from datetime import date
 
-from ..constants import ACTIONS, FILE_KINDS, PC_KINDS, STATUSES, TYPE_KINDS
+from ..constants import ACTIONS, FILE_KINDS, OUTCOMES, PC_KINDS, REFUSALS, STATUSES, STORE_TYPES, TYPE_KINDS
 from ..text import norm, parse_date, short_fio
 from . import approvers, docgen, files as file_store, persons
 
@@ -44,7 +44,8 @@ def load_many(db, ids):
     nodes = {}
     for n in db.all("SELECT * FROM request_resources WHERE request_id = ANY(:ids) "
                     "ORDER BY parent_id NULLS FIRST, sort, id", ids=ids):
-        node = dict(resource_id=n["resource_id"], name=n["name"], short=n["short"], info=n["info"], perm=n["perm"])
+        node = dict(resource_id=n["resource_id"], name=n["name"], short=n["short"], info=n["info"], perm=n["perm"],
+                    row=n["id"], outcome=n["outcome"])
         if n["parent_id"] is None:
             node["children"] = []
             nodes[n["id"]] = node
@@ -56,8 +57,13 @@ def load_many(db, ids):
     for a in db.all("SELECT * FROM request_approvers WHERE request_id = ANY(:ids) ORDER BY sort, id", ids=ids):
         out[a["request_id"]]["approvers"].append(dict(position=a["position"], name=a["name"]))
     for z in db.all("SELECT * FROM request_zones WHERE request_id = ANY(:ids) ORDER BY sort, id", ids=ids):
-        out[z["request_id"]]["zones"].append(dict(zone_id=z["zone_id"], name=z["name"]))
+        out[z["request_id"]]["zones"].append(dict(zone_id=z["zone_id"], name=z["name"], row=z["id"],
+                                                  outcome=z["outcome"]))
     for r in out.values():
+        for n in r["resources"]:  # у системы с подпунктами отметка — общая, если у всех подпунктов одна
+            if n["children"]:
+                marks = {c["outcome"] for c in n["children"]}
+                n["outcome"] = marks.pop() if len(marks) == 1 else ""
         if r["kind"] == "store":
             r["display_label"] = ", ".join(z["name"] for z in r["zones"])
         else:
@@ -79,8 +85,11 @@ def search(db, category, q="", kind="", status="", year="", zone=None):
     if zone:
         sql += " AND id IN (SELECT request_id FROM request_zones WHERE zone_id = :zone)"
         params["zone"] = zone
-    if status in STATUSES:
-        sql += " AND status = :status"
+    if status in STATUSES:  # в заявках ПК отказанные полностью — отдельно, хоть скан и приложен
+        sql += " AND status = :status" + ("" if category["type"] in STORE_TYPES else " AND refusal <> 'full'")
+        params["status"] = status
+    elif status in REFUSALS:
+        sql += " AND refusal = :status"
         params["status"] = status
     if re.fullmatch(r"\d{4}", year or ""):
         sql += " AND extract(year FROM doc_date) = :year"
@@ -105,10 +114,16 @@ def years(db, category):
 
 
 def status_counts(db, category):
-    c = {k: 0 for k in STATUSES}
-    for r in db.all("SELECT status, count(*) AS n FROM requests WHERE category_id = :c GROUP BY status",
+    """Сколько заявок категории в каждом статусе и с отказом: {created, done, partial, full}.
+    В заявках ПК отказанные полностью не входят в «создана» / «исполнена»; в заявках хранения статус — только
+    «есть ли скан», туда входят все."""
+    c = {k: 0 for k in (*STATUSES, *REFUSALS)}
+    for r in db.all("SELECT status, refusal, count(*) AS n FROM requests WHERE category_id = :c GROUP BY 1, 2",
                     c=category["id"]):
-        c[r["status"]] = r["n"]
+        if r["refusal"]:
+            c[r["refusal"]] += r["n"]
+        if r["refusal"] != "full" or category["type"] in STORE_TYPES:
+            c[r["status"]] += r["n"]
     return c
 
 
@@ -189,12 +204,14 @@ def insert_parts(db, rid, r):
         db.run(f"INSERT INTO request_employees(request_id, sort, person_id, {', '.join(EMP_FIELDS)}) "
                f"VALUES(:rid, :i, :person_id, {', '.join(':' + k for k in EMP_FIELDS)})", rid=rid, i=i, **e)
     for i, n in enumerate(r["resources"]):
-        nid = db.insert("INSERT INTO request_resources(request_id, sort, resource_id, name, short, info, perm) "
-                        "VALUES(:rid, :i, :resource_id, :name, :short, :info, :perm) RETURNING id",
-                        rid=rid, i=i, **{k: n[k] for k in ("resource_id", "name", "short", "info", "perm")})
+        nid = db.insert("INSERT INTO request_resources(request_id, sort, resource_id, name, short, info, perm, "
+                        "outcome) VALUES(:rid, :i, :resource_id, :name, :short, :info, :perm, :o) RETURNING id",
+                        rid=rid, i=i, o="" if n["children"] else n.get("outcome", ""),
+                        **{k: n[k] for k in ("resource_id", "name", "short", "info", "perm")})
         for k, c in enumerate(n["children"]):
-            db.run("INSERT INTO request_resources(request_id, parent_id, sort, resource_id, name, info, perm) "
-                   "VALUES(:rid, :p, :i, :resource_id, :name, :info, :perm)", rid=rid, p=nid, i=k, **c)
+            db.run("INSERT INTO request_resources(request_id, parent_id, sort, resource_id, name, info, perm, outcome) "
+                   "VALUES(:rid, :p, :i, :resource_id, :name, :info, :perm, :o)", rid=rid, p=nid, i=k,
+                   o=c.get("outcome", ""), **{x: c[x] for x in ("resource_id", "name", "info", "perm")})
     for i, w in enumerate(r["workstations"]):
         db.run("INSERT INTO request_workstations(request_id, sort, responsible, specs, inv, location) "
                "VALUES(:rid, :i, :responsible, :specs, :inv, :location)", rid=rid, i=i, **w)
@@ -209,7 +226,9 @@ def save(db, org, r, user_id, rid=None, category=None):
         persons.remember(db, org, r["employees"])
         resolve_resources(db, org, r)
         head = {k: r[k] for k in HEAD}
+        refusal = None  # у новой заявки отказа нет
         if rid:
+            refusal = _keep_outcomes(db, rid, r)
             db.run(f"UPDATE requests SET {', '.join(f'{k} = :{k}' for k in EDITABLE)}, search_key = :sk, "
                    f"updated_at = now() WHERE id = :id", id=rid, sk=search_key(r), **{k: head[k] for k in EDITABLE})
             for t in ("request_employees", "request_resources", "request_workstations", "request_approvers"):
@@ -221,13 +240,111 @@ def save(db, org, r, user_id, rid=None, category=None):
                             org=org, cat=category["id"], sk=search_key(r), u=user_id, **head)
             log(db, rid, user_id, "Заявка создана")
         insert_parts(db, rid, r)
+        if refusal is not None:
+            store_refusal(db, rid, refusal, user_id)
     return rid
 
 
+# ---------- отказ руководства ----------
+# Заявку подписывают, но руководство может отказать в части ресурсов (или во всех) либо вычеркнуть ресурс
+# из заявки. Отметка ставится каждой строке ресурса (подпункту системы или ресурсу без подпунктов); итог —
+# requests.refusal: '' / partial / full. У заявки без ресурсов (E-Xat) отказ ставится целиком.
+# Отказанное не считается выданным: services.rights.request_items его пропускает.
+
+def leaves(r):
+    """Строки, которым ставится отметка: [(система или None, строка)] — подпункты систем и ресурсы без подпунктов;
+    у заявки хранения — её объекты."""
+    if r.get("kind") == "store":
+        return [(None, z) for z in r["zones"]]
+    out = []
+    for n in r["resources"]:
+        out += [(n, c) for c in n["children"]] if n["children"] else [(None, n)]
+    return out
+
+
+def refusal_of(r, whole=""):
+    """Итог по отметкам строк; whole — отметка всей заявки, если строк нет."""
+    marks = [it.get("outcome", "") for _, it in leaves(r)]
+    if not marks:
+        return "full" if whole in OUTCOMES else ""
+    k = sum(1 for m in marks if m)
+    return "" if not k else "full" if k == len(marks) else "partial"
+
+
+def status_name(r):
+    """Статус одной строкой: «Отказано полностью», «Заявка исполнена · частично отказано», «Заявка создана»."""
+    if r.get("refusal") == "full":
+        return REFUSALS["full"]
+    st = STATUSES.get(r["status"], r["status"])
+    return f"{st} · {REFUSALS['partial'].lower()}" if r.get("refusal") == "partial" else st
+
+
+def _keep_outcomes(db, rid, r):
+    """Заявку отредактировали — строки ресурсов пересоздаются: отметки отказа переносятся на те же ресурсы
+    (по названию системы и ресурса). Возвращает новый итог."""
+    old = db.all("SELECT c.name, c.outcome, p.name AS grp FROM request_resources c "
+                 "LEFT JOIN request_resources p ON p.id = c.parent_id WHERE c.request_id = :id "
+                 "AND NOT EXISTS (SELECT 1 FROM request_resources x WHERE x.parent_id = c.id)", id=rid)
+    marks = {(norm(o["grp"] or ""), norm(o["name"])): o["outcome"] for o in old}
+    for g, it in leaves(r):
+        it["outcome"] = marks.get((norm(g["name"]) if g else "", norm(it["name"])), "")
+    was = db.value("SELECT refusal FROM requests WHERE id = :id", id=rid)
+    # заявка без ресурсов (E-Xat) остаётся отказанной целиком, если такой и была
+    return refusal_of(r, "refused" if was == "full" and not old else "")
+
+
+def store_refusal(db, rid, refusal, user_id, note=None):
+    """Записать итог (note=None — причина прежняя); без отказа причина не хранится. Смена итога — в историю."""
+    was = db.one("SELECT refusal, refusal_note FROM requests WHERE id = :id", id=rid)
+    note = (was["refusal_note"] if note is None else note) if refusal else ""
+    db.run("UPDATE requests SET refusal = :x, refusal_note = :n, updated_at = now() WHERE id = :id",
+           id=rid, x=refusal, n=note)
+    if was["refusal"] != refusal:
+        log(db, rid, user_id, "Статус: " + (REFUSALS[refusal] if refusal else "отказ снят"))
+
+
+def set_outcomes(db, r, marks, note, user_id):
+    """Отметить отказ: marks — {id строки: '' | refused | removed}, у заявки без ресурсов — {'all': …}.
+    Возвращает новый итог (requests.refusal)."""
+    note = " ".join((note or "").split())[:500]
+    changes = []
+    rows = leaves(r)
+    table = "request_zones" if r["kind"] == "store" else "request_resources"
+    with db.tx():
+        for g, it in rows:
+            new = marks.get(it["row"], "")
+            new = new if new in OUTCOMES else ""
+            if new != it["outcome"]:
+                db.run(f"UPDATE {table} SET outcome = :o WHERE id = :id AND request_id = :r",
+                       o=new, id=it["row"], r=r["id"])
+                name = f"{g['name']} → {it['name']}" if g else it["name"]
+                changes.append(f"{name} — {OUTCOMES.get(new, 'как в заявке').lower()}")
+                it["outcome"] = new
+        refusal = refusal_of(r, "" if rows else marks.get("all", ""))
+        if not rows and refusal != r["refusal"]:
+            changes.append("вся заявка — " + ("отказано" if refusal else "отказ снят"))
+        if changes:
+            log(db, r["id"], user_id, "Отказ руководства: " + "; ".join(changes))
+        elif refusal and note != r["refusal_note"]:
+            log(db, r["id"], user_id, "Причина отказа: " + (note or "—"))
+        store_refusal(db, r["id"], refusal, user_id, note)
+    return refusal
+
+
 def refresh_status(db, rid, user_id=None):
-    """Статус по сканам: есть скан заявки — «исполнена», нет — «создана». Возвращает новый статус, если поменялся."""
+    """Статус по сканам. Нет скана заявки — «создана». Есть: у заявки хранения — «исполнена» (скан приложен);
+    у заявки ПК — «готова к исполнению», а «исполнена» остаётся исполненной (решена в GLPI или отмечено вручную);
+    если заявка в GLPI уже решена — сразу «исполнена». Возвращает новый статус, если поменялся."""
+    r = db.one("SELECT kind, status, glpi_status FROM requests WHERE id = :id", id=rid)
+    if not r:
+        return None
     has_scan = db.value("SELECT 1 FROM attachments WHERE request_id = :id AND kind = 'scan' LIMIT 1", id=rid)
-    st = "done" if has_scan else "created"
+    if not has_scan:
+        st = "created"
+    elif r["kind"] == "store" or r["status"] == "done" or r["glpi_status"] in (5, 6):
+        st = "done"
+    else:
+        st = "ready"
     if db.value("UPDATE requests SET status = :st, updated_at = now() WHERE id = :id AND status <> :st RETURNING id",
                 id=rid, st=st):
         log(db, rid, user_id, f"Статус: {STATUSES[st]}")
@@ -261,3 +378,13 @@ def attach(db, rid, uploads, kind, user_id):
 def delete(db, rid):
     """Удалить заявку вместе со сканами."""
     db.run("DELETE FROM requests WHERE id = :id", id=rid)
+
+
+def set_done(db, rid, done, user_id):
+    """Отметка вручную (заявка исполнена не через GLPI): «готова к исполнению» ↔ «исполнена»."""
+    if db.value("UPDATE requests SET status = :st, updated_at = now() WHERE id = :id AND kind <> 'store' "
+                "AND status = :was RETURNING id", id=rid, st="done" if done else "ready",
+                was="ready" if done else "done"):
+        log(db, rid, user_id, "Статус: " + (STATUSES["done"] + " (отмечено вручную)" if done else STATUSES["ready"]))
+        return True
+    return False

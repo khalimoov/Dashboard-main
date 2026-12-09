@@ -9,23 +9,29 @@
         <input id="rl_descr" placeholder="Кому и для чего выдаётся"></div>
     </div>
 
+    <!-- доступ галочками: разделы — из списка разделов учреждения (новый раздел появляется здесь сам) -->
     <div class="sec">
-      <b>Разделы учёта</b>
+      <div class="rl-head"><b>Разделы учёта</b>
+        <span class="rl-quick"><button type="button" class="btn-sm" data-all="regs:edit">Всё правит</button>
+          <button type="button" class="btn-sm" data-all="regs:view">Только просмотр</button></span></div>
       <div class="tablewrap" style="margin-top:10px">
-        <table>
-          <colgroup><col style="width:55%"><col style="width:45%"></colgroup>
-          <thead><tr><th>Раздел</th><th>Доступ</th></tr></thead>
+        <table class="rl-acc">
+          <colgroup><col><col style="width:90px"><col style="width:90px"></colgroup>
+          <thead><tr><th>Раздел</th><th class="c">Видит</th><th class="c">Правит</th></tr></thead>
           <tbody id="rl_regs"></tbody>
         </table>
       </div>
     </div>
 
     <div class="sec">
-      <b>Справочники</b>
+      <div class="rl-head"><b>Справочники</b>
+        <span class="rl-quick"><button type="button" class="btn-sm" data-all="dicts:edit">Всё правит</button>
+          <button type="button" class="btn-sm" data-all="dicts:view">Только просмотр</button>
+          <button type="button" class="btn-sm" data-all="dicts:none">Закрыть все</button></span></div>
       <div class="tablewrap" style="margin-top:10px">
-        <table>
-          <colgroup><col style="width:55%"><col style="width:45%"></colgroup>
-          <thead><tr><th>Справочник</th><th>Доступ</th></tr></thead>
+        <table class="rl-acc">
+          <colgroup><col><col style="width:90px"><col style="width:90px"></colgroup>
+          <thead><tr><th>Справочник</th><th class="c">Видит</th><th class="c">Правит</th></tr></thead>
           <tbody id="rl_dicts"></tbody>
         </table>
       </div>

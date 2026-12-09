@@ -1,4 +1,4 @@
-"""API для других программ (напр. «Учёт ИТ отдела»): сотрудники, их заявки, полномочия и заявки категорий хранения
+"""API для других программ (напр. «Athena отдела»): сотрудники, их заявки, полномочия и заявки категорий хранения
 («Камеры» и др.) — только чтение.
 
 Доступ — по ключу, который выдаёт администратор на странице «Пользователи» → «Ключи API»:
@@ -10,7 +10,7 @@ from functools import wraps
 
 from flask import Blueprint, g, jsonify, request, url_for
 
-from ..constants import ACTIONS, AD_STATES, KINDS, PERSON_FILE_KINDS, STATUSES, STORE_ACTIONS
+from ..constants import ACTIONS, AD_STATES, KINDS, OUTCOMES, PERSON_FILE_KINDS, REFUSALS, STORE_ACTIONS
 from ..db import get_db
 from ..services import api_tokens, blank as blanks, cameras, categories as cats, orgs, persons, requests, rights
 
@@ -20,7 +20,7 @@ MAX_PER_PAGE = 500
 RIGHT_STATES = {"active": "Действует", "requested": "Заявка создана, скан не приложен", "revoking": "На удалении"}
 
 
-# Вызов из «Учёта ИТ» внутри того же процесса портала (без HTTP и ключа): метку в окружении запроса из сети
+# Вызов из «Athena» внутри того же процесса портала (без HTTP и ключа): метку в окружении запроса из сети
 # не поставить — заголовки попадают в environ только как HTTP_*.
 INTERNAL = "itngmk.internal"
 
@@ -29,7 +29,7 @@ def token_required(fn):
     @wraps(fn)
     def wrapper(*a, **kw):
         if request.environ.get(INTERNAL) is True:
-            g.api_client = dict(id=None, name="Учёт ИТ (портал)")
+            g.api_client = dict(id=None, name="Athena (портал)")
             return fn(*a, **kw)
         auth = request.headers.get("Authorization", "")
         token = auth[7:].strip() if auth.lower().startswith("bearer ") else request.headers.get("X-API-Key", "")
@@ -77,7 +77,8 @@ def _req_ref(ref):
     if not ref:
         return None
     return dict(id=ref["id"], date=_iso(ref["doc_date"]), number=ref["number"] or None, status=ref["status"],
-                status_name=STATUSES.get(ref["status"], ref["status"]), url=_link("requests.view", rid=ref["id"]))
+                status_name=requests.status_name(ref), refusal=ref.get("refusal") or None,
+                url=_link("requests.view", rid=ref["id"]))
 
 
 def _right(it):
@@ -89,7 +90,8 @@ def _right(it):
 
 
 def _resource(n):
-    out = dict(resource_id=n["resource_id"], name=n["name"], info=n["info"], permission=n["perm"])
+    out = dict(resource_id=n["resource_id"], name=n["name"], info=n["info"], permission=n["perm"],
+               outcome=n.get("outcome") or None, outcome_name=OUTCOMES.get(n.get("outcome")))
     if n.get("children"):
         out["children"] = [_resource(c) for c in n["children"]]
     return out
@@ -115,7 +117,10 @@ def _request_store(r):
                 action=r["action"], action_name=STORE_ACTIONS[r["action"]],
                 date=_iso(r["doc_date"]), number=r["number"] or None,
                 has_scan=r["status"] == "done", label=r["display_label"], author=r["author"],
-                employees=_employees(r), zones=[dict(zone_id=z["zone_id"], name=z["name"]) for z in r["zones"]],
+                refusal=r["refusal"] or None, refusal_name=REFUSALS.get(r["refusal"]),
+                refusal_note=r["refusal_note"] or None,
+                employees=_employees(r), zones=[dict(zone_id=z["zone_id"], name=z["name"], outcome=z["outcome"] or None,
+                                                     outcome_name=OUTCOMES.get(z["outcome"])) for z in r["zones"]],
                 note=r["note"] or None, created_at=_iso(r["created_at"]), updated_at=_iso(r["updated_at"]),
                 **_blank_values(r))
 
@@ -133,8 +138,10 @@ def _request_pc(r):
     return dict(id=r["id"], kind=r["kind"], kind_name=KINDS.get(r["kind"], r["kind"]),
                 action=r["action"], action_name=ACTIONS.get(r["action"], r["action"]),
                 date=_iso(r["doc_date"]), number=r["number"] or None,
-                status=r["status"], status_name=STATUSES.get(r["status"], r["status"]),
-                label=r["display_label"], author=r["author"], employees=_employees(r),
+                status=r["status"], status_name=requests.status_name(r),
+                refusal=r["refusal"] or None, refusal_name=REFUSALS.get(r["refusal"]),
+                refusal_note=r["refusal_note"] or None, label=r["display_label"], author=r["author"],
+                employees=_employees(r),
                 resources=[_resource(n) for n in r["resources"]],
                 workstations=r["workstations"],
                 approvers=r["approvers"], head=dict(position=r["head_position"], name=r["head_name"]),

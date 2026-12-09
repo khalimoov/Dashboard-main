@@ -1,5 +1,5 @@
 /* Ремонты.
-   Часть страницы «Учёт ИТ-отдела»; порядок файлов задан в web/index.html. */
+   Часть страницы «Athena-отдела»; порядок файлов задан в web/index.html. */
 "use strict";
 
 /* ================== ремонты ================== */
@@ -116,7 +116,7 @@ $("repairsBody").addEventListener("click", function(e){
 function exportRepairs(){
   var list = repairRows();
   if(!list.length){ toast("Выгружать нечего"); return; }
-  var head = ["Раздел","Инв. номер","Тип","Мастер","Поступил","Причина",
+  var head = ["Раздел","Инв. номер","Наименование","Мастер","Поступил","Причина",
               "Вернули","Что сделали","Дней","Итог"];
   var rows = list.map(function(r){
     return [(reg(r.registryId)||{}).name||"", r.inv||"", r.typeName||"", repairMasterName(r),

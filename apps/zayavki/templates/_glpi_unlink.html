@@ -1,0 +1,32 @@
+{# Окно «Отвязать заявку GLPI» (views/glpi.py: unlink_check, unlink). Сначала портал спрашивает GLPI, что сделано
+   с заявкой: ничего — удаляет её в GLPI сам (после обычного «Отвязать?»); есть действия — показывает их и спрашивает. #}
+<dialog id="glpiUnDlg" aria-labelledby="glpiUnT" class="glpi-dlg">
+  <div class="dh"><h2 style="margin:0" id="glpiUnT">Отвязать заявку GLPI № {{ r.glpi_id }}</h2><button type="button" class="btn sm ghost icon" data-close aria-label="Закрыть">✕</button></div>
+
+  <div class="db" data-step="load"><div class="muted">Проверяю заявку в GLPI…</div></div>
+
+  <div class="db" data-step="clean" hidden>
+    <p style="margin:0">В GLPI с заявкой ещё ничего не делали. Она будет <b>отвязана и удалена в GLPI</b> (в корзину — оттуда её можно восстановить).</p>
+    <div class="glpi-foot"><span></span><span class="btns"><button type="button" class="btn" data-close>Отмена</button><button type="button" class="btn danger" data-go="delete">Отвязать и удалить</button></span></div>
+  </div>
+
+  <div class="db" data-step="busy" hidden>
+    <p style="margin:0" class="warn-text"><b>С заявкой в GLPI уже работали</b> — поэтому сама она не удаляется:</p>
+    <ul class="glpi-list" data-actions style="margin:0;padding-left:26px;list-style:disc"></ul>
+    <p class="small muted" style="margin:0"><a data-url target="_blank" rel="noopener">Открыть заявку в GLPI ↗</a> — посмотрите, прежде чем удалять. Удалённая попадёт в корзину GLPI.</p>
+    <div class="glpi-foot"><button type="button" class="btn" data-close>Отмена</button>
+      <span class="btns"><button type="button" class="btn" data-go="keep" title="В GLPI заявка останется как есть">Только отвязать</button><button type="button" class="btn danger" data-go="force">Удалить в GLPI всё равно</button></span></div>
+  </div>
+
+  <div class="db" data-step="gone" hidden>
+    <p style="margin:0">В GLPI заявки № {{ r.glpi_id }} уже нет (удалена). Отвязать её от этой заявки?</p>
+    <div class="glpi-foot"><span></span><span class="btns"><button type="button" class="btn" data-close>Отмена</button><button type="button" class="btn primary" data-go="keep">Отвязать</button></span></div>
+  </div>
+
+  <div class="db" data-step="error" hidden>
+    <p style="margin:0">Не получилось проверить заявку в GLPI: <span class="err-text" data-err></span></p>
+    <p class="small muted" style="margin:0">Можно только отвязать — в GLPI заявка останется, удалите её там сами, если нужно.</p>
+    <div class="glpi-foot"><button type="button" class="btn" data-close>Отмена</button>
+      <span class="btns"><button type="button" class="btn" data-retry>Ещё раз</button><button type="button" class="btn primary" data-go="keep">Только отвязать</button></span></div>
+  </div>
+</dialog>

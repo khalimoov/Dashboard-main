@@ -1,5 +1,5 @@
 /* Учреждения и область просмотра администратора.
-   Часть страницы «Учёт ИТ-отдела»; порядок файлов задан в web/index.html. */
+   Часть страницы «Athena-отдела»; порядок файлов задан в web/index.html. */
 "use strict";
 
 /* ================== область просмотра для администратора ==================
@@ -21,25 +21,33 @@ function scopePick(list){
   if(scopeOrg === "*") return list;
   return list.filter(function(x){ return x.orgId === scopeOrg; });
 }
+/* Выбор учреждения — один, в шапке портала (#orgPick, renderOrgPick ниже). Отдельного выбора на страницах
+   больше нет: тут только держим шапку в согласии с открытым экраном. */
 function renderScopePick(){
-  var sel = $("scopeOrg");
-  var show = !!(me && me.seesAllOrgs) && orgs.length > 1 && SCOPE_VIEWS.indexOf(nav) !== -1;
-  sel.hidden = !show;
-  if(!show) return;
-  /* «Все учреждения» всегда первым: с него смотрят чаще всего */
-  sel.innerHTML = '<option value="*">Все учреждения</option>' +
-    '<option value="">Только ' + esc(orgName(orgId)) + '</option>' +
-    orgs.filter(function(o){ return o.id !== orgId; }).map(function(o){
-      return '<option value="'+esc(o.id)+'">Только '+esc(o.name)+'</option>'; }).join("");
-  sel.value = scopeOrg;
+  $("scopeOrg").hidden = true;
+  renderOrgPick();
 }
-$("scopeOrg").addEventListener("change", function(){
-  scopeOrg = $("scopeOrg").value;
-  if(scopeOrg === ""){ cross = null; renderAll(); return; }
-  /* без catch ошибка отрисовки утонет в промисе: window.onerror их не ловит */
+var SCOPE_KEY = "asset.scope";   /* «Все учреждения» помнит этот браузер */
+function scopeRemember(v){ try { localStorage.setItem(SCOPE_KEY, v); } catch(e){ /* без запоминания */ } }
+function scopeRemembered(){ try { return localStorage.getItem(SCOPE_KEY); } catch(e){ return null; } }
+/* Первый показ: кому видны все учреждения — сразу «Все учреждения», если сам не выбрал одно. */
+var scopeInit = false;
+function scopeStart(){
+  if(scopeInit) return;
+  scopeInit = true;
+  if(!(me && me.seesAllOrgs) || orgs.length < 2 || scopeRemembered() === "") return;
+  scopeOrg = "*";
   loadCross().then(renderAll)
     .catch(function(e){ toast("Сбой при показе данных: " + ((e && e.message) || e)); });
-});
+}
+function scopeAll(){
+  scopeOrg = "*"; scopeRemember("*");
+  /* сводка по всем — на дашборде, ремонтах, уведомлениях и в журнале удалений; с других экранов — на дашборд */
+  if(SCOPE_VIEWS.indexOf(nav) === -1){ nav = "dash"; rememberScreen(); }
+  /* без catch ошибка отрисовки утонет в промисе: window.onerror их не ловит */
+  return loadCross().then(renderAll)
+    .catch(function(e){ toast("Сбой при показе данных: " + ((e && e.message) || e)); });
+}
 function loadCross(){
   if(!(me && me.seesAllOrgs)) return Promise.resolve();
   return api("/api/cross").then(function(d){ cross = d; })
@@ -54,16 +62,26 @@ function orgName(id){
   var o = orgs.find(function(x){ return x.id === id; });
   return o ? o.name : "";
 }
+/* Выбор в шапке портала. Кому видны все учреждения (администратор «Учёта» или роль с правом
+   «Все учреждения: просмотр»; в портале — галочка «все учреждения» в карточке пользователя) — первым пунктом
+   «Все учреждения»: общая сводка на дашборде, ремонтах, уведомлениях и в журнале удалений. Остальные работают
+   в своём учреждении — выбора у них нет. Записи правятся всегда в одном, выбранном учреждении. */
 function renderOrgPick(){
   var sel = $("orgPick");
+  var wide = !!(me && me.seesAllOrgs) && orgs.length > 1;
   sel.hidden = orgs.length < 2;
-  sel.innerHTML = orgs.map(function(o){
+  sel.innerHTML = (wide ? '<option value="*">Все учреждения</option>' : '') + orgs.map(function(o){
     return '<option value="'+esc(o.id)+'">'+esc(o.name)+'</option>'; }).join("");
-  sel.value = orgId;
+  sel.value = (wide && scopeOrg === "*" && SCOPE_VIEWS.indexOf(nav) !== -1) ? "*" : orgId;
+  sel.title = sel.value === "*" ? "Сводка по всем учреждениям" : "Учреждение";
   $("meRole").title = orgName(orgId) ? ("Учреждение: " + orgName(orgId)) : "";
 }
 $("orgPick").onchange = function(){
-  switchOrg($("orgPick").value);
+  var v = $("orgPick").value;
+  if(v === "*"){ scopeAll(); return; }
+  scopeOrg = ""; cross = null; scopeRemember("");
+  if(v === orgId){ renderAll(); return; }
+  switchOrg(v);
 };
 function switchOrg(id){
   if(!id || id === orgId) return Promise.resolve();

@@ -1,5 +1,5 @@
 /* Раздел учёта: настройки раздела и его дашборд.
-   Часть страницы «Учёт ИТ-отдела»; порядок файлов задан в web/index.html. */
+   Часть страницы «Athena-отдела»; порядок файлов задан в web/index.html. */
 "use strict";
 
 /* ================== настройки раздела ================== */
@@ -69,7 +69,7 @@ function syncRegKind(){
 document.querySelectorAll('input[name="rgkind"]').forEach(function(el){ el.onchange = syncRegKind; });
 
 function openRegDlg(r){
-  if(!isAdmin()){ toast("Настройка разделов доступна только администратору"); return; }
+  if(!canCfgReg()){ toast("Настройка разделов доступна только администратору"); return; }
   editingReg = r ? r.id : null;
   var isNew = !r, locked = !!(r && r.builtin);
   $("dlgRegTitle").textContent = r ? ("Настройки раздела: "+r.name) : "Новый раздел учёта";
@@ -90,7 +90,7 @@ function openRegDlg(r){
     .map(function(st){ return {old:(r?st:null), cur:st}; });
   $("rg_stNew").value = "";
   syncRegKind(); renderRegStatuses();
-  $("btnRegDel").hidden = isNew || locked;
+  $("btnRegDel").hidden = isNew || !canDelReg();
   $("dlgReg").showModal();
   if(!locked) setTimeout(function(){ $("rg_name").focus(); }, 30);
 }
@@ -158,27 +158,56 @@ $("btnRegSave").onclick = function(){
   toast("Настройки сохранены");
 };
 
+/* Удаляет раздел только главный администратор портала (и заводской тоже). Пустой — сразу (справочник можно
+   забрать в другой раздел); с записями — только с переносом всего в выбранный раздел (/api/registries/delete). */
+function canDelReg(){ return !!(me && me.owner); }
+var regDelFrom = null;
 function deleteRegistry(r){
-  if(!isAdmin()){ toast("Удаление разделов доступно только администратору"); return; }
-  if(r.builtin){ toast("Это заводской раздел — удалить его нельзя"); return; }
+  if(!canDelReg()){ toast("Удалять разделы может только главный администратор"); return; }
   if(cfg.registries.length<=1){ toast("Это последний раздел — удалить нельзя"); return; }
-  var doomed = regItems(r.id), cCnt = regCats(r.id).length, tCnt = regTypes(r.id).length;
-  if(!confirm("Удалить раздел «"+r.name+"»?"+
-    "\nБудет удалено: записей "+doomed.length+", категорий "+cCnt+", типов "+tCnt+"."+
-    "\nДействие необратимо.")) return;
-  var subIds = regSubs(r.id).map(function(x){ return x.id; });
-  var typeIds = regTypes(r.id).map(function(x){ return x.id; });
-  cfg.specs = cfg.specs.filter(function(sp){
-    return subIds.indexOf(sp.subcategoryId)===-1 && typeIds.indexOf(sp.typeId)===-1; });
-  cfg.types = cfg.types.filter(function(x){ return rid(x)!==r.id; });
-  cfg.subcategories = cfg.subcategories.filter(function(x){ return rid(x)!==r.id; });
-  cfg.categories = cfg.categories.filter(function(x){ return rid(x)!==r.id; });
-  cfg.ipPools.forEach(function(x){ if(x.registryId===r.id){ x.registryId=""; x.categoryId=""; } });
-  cfg.registries = cfg.registries.filter(function(x){ return x.id!==r.id; });
-  if(curReg===r.id){ curReg = cfg.registries[0].id; resetRegState(); }
-  saveCfg(); deleteItems(doomed, "Удалён раздел «" + r.name + "»");
-  toast("Раздел удалён");
+  regDelFrom = r;
+  var sup = r.kind==="supplies";
+  var n = sup ? 0 : regItems(r.id).length;
+  var cCnt = regCats(r.id).length, tCnt = regTypes(r.id).length;
+  var mCnt = (cfg.models||[]).filter(function(m){ return m.registryId===r.id; }).length;
+  var dict = cCnt + tCnt + mCnt;
+  var targets = cfg.registries.filter(function(x){ return x.id!==r.id && x.kind!=="supplies"; });
+  $("rd_name").textContent = (r.icon||"▣") + " " + r.name + (r.builtin ? " (заводской)" : "");
+  $("rd_what").textContent = sup
+    ? "Раздел склада расходных материалов. Приход и выдача материалов останутся в базе и снова появятся, если завести такой раздел заново."
+    : "Записей: " + n + " · категорий: " + cCnt + " · типов: " + tCnt + " · моделей: " + mCnt + ".";
+  $("rd_intoWrap").hidden = sup || (!n && !dict) || !targets.length;
+  $("rd_intoLbl").textContent = n ? "Куда перенести всё из раздела (обязательно)" : "Перенести справочник в";
+  $("rd_into").innerHTML = (n ? '<option value="">— выберите раздел —</option>'
+                              : '<option value="">— не переносить, удалить вместе с разделом —</option>') +
+    targets.map(function(x){ return '<option value="'+esc(x.id)+'">'+esc((x.icon||"▣")+" "+x.name)+'</option>'; }).join("");
+  $("rd_hint").textContent = n
+    ? "Записи переедут со всеми данными (сотрудник, история, ремонты, прикреплённое), как кнопкой «В другой раздел»: "+
+      "категории, типы, характеристики и модели заведутся в выбранном разделе, если их там нет. Потом раздел удалится."
+    : (sup ? "" : "Раздел пустой — записей в нём нет.");
+  $("rd_err").textContent = (n && !targets.length) ? "Перенести записи некуда: в учреждении нет другого раздела оборудования." : "";
+  $("btnRdOk").disabled = !!(n && !targets.length);
+  $("dlgRegDel").showModal();
 }
+$("btnRdCancel").onclick = function(){ $("dlgRegDel").close(); };
+$("btnRdOk").onclick = function(){
+  var r = regDelFrom; if(!r) return;
+  var into = $("rd_intoWrap").hidden ? "" : $("rd_into").value;
+  var n = r.kind==="supplies" ? 0 : regItems(r.id).length;
+  if(n && !into){ $("rd_err").textContent = "Выберите раздел, куда перенести записи"; return; }
+  $("btnRdOk").disabled = true; $("rd_err").textContent = "";
+  api("/api/registries/delete", {registryId:r.id, intoId:into}).then(function(j){
+    $("dlgRegDel").close();
+    if(curReg===r.id){
+      curReg = into || (cfg.registries.find(function(x){ return x.id!==r.id; })||{}).id || "";
+      resetRegState();
+    }
+    toast("Раздел «" + j.name + "» удалён" + (j.into ? " — записей перенесено в «" + j.into + "»: " + j.moved : ""));
+    return loadState();
+  }).catch(function(e){
+    $("rd_err").textContent = "Не удалено" + (e && e.message ? " — " + e.message : apiWhy(e));
+  }).then(function(){ $("btnRdOk").disabled = false; });
+};
 $("btnRegDel").onclick = function(){
   var r = cfg.registries.find(function(x){ return x.id===editingReg; }); if(!r) return;
   $("dlgReg").close();

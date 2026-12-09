@@ -13,15 +13,18 @@
         </div>
         <div class="card pad" id="supAddCard" hidden style="margin-bottom:14px">
           <h2>Приход материала</h2>
+          <!-- номенклатурный — основное поле: знакомый номер сам заполняет материал, единицу, стоимость и модели -->
           <div class="grid2">
+            <div class="field"><label for="supSku">Номенклатурный номер</label>
+              <input id="supSku" inputmode="numeric" list="supSkus" autocomplete="off" placeholder="как в накладной: 0091220">
+              <datalist id="supSkus"></datalist>
+              <div class="note" id="supSkuHint" style="margin:3px 0 0;min-height:14px"></div></div>
             <div class="field"><label for="supName">Материал</label>
               <input id="supName" list="supNames" autocomplete="off"
                      placeholder="Например: Чернила Epson 664 чёрные">
               <datalist id="supNames"></datalist></div>
             <div class="field"><label for="supQty">Количество</label>
               <input id="supQty" type="number" min="1" step="1" value="1"></div>
-            <div class="field"><label for="supSku">Номенклатурный</label>
-              <input id="supSku" inputmode="numeric" placeholder="как в накладной: 0091220"></div>
             <div class="field"><label for="supCost">Стоимость</label>
               <input id="supCost" inputmode="decimal" placeholder="цена за единицу"></div>
             <div class="field"><label for="supDate">Дата поступления</label>
@@ -29,9 +32,9 @@
             <div class="field"><label for="supUnit">Единица</label>
               <select id="supUnit"></select></div>
             <div class="field"><label for="supModel">Модели</label>
-              <div class="row" style="gap:6px">
-                <select id="supModel" style="flex:1"></select>
-                <button class="btn-sm" id="btnSupModelAdd" title="Добавить модель к материалу">+</button>
+              <div class="row pick-add">
+                <select id="supModel"></select>
+                <button class="btn-primary btn-plus" id="btnSupModelAdd" title="Добавить модель к материалу">+</button>
               </div>
               <div class="chips" id="supModelList"></div>
               <label class="chk"><input type="checkbox" id="supNoModel"> Без модели</label></div>

@@ -1,0 +1,13 @@
+{% extends "tasks/base.html" %}
+{% from "tasks/_macros.html" import av with context %}
+{% block content %}
+<div class="tk-head">
+  <div class="tk-title">{{ av(person, 'l') }}<div><h1>{{ person.name }}</h1><div class="muted tk-small">{{ person.position }}{% if person.position %} · {% endif %}{{ person.login }} · прикреплённые заявки и задачи</div></div></div>
+  <span class="tk-fill"></span>
+  <button type="button" class="btn sm" data-act="new-request" data-assignee="{{ person.id }}">Заявка на сотрудника</button>
+  <button type="button" class="btn primary sm" data-act="new">Задача на сотрудника</button>
+</div>
+<div class="tk-bar" id="tkBar"></div>
+<div id="tkList" class="tk-list" data-mode="staff" data-staff="{{ person.id }}" data-group="state"><div class="tk-loading">Загрузка…</div></div>
+{% endblock %}
+{% block scripts %}<script>TK.listPage(document.getElementById('tkList'));</script>{% endblock %}

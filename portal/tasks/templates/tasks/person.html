@@ -1,0 +1,11 @@
+{% extends "tasks/base.html" %}
+{% block content %}
+<div class="tk-head">
+  <div class="tk-title"><span class="ps-av tk-av l ps-c{{ p.id % 8 }}" aria-hidden="true">{{ (p.name.split()[:2] | map('first') | join('')) | upper }}</span>
+    <div><h1>{{ p.name }}</h1><div class="muted tk-small">{{ p.position }}{% if p.position and p.department %} · {% endif %}{{ p.department }} · {{ p.login }}{% if not p.active %} · <b>учётка отключена</b>{% endif %}</div></div></div>
+  <button type="button" class="btn primary sm" data-act="new" data-requester="{{ p.id }}" data-requester-name="{{ p.name }}">Задача для сотрудника</button>
+</div>
+<div class="tk-bar" id="tkBar"></div>
+<div id="tkList" class="tk-list" data-mode="person" data-requester="{{ p.id }}" data-group="state"><div class="tk-loading">Загрузка…</div></div>
+{% endblock %}
+{% block scripts %}<script>TK.listPage(document.getElementById('tkList'));</script>{% endblock %}

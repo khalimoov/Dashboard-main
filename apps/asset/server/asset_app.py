@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Сервер «Учёт ИТ-отдела» внутри портала IT-NGMK: открывается по /asset/.
+Сервер «Athena-отдела» внутри портала IT-NGMK: открывается по /asset/.
 
 Вход, пароли, пользователи, учреждения и подключение к AD — в портале (пакет portal): здесь пользователь —
 это профиль (staff) с ролью, а кто вошёл, узнаём по общей cookie единого входа (portal.sso).
@@ -41,15 +41,27 @@ import webpage
 import netscan
 import docscan
 import zayavki_link as zayavki
-from portal import shell, slowlog, sso
+from portal import shell, slowlog, sso, version
 from portal.security import CSP, same_origin
-
-# Версия сборки. Должна совпадать с UI_BUILD в web/static/js/core.js: если файлы
-# обновили, а сервер не перезапустили, приложение об этом само скажет.
-APP_BUILD = "0.7"
 
 BASE = Path(__file__).resolve().parent
 ROOT = BASE.parent
+
+
+def _static_key():
+    """Отпечаток файлов страницы (web/): меняется с любой правкой CSS/JS/разметки."""
+    h = hashlib.sha1()
+    for f in sorted((ROOT / "web").rglob("*")):
+        if f.is_file():
+            st = f.stat()
+            h.update(("%s:%d:%d" % (f.relative_to(ROOT).as_posix(), st.st_size, int(st.st_mtime))).encode())
+    return h.hexdigest()[:8]
+
+
+# Своей версии у Athena нет — версия одна на весь портал (portal/version.py, файл VERSION).
+# APP_BUILD — ключ сборки страницы: версия портала + отпечаток файлов. Идёт в ?v= у CSS/JS (кэш за NPM
+# сбрасывается с любой правкой) и в /api/state: вкладка, открытая до перезапуска, видит «обновите страницу».
+APP_BUILD = version.NUMBER + "-" + _static_key()
 
 
 # ------------------------------------------------------------------ настройки
@@ -73,6 +85,16 @@ def portal_guard():
     if request.method in ("POST", "PUT", "PATCH", "DELETE") and not same_origin():
         return jsonify({"error": "csrf", "message": "Запрос отклонён: он пришёл не со страницы сайта. "
                                                     "Обновите страницу и повторите."}), 403
+    # учреждение, где в карточке пользователя портала «только смотреть», — ничего не меняется (выбрать другое — можно)
+    if request.method in ("POST", "PUT", "PATCH", "DELETE") and request.path.startswith("/api/")             and request.path not in ("/api/org/select",):
+        user = current_user()
+        acc = (user or {}).get("orgAccess")
+        if user and acc is not None:
+            oid = current_org(user)
+            if acc.get(oid) == "view":
+                return jsonify({"error": "forbidden", "message": "В этом учреждении у вас только просмотр — работать "
+                                                                 "здесь может тот, кому это открыто в карточке "
+                                                                 "пользователя портала."}), 403
 
 
 @app.after_request
@@ -196,19 +218,26 @@ _DICT_EDIT = {"@employees": "edit", "@warehouses": "edit", "@divisions": "edit",
 # (id, название, описание, галочки, уровень разделов, сортировка, прочие строки доступа)
 SEED_ROLES = [
     ("role_admin", "Администратор", "Полный доступ ко всему", ["admin"], "edit", 0, {}),
-    ("role_master", "Мастер", "Ремонтирует технику: принимает и возвращает",
-     [], "edit", 1, {"@transfers": "edit"}),
+    ("role_master", "Мастер", "Права как у «Сотрудника ИТ» + в списке мастеров при ремонте («TO DO»)",
+     [], "edit", 1, dict(_DICT_EDIT, **{"@transfers": "edit"})),
     ("role_it", "Сотрудник ИТ", "Ведёт учёт, отправляет в ремонт",
      [], "edit", 2, dict(_DICT_EDIT, **{"@transfers": "edit"})),
     ("role_view", "Только просмотр", "Видит данные, ничего не меняет", [], "view", 3, {}),
 ]
 
 SEED_REGISTRIES = [
-    ("equipment", "ПК и сетевое оборудование", "▣", "assets", 0),
-    ("ipphone",   "IP-телефоны",                "☎", "assets", 1),
-    ("supplies",  "Расходные материалы",        "❏", "supplies", 2),
-    ("radio",     "Рации",                      "≈", "assets", 3),
+    ("equipment", "ПК",                         "▣", "assets", 0),
+    ("orgtech",   "Оргтехника",                 "⎙", "assets", 1),
+    ("network",   "Сетевое оборудование",       "⇆", "assets", 2),
+    ("server",    "Серверное оборудование",     "▦", "assets", 3),
+    ("ipphone",   "IP-телефоны",                "☎", "assets", 4),
+    ("supplies",  "Расходные материалы",        "❏", "supplies", 5),
+    ("radio",     "Рации",                      "≈", "assets", 6),
 ]
+# 30.11.2026: «ПК и сетевое оборудование» разделён — записи остались в «ПК» (id equipment),
+# рядом — оргтехника, сетевое и серверное; права ролей на них — как были на прежнем разделе
+SPLIT_FROM = "equipment"
+SPLIT_NEW = ("orgtech", "network", "server")
 # «На списание» — техника ждёт решения комиссии, месяцами; списанной её
 # называть ещё нельзя, а в эксплуатации её уже нет.
 DEF_STATUSES = ["В эксплуатации", "На складе", "В ремонте", "Готово к эксплуатации",
@@ -219,8 +248,9 @@ DEF_UNITS = ["шт", "компл", "уп", "л", "мл", "кг", "м"]
 
 # ------------------------------------------------------------------ номера в учёте
 # Номер бывает двух видов: номенклатурный — 7 цифр, общий для одинаковых единиц,
-# и инвентарный — 10 цифр, свой у каждой. Одинаковые номенклатурные различаем
-# хвостом «/2», «/3»… — его дописывает сервер, а не человек.
+# и инвентарный — 10 цифр, свой у каждой. Единицы с номенклатурным номером
+# различаем хвостом «/1», «/2»…: без хвоста сервер дописывает следующий за самым
+# большим (дыры от удалённых не занимаем), свой хвост можно вписать и вручную.
 NOM_LEN, INV_LEN = 7, 10
 
 def inv_base(inv):
@@ -252,11 +282,21 @@ def inv_problem(inv):
     return ""
 
 
-def next_inv(cur, org_id, inv, skip_id=None):
-    """Номенклатурный номер, который уже есть в учреждении, получает хвост /2, /3…
+def inv_tail(inv):
+    """Хвост «/N» номера числом (нет хвоста — None)."""
+    s = (inv or "").strip()
+    i = s.rfind("/")
+    return int(s[i + 1:]) if i > 0 and s[i + 1:].isdigit() else None
 
-    Первая единица остаётся с голым номером, инвентарные (10 цифр) не трогаем.
-    Считаем по всем разделам учреждения: номенклатура одна на всё предприятие.
+
+def next_inv(cur, org_id, inv, skip_id=None):
+    """Номер единицы с номенклатурным номером — всегда с хвостом: 1888221/1, /2, /3…
+
+    Без хвоста — следующий за самым большим уже выданным (удалили /3 из /1…/5 —
+    новая получит /6, а не /3). Свой хвост («1888221/7») остаётся, если он свободен;
+    занят — ошибка с подсказкой. Старый номер без хвоста считается «/1».
+    Инвентарные (10 цифр) не трогаем. Считаем по всем разделам учреждения:
+    номенклатура одна на всё предприятие.
     """
     base = inv_base(inv)
     if not (base.isdigit() and len(base) == NOM_LEN):
@@ -265,12 +305,38 @@ def next_inv(cur, org_id, inv, skip_id=None):
                     where r.org_id = %s and i.id is distinct from %s
                       and (i.inv = %s or i.inv like %s)""",
                 (org_id, skip_id, base, base + "/%"))
-    top = 0
+    used = set()
     for row in cur.fetchall():
-        tail = row["inv"][len(base) + 1:]
-        n = int(tail) if tail.isdigit() else 1
-        top = max(top, n)
-    return base if top == 0 else "%s/%d" % (base, top + 1)
+        t = inv_tail(row["inv"]) if row["inv"] != base else 1
+        if t is not None:
+            used.add(t)
+    want = inv_tail(inv)
+    if want is not None:
+        if want < 1:
+            raise ValueError("После «/» — номер единицы с 1: %s/1, %s/2…" % (base, base))
+        if want in used:
+            raise ValueError("Номер %s/%d уже есть в учреждении. Оставьте %s без «/цифры» — "
+                             "номер выдастся сам: %s/%d" % (base, want, base, base, max(used) + 1))
+        return "%s/%d" % (base, want)
+    return "%s/%d" % (base, max(used, default=0) + 1)
+
+
+def nom_tail_one(cur):
+    """Один раз: единицы с номенклатурным номером без хвоста получают «/1» (как и новые), в истории — запись."""
+    cur.execute("select value from setting where key = 'nom_tail_one'")
+    if cur.fetchone():
+        return
+    cur.execute(r"""select i.id, i.inv from item i join registry r on r.id = i.registry_id
+                     where i.inv ~ '^[0-9]{7}$'
+                       and not exists (select 1 from item x join registry rx on rx.id = x.registry_id
+                                        where rx.org_id = r.org_id and x.inv = i.inv || '/1')""")
+    today = datetime.date.today().strftime("%d.%m.%Y")
+    for r in cur.fetchall():
+        cur.execute("update item set inv = %s where id = %s", (r["inv"] + "/1", r["id"]))
+        cur.execute("insert into item_history (item_id, d, t, who) values (%s, %s, %s, %s)",
+                    (r["id"], today, "Номер %s → %s/1: номенклатурные номера теперь всегда с «/1»" % (r["inv"], r["inv"]),
+                     "портал"))
+    cur.execute("insert into setting (key, value) values ('nom_tail_one', '1') on conflict (key) do nothing")
 
 
 def perms_of(row) -> set:
@@ -327,8 +393,17 @@ ORG_COOKIE = "asset_it_org"
 
 
 def sees_all_orgs(user):
-    """Кому видны все учреждения: администратору и начальнику с правом просмотра."""
+    """Кому видна сводка «Все учреждения»: тем, кому в карточке пользователя портала открыты все учреждения
+    (или роль даёт это право — org.viewall / org.manage)."""
     p = user["perms"]
+    acc = user.get("orgAccess")
+    if acc is not None:
+        with db() as conn, conn.cursor() as cur:
+            cur.execute("select id from org")
+            every = {r["id"] for r in cur.fetchall()}
+        if every and every <= set(acc):
+            return True
+        return "org.viewall" in p or "org.manage" in p
     return "admin" in p or "org.viewall" in p or "org.manage" in p
 
 
@@ -339,7 +414,11 @@ def orgs_of(user):
     Администратору и тем, кому выдано «видеть все учреждения», видны все.
     """
     with db() as conn, conn.cursor() as cur:
-        if sees_all_orgs(user):
+        acc = user.get("orgAccess")
+        if acc is not None and not ({"org.viewall", "org.manage"} & set(user["perms"])):
+            # открытые в карточке пользователя портала (одни права на все разделы)
+            cur.execute("select * from org where id = any(%s) order by sort, name", (list(acc),))
+        elif sees_all_orgs(user):
             cur.execute("select * from org order by sort, name")
         else:
             cur.execute("""select o.* from org o
@@ -356,9 +435,19 @@ def current_org(user, orgs=None):
     """
     orgs = orgs if orgs is not None else orgs_of(user)
     ids = [o["id"] for o in orgs]
+    # учреждение — общее для портала IT-NGMK (portal/orgpref.py: выбрали в шапке любого раздела), иначе своё
+    try:
+        from portal import orgpref
+        pref = orgpref.app_id(request, "asset")
+    except ImportError:  # «Учёт» без портала
+        pref = None
+    if pref and pref in ids:
+        return pref
     want = request.cookies.get(ORG_COOKIE)
     if want and want in ids:
         return want
+    if user and user.get("org_id") in ids:  # основное учреждение человека
+        return user["org_id"]
     return ids[0] if ids else None
 
 
@@ -370,6 +459,12 @@ def can(user, code: str) -> bool:
     return code in user["perms"]
 
 
+def reg_base(registry_id: str) -> str:
+    """Исходное имя раздела: «org_ff594d31_equipment» -> «equipment». Учреждение — «org_<код>» (с «_»),
+    а в id самих разделов «_» не бывает (заводские и uid()), поэтому имя — последняя часть."""
+    return (registry_id or "").rsplit("_", 1)[-1]
+
+
 def reg_level(user, registry_id: str) -> str:
     """view | edit — уровень доступа к разделу; решает только роль.
 
@@ -378,16 +473,21 @@ def reg_level(user, registry_id: str) -> str:
     Править чужое учреждение можно только с org.editall.
     """
     if "admin" in user["perms"]:
-        return "edit"
+        acc = user.get("orgAccess")
+        return "view" if acc is not None and acc.get(reg_org_of(registry_id)) == "view" else "edit"
     lvl = user["reg_access"].get(registry_id)
     if lvl is None:
-        base = registry_id.split("_", 1)[1] if "_" in registry_id else registry_id
-        lvl = user["reg_access"].get(base, "none")
+        lvl = user["reg_access"].get(reg_base(registry_id), "none")
     # разделы учёта видят все: «нет доступа» здесь значит просмотр
     if lvl not in ("view", "edit"):
         lvl = "view"
-    # чужое учреждение: смотреть можно с org.viewall, править — только с org.editall
-    if lvl == "edit" and reg_org_of(registry_id) != (user.get("org_id") or ""):
+    # учреждение раздела: в карточке пользователя портала «только смотреть» — просмотр; «работать» — по роли;
+    # не указано (или без портала) — как раньше: своё учреждение по роли, чужое — только с org.editall
+    ro = reg_org_of(registry_id)
+    acc = user.get("orgAccess")
+    if lvl == "edit" and acc is not None and ro in acc:
+        return lvl if acc[ro] == "work" else "view"
+    if lvl == "edit" and ro != (user.get("org_id") or ""):
         if "org.editall" not in user["perms"]:
             return "view"
     return lvl
@@ -397,14 +497,14 @@ def reg_level(user, registry_id: str) -> str:
 
 def current_user():
     """Вошедший (по cookie единого входа портала) и его профиль в «Учёте»: роль, права, учреждение.
-    None — не вошёл или «Учёт ИТ» ему не открыт."""
+    None — не вошёл или «Athena» ему не открыт."""
     ident = sso.identity(request)
     if not ident or ident["must_change_password"]:  # сначала — свой пароль (портал сам отправит на его смену)
         return None
     with db() as conn, conn.cursor() as cur:
         cur.execute("""
             select st.id, st.full_name, st.position, st.login, st.is_master, st.active, st.role_id, st.org_id,
-                   r.name as role_name, r.perms, r.reg_access
+                   st.all_orgs, r.name as role_name, r.perms, r.reg_access
               from staff st
               left join role r on r.id = st.role_id
              where st.core_user_id = %s and st.active
@@ -416,9 +516,17 @@ def current_user():
         "id": row["id"], "name": ident["name"], "position": row["position"],
         "login": ident["login"], "isMaster": row["is_master"],
         "roleId": row["role_id"], "roleName": row["role_name"] or "",
-        "perms": perms_of(row), "reg_access": reg_access_of(row),
+        # учреждения и как в них работать — из карточки пользователя портала (одни права на все разделы)
+        # общая роль «Руководитель» (портал): права администратора, но без настроек — пользователей ИТ и ролей,
+        # подключения к AD/LDAP и учреждений (LEAD_DENY; LDAP-маршруты с «admin» — ещё и no_lead)
+        "perms": perms_of(row) - (LEAD_DENY if _is_lead(ident) else set()), "reg_access": reg_access_of(row),
+        "lead": _is_lead(ident), "orgAccess": sso.app_org_access(ident, "asset"),
         "org_id": row.get("org_id") or "",
         "portalAdmin": bool(ident["is_admin"]),
+        # главный администратор портала: только он удаляет разделы «Athena» (/api/registries/delete)
+        "owner": bool(ident.get("is_owner") and ident["is_admin"]),
+        # ремонты ведутся в «TO DO» (portal/tasks): ссылка «Ремонты» ведёт туда, если раздел открыт
+        "canTasks": bool(ident["is_admin"] or ident.get("is_lead") or ident.get("can_tasks")),
     }
 
 
@@ -426,7 +534,7 @@ def _unauth():
     """Не вошёл в портал — 401 (страница уведёт на вход); вошёл, но «Учёт» не открыт — 403."""
     ident = sso.identity(request)
     if ident and not ident["must_change_password"]:
-        return jsonify({"error": "no_access", "message": "Приложение «Учёт ИТ» вам не открыто — доступ выдаёт "
+        return jsonify({"error": "no_access", "message": "Приложение «Athena» вам не открыто — доступ выдаёт "
                                                           "администратор портала"}), 403
     return jsonify({"error": "not_authenticated"}), 401
 
@@ -452,6 +560,24 @@ def need_view_all(fn):
         if not sees_all_orgs(user):
             return jsonify({"error": "forbidden", "need": "org.viewall"}), 403
         request.user = user
+        return fn(*a, **kw)
+    return wrapper
+
+
+LEAD_DENY = {"staff.view", "staff.manage", "ad.view", "ad.sync", "org.manage"}
+
+
+def _is_lead(ident):
+    return bool(ident.get("is_lead") and not ident.get("is_admin"))
+
+
+def no_lead(fn):
+    """Настройка (подключение LDAP) — руководителю закрыта, хоть у него и есть «admin»."""
+    @functools.wraps(fn)
+    def wrapper(*a, **kw):
+        user = current_user()
+        if user and user.get("lead"):
+            return jsonify({"error": "forbidden", "message": "Настройки «Athena» руководителю закрыты"}), 403
         return fn(*a, **kw)
     return wrapper
 
@@ -493,7 +619,7 @@ def apply_migrations():
             conn.execute("create schema asset")
         if conn.execute("select to_regclass('staff') as t").fetchone()["t"] is None:
             conn.execute((BASE / "schema.sql").read_text(encoding="utf-8"))
-            print("  «Учёт ИТ»: таблицы созданы (schema.sql)")
+            print("  «Athena»: таблицы созданы (schema.sql)")
     folder = BASE / "migrations"
     if not folder.exists():
         return
@@ -503,6 +629,21 @@ def apply_migrations():
                 conn.execute(f.read_text(encoding="utf-8"))
         except Exception as e:
             print("  миграция %s: %s" % (f.name, e))
+    # одинаковые подразделения и отделы (разные кавычки, «.» в конце) — в одно; каждое учреждение отдельно,
+    # чтобы сбой в одном не мешал остальным и запуску
+    try:
+        with db() as conn:
+            orgs = [r["id"] for r in conn.execute("select id from org").fetchall()]
+    except Exception as e:
+        print("  объединение подразделений: %s" % e)
+        orgs = []
+    for oid in orgs:
+        try:
+            with db() as conn, conn.cursor() as cur:
+                for line in adsync.dedupe(cur, oid):
+                    print("  «Athena»: " + line)
+        except Exception as e:
+            print("  объединение подразделений (%s): %s" % (oid, e))
 
 
 def seed():
@@ -528,7 +669,10 @@ def seed():
                 on conflict (id) do nothing
             """, (rid, name, descr, json.dumps(perms), json.dumps(access), sort))
 
+        gone = deleted_regs(cur)        # удалённые главным администратором заводские разделы не возвращаем
         for rid, name, icon, kind, sort in SEED_REGISTRIES:
+            if rid in gone:
+                continue
             statuses = [] if kind == "supplies" else DEF_STATUSES
             cur.execute("""
                 insert into registry (id, name, icon, kind, builtin, statuses, layout, sort, org_id)
@@ -542,13 +686,21 @@ def seed():
         """, (json.dumps(DEF_UNITS),))
 
         migrate_roles(cur)
+        master_like_it(cur)
+        split_roles(cur)
+        nom_tail_one(cur)
+        # разовые шаги обновления — каждый в своей точке сохранения: сбой одного (неожиданные данные на сервере)
+        # не роняет запуск портала — шаг откатывается, ошибка в журнале, остальное работает как раньше
+        for step in (split_equipment, equipment_is_pc, personal_roles):
+            try:
+                with conn.transaction():
+                    step(cur)
+            except Exception:  # noqa: BLE001
+                traceback.print_exc()
+                print("  разовый шаг «%s» не выполнен — портал работает дальше, нужно разобраться" % step.__name__)
 
-        # Учётную запись администратора не выдумываем: пока в базе нет ни одного
-        # логина, страница показывает экран первого запуска, и администратор
-        # сам задаёт себе логин и пароль (/api/setup).
-        if not has_accounts(cur):
-            print("\n  Учётных записей ещё нет: откройте страницу в браузере и задайте")
-            print("  логин и пароль администратора на экране первого запуска.")
+        # Вход и учётные записи — в портале (portal.sso): доступ в «Учёт» выдаёт администратор портала,
+        # главному администратору — сам (portal.orgs.ensure_owner). Своего экрана первого запуска больше нет.
 
 
 # ------------------------------------------------------------------ чтение состояния
@@ -557,6 +709,155 @@ def seed():
 _LEGACY = {"ledger.edit", "registry.manage", "ip.manage", "docs.scan", "supply.receive",
            "supply.issue", "repair.send", "repair.close", "repair.assign", "item.writeoff",
            "dict.edit", "users.manage"}
+
+
+def master_like_it(cur):
+    """Один раз: роль «Мастер» получает те же права, что «Сотрудник ИТ» (отличие — только список мастеров
+    при ремонте в «TO DO»). Дальше права ролей правят в «Роли и доступ» — повторно не перезаписываем."""
+    cur.execute("select value from setting where key = 'master_like_it'")
+    if cur.fetchone():
+        return
+    cur.execute("select perms, reg_access from role where id = 'role_it'")
+    it = cur.fetchone()
+    if it:
+        cur.execute("""update role set perms = %s, reg_access = %s, descr = %s where id = 'role_master'""",
+                    (json.dumps(it["perms"] or []), json.dumps(it["reg_access"] or {}),
+                     "Права как у «Сотрудника ИТ» + в списке мастеров при ремонте («TO DO»)"))
+        cur.execute("update staff set is_master = (role_id = 'role_master')")
+    cur.execute("insert into setting (key, value) values ('master_like_it', '1') on conflict (key) do nothing")
+
+
+REG_DELETED = "registry_deleted"
+
+
+def deleted_regs(cur):
+    """id разделов, удалённых главным администратором (/api/registries/delete): заводские не заводятся заново при
+    запуске, а устаревшая вкладка не вернёт раздел, сохранив настройки (/api/cfg)."""
+    cur.execute("select value from setting where key = %s", (REG_DELETED,))
+    r = cur.fetchone()
+    v = r["value"] if r else []
+    if isinstance(v, str):
+        try:
+            v = json.loads(v)
+        except ValueError:
+            v = []
+    return set(v) if isinstance(v, list) else set()
+
+
+def split_equipment(cur):
+    """Один раз (30.11.2026): раздел «ПК и сетевое оборудование» — на четыре: «ПК» (прежний раздел со всеми
+    записями, справочниками и моделями), «Оргтехника», «Сетевое оборудование», «Серверное оборудование» —
+    в каждом учреждении. Права ролей на новые разделы — как на прежний; порядок разделов — как в SEED_REGISTRIES."""
+    cur.execute("select value from setting where key = 'equipment_split'")
+    if cur.fetchone():
+        return
+    _REG_ORG.clear()
+    seed = {rid: (name, icon, kind, sort) for rid, name, icon, kind, sort in SEED_REGISTRIES}
+    cur.execute("select id, org_id, name from registry where id = %s or id like %s", (SPLIT_FROM, r"%\_" + SPLIT_FROM))
+    for r in cur.fetchall():
+        prefix = r["id"][:-len(SPLIT_FROM)]          # "" или "<учреждение>_"
+        if r["name"] == "ПК и сетевое оборудование":
+            cur.execute("update registry set name = %s where id = %s", (seed[SPLIT_FROM][0], r["id"]))
+        for rid in SPLIT_NEW:
+            name, icon, kind, sort = seed[rid]
+            cur.execute("""insert into registry (id, name, icon, kind, builtin, statuses, layout, sort, org_id)
+                           values (%s,%s,%s,%s,true,%s,%s,%s,%s) on conflict (id) do nothing""",
+                        (prefix + rid, name, icon, kind, json.dumps(DEF_STATUSES), json.dumps(DEF_LAYOUT), sort, r["org_id"]))
+        for rid, (name, icon, kind, sort) in seed.items():
+            cur.execute("update registry set sort = %s where id = %s", (sort, prefix + rid))
+    cur.execute("select id, descr, reg_access from role")
+    for ro in cur.fetchall():
+        acc = dict(ro["reg_access"] or {})
+        for k, lvl in list(acc.items()):
+            if k == SPLIT_FROM or k.endswith("_" + SPLIT_FROM):
+                for rid in SPLIT_NEW:
+                    acc.setdefault(k[:-len(SPLIT_FROM)] + rid, lvl)
+        descr = (ro["descr"] or "").replace("ПК и сетевое оборудование", "ПК, оргтехника, сетевое и серверное оборудование")
+        cur.execute("update role set reg_access = %s, descr = %s where id = %s", (json.dumps(acc), descr, ro["id"]))
+    cur.execute("insert into setting (key, value) values ('equipment_split', '1') on conflict (key) do nothing")
+
+
+# Права в «Athena» выдаются в карточке пользователя портала — у каждого свои (галочки по разделам), своих ролей
+# внутри «Athena» больше нет. Технически это та же таблица role: у каждого пользователя своя строка role_u_<staff>,
+# её и читают все проверки (reg_level, perms_of). «Администратор» (role_admin) — общая, для администратора портала.
+PERSONAL = "role_u_"
+
+
+def personal_role_id(staff_id):
+    return PERSONAL + staff_id
+
+
+def personal_role_name(full_name, staff_id):
+    """Название строки прав — уникальное (role_name_key): тёзки (два «Мавлонов Д.А.» — старая и новая запись) не
+    сталкиваются, поэтому с номером сотрудника ИТ."""
+    return "Права: %s · %s" % ((full_name or "").strip() or "—", staff_id)
+
+
+def personal_roles(cur):
+    """Один раз (30.11.2026): каждому пользователю с общей ролью («Программист», «Мастер»…) — своя строка прав с
+    теми же правами; дальше права правятся только в карточке пользователя портала."""
+    cur.execute("select value from setting where key = 'personal_roles'")
+    if cur.fetchone():
+        return
+    cur.execute(r"""select s.id, s.full_name, r.perms, r.reg_access from staff s join role r on r.id = s.role_id
+                     where s.role_id <> 'role_admin' and s.role_id not like 'role\_u\_%'""")
+    for st in cur.fetchall():
+        rid = personal_role_id(st["id"])
+        cur.execute("""insert into role (id, name, descr, perms, reg_access, builtin, sort)
+                       values (%s, %s, 'Права из карточки пользователя портала', %s, %s, false, 100)
+                       on conflict (id) do nothing""",
+                    (rid, personal_role_name(st["full_name"], st["id"]), json.dumps(st["perms"] or []),
+                     json.dumps(st["reg_access"] or {})))
+        cur.execute("update staff set role_id = %s where id = %s", (rid, st["id"]))
+    cur.execute("insert into setting (key, value) values ('personal_roles', '1') on conflict (key) do nothing")
+
+
+def equipment_is_pc(cur):
+    """Один раз (после V1.0.0): прежний раздел «ПК и сетевое оборудование» (id equipment и «<учреждение>_equipment»)
+    называется «ПК» — с любым прежним написанием («…сетевые оборудование» и т. п.), даже если split_equipment
+    уже прошёл и не узнал название. Записи, справочники и модели в нём не трогаются."""
+    cur.execute("select value from setting where key = 'equipment_is_pc'")
+    if cur.fetchone():
+        return
+    _REG_ORG.clear()
+    cur.execute(r"""update registry set name = %s
+                     where (id = %s or id like %s) and lower(name) like %s""",
+                ("ПК", SPLIT_FROM, r"%\_" + SPLIT_FROM, "%сет%"))
+    cur.execute("insert into setting (key, value) values ('equipment_is_pc', '1') on conflict (key) do nothing")
+
+
+def split_roles(cur):
+    """Один раз (27.11.2026): разделы учёта — у разных специалистов. Права — как у «Сотрудника ИТ», но:
+    «Мастер» — правит «Рации», «ПК и сетевое оборудование» и «IP-телефоны» только смотрит;
+    «Программист» — правит «ПК и сетевое оборудование», «IP-телефоны» и «Рации» только смотрит;
+    «Связист» — правит «ПК и сетевое оборудование» и «IP-телефоны», «Рации» только смотрит.
+    Дальше права ролей правят в «Роли и доступ» — повторно не перезаписываем."""
+    cur.execute("select value from setting where key = 'roles_split'")
+    if cur.fetchone():
+        return
+    cur.execute("select perms, reg_access from role where id = 'role_it'")
+    it = cur.fetchone() or {}
+    base = dict(it.get("reg_access") or {})
+    for reg in ("equipment", "ipphone", "radio", "supplies"):
+        base.setdefault(reg, "edit")
+    base.update(_DICT_EDIT, **{"@transfers": "edit"})
+    perms = json.dumps(it.get("perms") or [])
+    roles = [
+        ("role_master", "Мастер", "Рации: правит; ПК и сетевое оборудование, IP-телефоны — только смотрит. "
+                                  "В списке мастеров при ремонте («TO DO»)", 1, {"equipment": "view", "ipphone": "view", "radio": "edit"}),
+        ("role_prog", "Программист", "ПК и сетевое оборудование: правит; IP-телефоны и рации — только смотрит",
+         2, {"equipment": "edit", "ipphone": "view", "radio": "view"}),
+        ("role_svyaz", "Связист", "ПК и сетевое оборудование, IP-телефоны: правит; рации — только смотрит",
+         3, {"equipment": "edit", "ipphone": "edit", "radio": "view"}),
+    ]
+    for rid, name, descr, sort, over in roles:
+        acc = json.dumps(dict(base, **over))
+        cur.execute("""insert into role (id, name, descr, perms, reg_access, builtin, sort) values (%s, %s, %s, %s, %s, false, %s)
+                       on conflict (id) do update set reg_access = excluded.reg_access, descr = excluded.descr""",
+                    (rid, name, descr, perms, acc, sort))
+    cur.execute("update role set sort = 4 where id = 'role_it'")
+    cur.execute("update role set sort = 5 where id = 'role_view'")
+    cur.execute("insert into setting (key, value) values ('roles_split', '1') on conflict (key) do nothing")
 
 
 def migrate_roles(cur):
@@ -697,6 +998,7 @@ def load_state(user, org_id):
                                     where b.org_id = %s order by f.sort, f.name""", (org_id,))]
         terr_marks = org_setting_get(cur, org_id, "plan_marks") or []
         plan_fs = _fs(org_setting_get(cur, org_id, "plan_fs"))
+        net_names = (org_setting_get(cur, org_id, "netscan_names") or {}).get("names") or {}
 
         specs = [{"id": r["id"], "name": r["name"], "kind": r["kind"], "unit": r["unit"],
                   "options": r["options"], "req": r["req"], "uniq": r["uniq"], "opt": r["opt"],
@@ -706,7 +1008,8 @@ def load_state(user, org_id):
                  for r in rows("""select s.* from spec s
                                    left join subcategory g on g.id = s.subcategory_id
                                    left join item_type t on t.id = s.type_id
-                                  where coalesce(g.registry_id, t.registry_id) = any(%s)""",
+                                  where coalesce(g.registry_id, t.registry_id) = any(%s)
+                                  order by s.sort, s.name""",
                               (reg_ids or [""],))]
 
         presets = [{"id": r["id"], "name": r["name"], "specs": r["specs"],
@@ -715,7 +1018,8 @@ def load_state(user, org_id):
 
         persons = [{"id": r["id"], "name": r["name"], "position": r["position"],
                     "phone": r["phone"], "email": r["email"],
-                    "fromAd": bool(r["ad_guid"]),
+                    "fromAd": bool(r["ad_guid"]), "adGuid": r["ad_guid"] or "",
+                    "company": r.get("company") or "", "empType": r.get("emp_type") or "",
                     "divisionId": r["division_id"] or "", "departmentId": r["department_id"] or "",
                     "placeId": r["place_id"] or ""}
                    for r in by_org("person", "order by name")]
@@ -735,7 +1039,8 @@ def load_state(user, org_id):
         warehouses = [{"id": r["id"], "code": r["code"], "name": r["name"], "note": r["note"],
                        "orgId": r["org_id"] or ""}
                       for r in by_org("warehouse", "order by code, name")]
-        divisions = [{"id": r["id"], "name": r["name"]} for r in by_org("division", "order by name")]
+        divisions = [{"id": r["id"], "name": r["name"], "aliases": r.get("aliases") or []}
+                     for r in by_org("division", "order by name")]
         departments = [{"id": r["id"], "name": r["name"], "divisionId": r["division_id"] or ""}
                        for r in by_org("department", "order by name")]
 
@@ -853,7 +1158,7 @@ def load_state(user, org_id):
         "staff": staff, "roles": roles, "divisions": divisions, "departments": departments,
         "ipPools": pools, "ipReserved": reserved, "supplies": supplies, "receipts": receipts,
         "issues": issues, "writeoffs": writeoffs, "repairs": repairs, "notices": notices, "units": units,
-        "netStatus": net_status, "warehouses": warehouses,
+        "netStatus": net_status, "netNames": net_names, "warehouses": warehouses,
         "models": models, "places": places, "buildings": buildings, "floors": floors,
         "terrMarks": terr_marks, "planFs": plan_fs,
     }
@@ -869,11 +1174,14 @@ def load_state(user, org_id):
 
 # ------------------------------------------------------------------ запись состояния
 
-def sync_table(cur, table, key_cols, rows_in, scope=None):
+def _sync_table(cur, table, key_cols, rows_in, scope=None, known=None):
     """Приводит таблицу к присланному списку: upsert всех и удаление лишних.
 
     scope — («условие sql», [аргументы]): удаление ограничивается этим подмножеством,
     чтобы пользователь с доступом к части разделов не стёр чужие строки.
+    known — id, которые клиент видел, когда загружал данные (cfg._known): удаляется только то, что он
+    видел и убрал. Строки, которые завёл кто-то другой после его загрузки, он не знает — и не стирает
+    (раньше устаревшая вкладка удаляла чужие новые типы и модели, у записей они обнулялись).
     """
     ids = [r["id"] for r in rows_in]
     cols = list(key_cols.keys())
@@ -888,6 +1196,11 @@ def sync_table(cur, table, key_cols, rows_in, scope=None):
     where, args = "true", []
     if scope:
         where, args = scope[0], list(scope[1])
+    if known is not None:
+        gone = [k for k in known if k not in set(ids)]
+        if gone:
+            cur.execute("delete from " + table + " where " + where + " and id = any(%s)", args + [gone])
+        return
     if ids:
         cur.execute("delete from " + table + " where " + where + " and id <> all(%s)", args + [ids])
     else:
@@ -979,21 +1292,25 @@ def save_cfg(cfg, user, org_id):
     g = lambda r, k, d="": r.get(k, d)
     org = lambda r: org_id
     in_org = ("org_id = %s", [org_id])
+    # что клиент видел при загрузке: удалять можно только из этого (см. sync_table). Старая страница
+    # без _known ничего не удаляет — лучше не удалить, чем стереть чужое.
+    known = {str(x) for x in cfg.get("_known") or [] if x} if isinstance(cfg.get("_known"), list) else set()
+    sync_table = functools.partial(_sync_table, known=known)
 
-    # Удалить сотрудника можно, только когда в «Заявках ИТ» с него сняты полномочия.
+    # Удалить сотрудника можно, только когда в «Mercury» с него сняты полномочия.
     # Проверяем до транзакции: «Заявки» отвечают по сети, держать на этом базу незачем.
     if "users" in cfg and can(user, "employees.edit"):
         keep_ids = [g(r, "id") for r in cfg["users"] if g(r, "id")]
         with db() as conn, conn.cursor() as cur:
-            cur.execute("select id, name, email, ad_guid from person where org_id = %s and id <> all(%s)",
-                        (org_id, keep_ids or [""]))
+            cur.execute("select id, name, email, ad_guid from person where org_id = %s and id <> all(%s) "
+                        "and id = any(%s)", (org_id, keep_ids or [""], list(known)))
             gone = cur.fetchall()
         for p in gone:
             try:
                 why = zayavki.delete_block(p)
             except zayavki.Error as e:
                 raise ValueError("Сотрудник «%s» не удалён: не удалось проверить его полномочия "
-                                 "в «Заявках ИТ» — %s." % (p["name"], e))
+                                 "в «Mercury» — %s." % (p["name"], e))
             if why:
                 raise ValueError(why)
 
@@ -1013,9 +1330,12 @@ def save_cfg(cfg, user, org_id):
         in_regs = ("registry_id = any(%s)", [my_regs])
         in_supplies = ("supply_id = any(%s)", [my_supplies])
         # --- разделы учёта ---
-        # настройки самих разделов — только у администратора
-        if "registries" in cfg and can(user, "admin"):
+        # настройки самих разделов — только у администратора (руководителю — нет: это настройка «Учёта»)
+        if "registries" in cfg and can(user, "admin") and not user.get("lead"):
             _REG_ORG.clear()
+            gone = deleted_regs(cur)
+            if gone:
+                cfg["registries"] = [r for r in cfg["registries"] if not (isinstance(r, dict) and r.get("id") in gone)]
             sync_table(cur, "registry", {
                 "name": lambda r: g(r, "name"), "icon": lambda r: g(r, "icon", "\u25a3"),
                 "kind": lambda r: g(r, "kind", "assets"), "builtin": lambda r: bool(g(r, "builtin", False)),
@@ -1107,6 +1427,19 @@ def save_cfg(cfg, user, org_id):
             if "planFs" in cfg:
                 org_setting_set(cur, org_id, "plan_fs", _fs(cfg["planFs"]))
 
+        # Ссылка на подразделение / отдел — только на существующий. Удалили подразделение в этом же сохранении,
+        # а отделы, люди, списания со ссылкой на него пришли в том же cfg — пишем пусто, а не роняем сохранение
+        # на внешнем ключе (раньше: «Сервер недоступен» при удалении подразделения с отделами).
+        alive = {}
+
+        def live(table, v):
+            if not v:
+                return None
+            if table not in alive:
+                cur.execute("select id from " + table)
+                alive[table] = {r["id"] for r in cur.fetchall()}
+            return v if v in alive[table] else None
+
         # --- подразделения, отделы и места раньше людей ---
         for name, table in (("divisions", "division"), ("departments", "department"),
                             ("places", "place")):
@@ -1130,8 +1463,9 @@ def save_cfg(cfg, user, org_id):
                     cols["w"] = lambda r: _cell(g(r, "w", 0))
                     cols["h"] = lambda r: _cell(g(r, "h", 0))
                 if table == "department":
-                    cols["division_id"] = lambda r: g(r, "divisionId") or None
+                    cols["division_id"] = lambda r: live("division", g(r, "divisionId"))
                 sync_table(cur, table, cols, cfg[name], scope=in_org)
+                alive.pop(table, None)
 
         if "users" in cfg and can(user, "employees.edit"):
             # кабинет — только место своего учреждения
@@ -1139,8 +1473,8 @@ def save_cfg(cfg, user, org_id):
             my_places = {r["id"] for r in cur.fetchall()}
             sync_table(cur, "person", {
                 "name": lambda r: g(r, "name"), "position": lambda r: g(r, "position"),
-                "division_id": lambda r: g(r, "divisionId") or None,
-                "department_id": lambda r: g(r, "departmentId") or None,
+                "division_id": lambda r: live("division", g(r, "divisionId")),
+                "department_id": lambda r: live("department", g(r, "departmentId")),
                 "phone": lambda r: g(r, "phone"), "email": lambda r: g(r, "email"),
                 "place_id": lambda r: g(r, "placeId") if g(r, "placeId") in my_places else None,
                 "org_id": org},
@@ -1173,7 +1507,9 @@ def save_cfg(cfg, user, org_id):
                     "req_statuses": lambda r: json.dumps(g(r, "reqStatuses", [])),
                     "grp": lambda r: g(r, "group"), "pool_id": lambda r: g(r, "poolId") or None,
                     "subcategory_id": lambda r: g(r, "subcategoryId") or None,
-                    "type_id": lambda r: g(r, "typeId") or None}),
+                    "type_id": lambda r: g(r, "typeId") or None,
+                    # порядок задают стрелками: номер строки в присланном списке
+                    "sort": lambda r: int(r.get("_sort") or 0)}),
                 ("presets", "preset", {
                     "name": lambda r: g(r, "name"), "org_id": org,
                     "registry_id": lambda r: g(r, "registryId") or None,
@@ -1182,6 +1518,10 @@ def save_cfg(cfg, user, org_id):
                 if name not in cfg:
                     continue
                 rows_in = cfg[name]
+                if table == "spec":
+                    for i, r in enumerate(rows_in):
+                        if isinstance(r, dict):
+                            r["_sort"] = i + 1
                 if table == "preset":
                     # набор без раздела общий на учреждение — его правит тот,
                     # кому открыты на правку все разделы
@@ -1275,8 +1615,8 @@ def save_cfg(cfg, user, org_id):
                 "supply_id": lambda r: g(r, "supplyId"),
                 "sku": lambda r: g(r, "sku"), "cost": lambda r: to_num(r.get("cost")),
                 "qty": lambda r: int(g(r, "qty", 0) or 0),
-                "division_id": lambda r: g(r, "divisionId") or None,
-                "department_id": lambda r: g(r, "departmentId") or None,
+                "division_id": lambda r: live("division", g(r, "divisionId")),
+                "department_id": lambda r: live("department", g(r, "departmentId")),
                 "warehouse_id": lambda r: g(r, "warehouseId") or None,
                 "act": lambda r: g(r, "act"), "act_id": lambda r: g(r, "actId"),
                 "d": lambda r: g(r, "date") or None, "note": lambda r: g(r, "note"),
@@ -1402,6 +1742,16 @@ def save_items(items, user, org_id):
     with db() as conn, conn.cursor() as cur:
         cur.execute("select id from registry where org_id = %s", (org_id,))
         my_regs = {r["id"] for r in cur.fetchall()}
+        alive = {}
+
+        def live(table, v):
+            """Подразделение / отдел записи — только существующий: удалённый (в другой вкладке) — пусто."""
+            if not v:
+                return None
+            if table not in alive:
+                cur.execute("select id from " + table)
+                alive[table] = {r["id"] for r in cur.fetchall()}
+            return v if v in alive[table] else None
         for it in items:
             reg = it.get("registryId") or "equipment"
             if reg not in my_regs:
@@ -1459,7 +1809,8 @@ def save_items(items, user, org_id):
                   to_num(it.get("cost")), it.get("receivedAt") or None,
                   it.get("warrantyUntil") or None,
                   it.get("type") or None, it.get("status", ""),
-                  it.get("owner") or None, it.get("division") or None, it.get("department") or None,
+                  it.get("owner") or None, live("division", it.get("division")),
+                  live("department", it.get("department")),
                   it.get("notes", ""), json.dumps(it.get("specs", {})),
                   json.dumps(it.get("specsNone", {})), json.dumps(it.get("specSlots", {})),
                   it.get("masterId") or None,
@@ -1652,6 +2003,56 @@ def api_state():
     return resp
 
 
+@app.get("/api/search")
+@need_auth
+def api_search():
+    """Общий поиск портала (Ctrl+K в шапке, portal/static/shell.js): техника текущего учреждения — по инвентарному
+    номеру, модели, владельцу, заметке и любой характеристике (IP, MAC, серийный номер…). Ссылка открывает карточку
+    записи: /reg/<раздел>?item=<id> (nav.js / core.js)."""
+    q = " ".join((request.args.get("q") or "").split())[:100]
+    if len(q) < 2:
+        return jsonify({"items": []})
+    org_id = current_org(request.user)
+    if not org_id:
+        return jsonify({"items": []})
+    like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    with db() as conn, conn.cursor() as cur:
+        cur.execute("""
+            select i.id, i.inv, i.registry_id, i.specs, i.notes, i.status, r.name as reg_name,
+                   t.name as type_name, p.name as owner,
+                   (i.inv ilike %(q)s) as by_inv
+              from item i
+              join registry r on r.id = i.registry_id
+              left join item_type t on t.id = i.type_id
+              left join person p on p.id = i.owner_id
+             where r.org_id = %(org)s
+               and (i.inv ilike %(q)s or t.name ilike %(q)s or p.name ilike %(q)s or i.notes ilike %(q)s
+                    or exists (select 1 from jsonb_each_text(i.specs) e where e.value ilike %(q)s))
+             order by (i.inv ilike %(q)s) desc, (i.inv ilike %(start)s) desc, i.updated_at desc
+             limit 8""", {"q": like, "start": like[1:], "org": org_id})
+        rows = cur.fetchall()
+        spec_ids = {k for r in rows for k in (r["specs"] or {})}
+        names = {}
+        if spec_ids:
+            cur.execute("select id, name from spec where id = any(%s)", (list(spec_ids),))
+            names = {s["id"]: s["name"] for s in cur.fetchall()}
+    low = q.lower()
+    out = []
+    for r in rows:
+        hit = ""
+        if not r["by_inv"]:  # чем запись подошла: «IP: 10.0.5.12»
+            for k, v in (r["specs"] or {}).items():
+                if low in str(v).lower():
+                    hit = f"{names.get(k, 'характеристика')}: {v}"
+                    break
+        sub = [x for x in (r["reg_name"], r["owner"], hit or (r["notes"][:60] if low in (r["notes"] or "").lower() else ""))
+               if x]
+        out.append({"t": (r["type_name"] or "Запись") + (f" · инв. {r['inv']}" if r["inv"] else ""),
+                    "s": " · ".join(sub),
+                    "u": f"{request.script_root}/reg/{r['registry_id']}?item={r['id']}"})
+    return jsonify({"items": out})
+
+
 @app.post("/api/org/select")
 @need_auth
 def api_org_select():
@@ -1663,6 +2064,11 @@ def api_org_select():
     resp = make_response(jsonify({"ok": True, "id": want}))
     resp.set_cookie(ORG_COOKIE, want, httponly=True, samesite="Lax", path=request.script_root + "/",
                     max_age=SESSION_DAYS * 24 * 3600)
+    try:  # и для всех разделов портала
+        from portal import orgpref
+        orgpref.put(resp, orgpref.core_of("asset", want))
+    except ImportError:
+        pass
     return resp
 
 
@@ -1872,6 +2278,10 @@ def api_cfg():
     org_id = current_org(request.user)
     if not org_id:
         return jsonify({"error": "no_org"}), 403
+    if cfg.get("_org") and cfg["_org"] != org_id:
+        # в другой вкладке выбрали другое учреждение: эта вкладка записала бы свои справочники в него
+        return jsonify({"error": "bad_value", "message": "В другой вкладке выбрано другое учреждение — "
+                        "обновите страницу (F5) и повторите"}), 409
     try:
         save_cfg(cfg, request.user, org_id)
     except ValueError as e:
@@ -2046,6 +2456,71 @@ def _net_cfg(cur, org_id):
     return netscan.merge_config(org_setting_get(cur, org_id, "netscan") or {})
 
 
+_AD_PCS = {"at": 0.0, "list": [], "suffix": ""}   # компьютеры AD — на 10 минут: учреждений много, AD один
+PC_LOGON_DAYS = 60                                  # ПК, в который не входили дольше, в DNS уже не ищем
+
+
+def _ad_pcs():
+    if time.time() - _AD_PCS["at"] > 600:
+        try:
+            from portal import adm
+            with sso._state["pool"].connection() as cdb:
+                acfg = adm.settings(cdb)
+            _AD_PCS.update(list=adm.all_pcs(acfg), suffix=adm._domain_suffix(acfg))
+        except Exception as e:  # noqa: BLE001 — Athena без портала, AD не настроен или не ответил
+            print("опрос сети: компьютеры AD недоступны — " + str(e))
+        _AD_PCS["at"] = time.time()
+    return _AD_PCS["list"], _AD_PCS["suffix"]
+
+
+def _scan_pcs(cur, org_id):
+    """Чьи адреса опрос узнаёт в DNS: имена ПК из характеристик «Имя ПК в AD» записей учреждения и компьютеры AD,
+    в которые входили за PC_LOGON_DAYS — чтобы на карте адресов подписать и тех, кого в учёте нет."""
+    cur.execute("""select distinct upper(split_part(trim(kv.value), '.', 1)) as name
+                     from item
+                     join registry r on r.id = item.registry_id,
+                          jsonb_each_text(item.specs) as kv(key, value)
+                     join spec s on s.id = split_part(kv.key, '#', 1)
+                    where r.org_id = %s and s.kind = 'adpc' and trim(kv.value) <> ''""", (org_id,))
+    mine = {r["name"] for r in cur.fetchall() if r["name"]}
+    pcs, suffix = _ad_pcs()
+    since = (datetime.datetime.now() - datetime.timedelta(days=PC_LOGON_DAYS)).isoformat()
+    out = {}
+    for p in pcs:
+        n = (p["name"] or "").upper()
+        if n and (n in mine or (p["last_logon"] or "") >= since):
+            out[n] = {"host": p["dns"] or (n + "." + suffix if suffix else n),
+                      "logon": (p["last_logon"] or "")[:10], "item": n in mine}
+    for n in mine - set(out):
+        out[n] = {"host": n + "." + suffix if suffix else n, "logon": "", "item": True}
+    return out
+
+
+@app.post("/api/netscan/pcs")
+@need_auth
+def api_netscan_pcs():
+    """Адреса компьютеров по именам — сейчас, не дожидаясь обхода: карточка техники (поле IP «из сети») и
+    «Изменить… → Из AD и сети». {names: [...]} → {ips: {ИМЯ: [ip, …]}}; не нашлось в DNS — имени в ответе нет."""
+    names = (request.get_json(silent=True) or {}).get("names") or []
+    names = list(dict.fromkeys(str(n).strip().split(".")[0].upper() for n in names if n))
+    names = [n for n in names if re.fullmatch(r"[A-Z0-9][A-Z0-9_-]{0,62}", n)][:2000]
+    known = {(p["name"] or "").upper(): p["dns"] for p in _ad_pcs()[0] if p.get("dns")}
+    suffix = _AD_PCS["suffix"]
+    host = {n: known.get(n) or (n + "." + suffix if suffix else n) for n in names}
+    found = netscan.resolve(list(host.values()), 64)
+    return jsonify({"ips": {n: found[h] for n, h in host.items() if h in found}})
+
+
+def _scan(cur, cfg, org_id, by):
+    """Обход сети и адреса ПК по именам: сводку — в netscan_last, {ИМЯ ПК: {ip, logon}} — в netscan_names."""
+    stats = netscan.run(cur, cfg, org_id, _scan_pcs(cur, org_id))
+    names = stats.pop("pcNames", {})
+    stats["by"] = by
+    org_setting_set(cur, org_id, "netscan_last", stats)
+    org_setting_set(cur, org_id, "netscan_names", {"at": stats["at"], "names": names})
+    return stats
+
+
 @app.get("/api/netscan")
 @need_perm("ip.edit")
 def api_netscan_get():
@@ -2117,12 +2592,10 @@ def api_netscan_run():
     with db() as conn, conn.cursor() as cur:
         cfg = _net_cfg(cur, org_id)
         try:
-            stats = netscan.run(cur, cfg, org_id)
+            stats = _scan(cur, cfg, org_id, request.user["name"])
         except Exception as e:
             conn.rollback()
             return jsonify({"error": "netscan", "message": str(e)}), 400
-        stats["by"] = request.user["name"]
-        org_setting_set(cur, org_id, "netscan_last", stats)
     return jsonify({"ok": True, "stats": stats})
 
 
@@ -2153,9 +2626,7 @@ def netscan_loop():
                                 continue
                         except ValueError:
                             pass
-                    stats = netscan.run(cur, cfg, oid)
-                    stats["by"] = "по расписанию"
-                    org_setting_set(cur, oid, "netscan_last", stats)
+                    _scan(cur, cfg, oid, "по расписанию")
                 delay = min(waits) if waits else 60
                 delay = max(60, min(delay, 300))
         except Exception as e:
@@ -2287,6 +2758,14 @@ def api_docs_upload():
 @app.post("/api/docs/apply")
 @need_perm("docs.edit")
 def api_docs_apply():
+    """Номер из накладной уже занят (свой «/цифра») — накладная не проводится, человек видит почему."""
+    try:
+        return _docs_apply()
+    except ValueError as e:
+        return jsonify({"error": "bad_inv", "message": str(e)}), 400
+
+
+def _docs_apply():
     """Заводит записи по размеченным строкам накладной.
 
     Оборудование — по отдельной записи на каждую единицу: у них разные
@@ -2422,10 +2901,12 @@ def api_docs_apply():
                                        values (%s,%s,%s,%s,%s)""",
                                     (tid, name, cat_id, sub_id, target))
                         log.append("новый тип: " + name)
-                for _ in range(max(1, qty)):
+                for k in range(max(1, qty)):
                     item_id = "itm" + secrets.token_hex(6)
-                    # одинаковая номенклатура на несколько единиц: 12345678, /2, /3…
-                    inv = next_inv(cur, org_id, sku)
+                    # одинаковая номенклатура на несколько единиц: 1234567/1, /2, /3…; свой хвост
+                    # в накладной — у первой единицы, следующие — дальше по порядку. Свой хвост занят —
+                    # ValueError: накладная не проводится целиком, человек видит почему
+                    inv = next_inv(cur, org_id, sku if k == 0 else inv_base(sku))
                     cur.execute("""
                         insert into item (id, registry_id, inv, cost, received_at,
                                           type_id, status, notes,
@@ -2706,7 +3187,7 @@ def _move_item_to_org(cur, it, to_org):
     model_id, названия заведённых характеристик).
     """
     src_reg = it["registry_id"]
-    base = src_reg.split("_", 1)[1] if "_" in src_reg else src_reg
+    base = reg_base(src_reg)
     cur.execute("select id, name from registry where org_id = %s and (id = %s or id = %s)",
                 (to_org, base, to_org + "_" + base))
     reg = cur.fetchone()
@@ -2718,8 +3199,13 @@ def _move_item_to_org(cur, it, to_org):
         reg = cur.fetchone()
         if not reg:
             raise ValueError("В учреждении-получателе нет раздела «%s» — заведите его там" % nm)
-    dst_reg = reg["id"]
+    return _map_item_to_registry(cur, it, reg["id"])
 
+
+def _map_item_to_registry(cur, it, dst_reg, note_head="Характеристики при передаче: "):
+    """Запись -> раздел dst_reg (другого учреждения или свой соседний: «ПК» -> «Оргтехника»): тип, категория,
+    подкатегория и модель — по названиям (нет — заводятся), характеристики — все (см. _move_item_to_org).
+    -> (registry_id, type_id, specs, specs_none, spec_slots, notes, model_id, названия заведённых характеристик)"""
     type_id, notes, made = None, it["notes"] or "", []
     specs, specs_none = dict(it["specs"] or {}), dict(it["specs_none"] or {})
     slots = dict(it["spec_slots"] or {})
@@ -2750,10 +3236,10 @@ def _move_item_to_org(cur, it, to_org):
         # у характеристики, которой может быть несколько, ключ второй строки — «s1#2»
         keys = list(specs.keys()) + list(specs_none.keys()) + list(slots.keys())
         ids = sorted(set(k.split("#", 1)[0] for k in keys))
-        cur.execute("select * from spec where id = any(%s)", (ids or [""],))
+        cur.execute("select * from spec where id = any(%s) order by sort, name", (ids or [""],))
         src = {sp["id"]: sp for sp in cur.fetchall()}
         pair = {}                       # id характеристики у нас -> id у получателя
-        for sid in ids:
+        for sid in src:                 # в порядке характеристик источника
             sp = src.get(sid)
             if not sp:                  # характеристику успели удалить — значение и так нигде не видно
                 continue
@@ -2768,8 +3254,9 @@ def _move_item_to_org(cur, it, to_org):
             # получателю не навязываем (она требовала бы значения от его прежних
             # записей этого типа), а пул адресов у него свой — привязку снимаем
             cur.execute("""insert into spec (id, name, kind, unit, options, req, uniq, opt,
-                                             req_statuses, grp, multi, pool_id, type_id)
-                           values (%s,%s,%s,%s,%s,false,%s,%s,'[]'::jsonb,%s,%s,null,%s)""",
+                                             req_statuses, grp, multi, pool_id, type_id, sort)
+                           values (%s,%s,%s,%s,%s,false,%s,%s,'[]'::jsonb,%s,%s,null,%s,
+                                   (select coalesce(max(sort), 0) + 1 from spec))""",
                         (new_id, sp["name"], sp["kind"], sp["unit"], json.dumps(sp["options"]),
                          sp["uniq"], sp["opt"], sp["grp"], sp["multi"], type_id))
             dst[nm] = pair[sid] = new_id
@@ -2790,7 +3277,7 @@ def _move_item_to_org(cur, it, to_org):
                 for k, v in specs.items() if k.split("#", 1)[0] not in pair]
         specs, specs_none, slots = remap(specs), remap(specs_none), remap(slots)
         if lost:
-            notes = (notes + "\n" if notes else "") + "Характеристики при передаче: " + "; ".join(lost)
+            notes = (notes + "\n" if notes else "") + note_head + "; ".join(lost)
 
         # у типа-получателя характеристика может быть отключённой (027): значение
         # приехало бы, а в карточке его не видно — возвращаем такие в показ
@@ -2812,6 +3299,206 @@ def _move_item_to_org(cur, it, to_org):
                                      {"id": "mdl" + secrets.token_hex(5), "name": m["name"],
                                       "note": m["note"] or "", "registry_id": dst_reg})
     return dst_reg, type_id, specs, specs_none, slots, notes, model_id, made
+
+
+@app.post("/api/divisions/merge")
+@need_auth
+def api_division_merge():
+    """«Объединить с…» в «Подразделениях»: всё, что записано на подразделение fromId (сотрудники, техника,
+    отделы, здания, списания), переходит на intoId, а его название остаётся у intoId вторым именем — следующая
+    загрузка из AD с этой «Организацией» попадёт сюда же (adsync.merge_division)."""
+    d = request.get_json(silent=True) or {}
+    src, dst = (d.get("fromId") or "").strip(), (d.get("intoId") or "").strip()
+    if not can(request.user, "divisions.edit"):
+        return jsonify({"error": "forbidden", "message": "Нет права править подразделения"}), 403
+    if not src or not dst or src == dst:
+        return jsonify({"error": "bad_request", "message": "Выберите, с каким подразделением объединить"}), 400
+    org_id = current_org(request.user)
+    with db() as conn, conn.cursor() as cur:
+        cur.execute("select id, name from division where id = any(%s) and org_id = %s", ([src, dst], org_id))
+        names = {r["id"]: r["name"] for r in cur.fetchall()}
+        if src not in names or dst not in names:
+            return jsonify({"error": "not_found", "message": "Подразделение не найдено"}), 404
+        adsync.merge_division(cur, src, dst)
+        conn.commit()
+    return jsonify({"ok": True, "from": names[src], "into": names[dst]})
+
+
+@app.post("/api/items/registry-move")
+@need_auth
+def api_item_registry_move():
+    """Перенос записи в другой раздел своего учреждения («ПК» -> «Оргтехника», «Сетевое», «Серверное» и обратно).
+
+    Запись та же (id, инв. номер, сотрудник, склад, место, прикреплённое, ремонты, история) — меняется только
+    раздел; тип, категория, подкатегория, модель и характеристики — у раздела-получателя по названиям, чего там
+    нет — заводится (_map_item_to_registry, как при передаче в другое учреждение). Править нужно оба раздела."""
+    d = request.get_json(silent=True) or {}
+    item_id, to_reg = (d.get("itemId") or "").strip(), (d.get("registryId") or "").strip()
+    org_id = current_org(request.user)
+    with db() as conn, conn.cursor() as cur:
+        cur.execute("""select i.*, r.org_id, r.name as reg_name from item i join registry r on r.id = i.registry_id
+                        where i.id = %s""", (item_id,))
+        it = cur.fetchone()
+        if not it or it["org_id"] != org_id:
+            return jsonify({"error": "not_found", "message": "Запись не найдена"}), 404
+        cur.execute("select id, name, kind, org_id from registry where id = %s", (to_reg,))
+        dst = cur.fetchone()
+        if not dst or dst["org_id"] != org_id or dst["kind"] == "supplies":
+            return jsonify({"error": "bad_registry", "message": "Выберите раздел оборудования этого учреждения"}), 400
+        if dst["id"] == it["registry_id"]:
+            return jsonify({"error": "same_registry", "message": "Запись и так в этом разделе"}), 400
+        if reg_level(request.user, it["registry_id"]) != "edit" or reg_level(request.user, dst["id"]) != "edit":
+            return jsonify({"error": "forbidden", "message": "Нужна правка обоих разделов — «%s» и «%s»"
+                            % (it["reg_name"], dst["name"])}), 403
+        (_reg, type_id, specs, specs_none, slots, notes, model_id,
+         made) = _map_item_to_registry(cur, it, dst["id"], note_head="Характеристики при переносе из «%s»: " % it["reg_name"])
+        cur.execute("""update item set registry_id = %s, type_id = %s, specs = %s, specs_none = %s, spec_slots = %s,
+                                       notes = %s, model_id = %s,
+                                       updated_by = %s, updated_by_name = %s, updated_at = now()
+                        where id = %s""",
+                    (dst["id"], type_id, json.dumps(specs), json.dumps(specs_none), json.dumps(slots), notes, model_id,
+                     request.user["id"], request.user["name"], item_id))
+        today = datetime.date.today().strftime("%d.%m.%Y")
+        who = (request.user["id"], request.user["name"])
+        text = "Перенесено из раздела «%s» в раздел «%s»" % (it["reg_name"], dst["name"])
+        if made:
+            text += ". Заведены характеристики: " + ", ".join(made)
+        cur.execute("insert into item_history (item_id, d, t, staff_id, who) values (%s,%s,%s,%s,%s)",
+                    (item_id, today, text) + who)
+        conn.commit()
+    return jsonify({"ok": True, "registryId": dst["id"], "made": made})
+
+
+@app.post("/api/registries/delete")
+@need_auth
+def api_registry_delete():
+    """Удаление раздела учреждения — только главным администратором портала, и заводского тоже.
+
+    Пустой раздел (записей нет) удаляется сразу; справочник можно по желанию перенести (intoId). Есть записи —
+    нужен intoId, раздел того же учреждения и того же вида: туда переезжает всё — категории, подкатегории, типы с
+    характеристиками, модели, наборы, записи (как «В другой раздел», _map_item_to_registry), ремонты, пулы IP,
+    подсказки накладных. Потом раздел удаляется и помечается (REG_DELETED), чтобы не вернулся."""
+    d = request.get_json(silent=True) or {}
+    rid, into = (d.get("registryId") or "").strip(), (d.get("intoId") or "").strip()
+    if not request.user.get("owner"):
+        return jsonify({"error": "forbidden", "message": "Удалять разделы может только главный администратор"}), 403
+    org_id = current_org(request.user)
+    with db() as conn, conn.cursor() as cur:
+        cur.execute("select id, name, kind, org_id from registry where id = any(%s)", ([rid, into],))
+        regs = {r["id"]: r for r in cur.fetchall()}
+        src = regs.get(rid)
+        if not src or src["org_id"] != org_id:
+            return jsonify({"error": "not_found", "message": "Раздел не найден"}), 404
+        cur.execute("select count(*) as n from registry where org_id = %s", (org_id,))
+        if cur.fetchone()["n"] <= 1:
+            return jsonify({"error": "last_registry", "message": "Это последний раздел — удалить нельзя"}), 400
+        dst = None
+        if into:
+            dst = regs.get(into)
+            if (not dst or dst["org_id"] != org_id or dst["id"] == rid or dst["kind"] == "supplies"
+                    or src["kind"] == "supplies"):
+                return jsonify({"error": "bad_target", "message": "Выберите раздел оборудования этого учреждения"}), 400
+        cur.execute("select * from item where registry_id = %s order by inv", (rid,))
+        its = cur.fetchall()
+        if its and not dst:
+            return jsonify({"error": "need_target", "count": len(its),
+                            "message": "В разделе %d записей — выберите, в какой раздел их перенести" % len(its)}), 400
+        moved, made = 0, []
+        if dst:
+            dreg = dst["id"]
+            hex5 = lambda: secrets.token_hex(5)  # noqa: E731
+            # справочник — по названиям, как при переносе одной записи; чего у получателя нет — заводится
+            cats, subs, types = {}, {}, {}
+            cur.execute("select id, name from category where registry_id = %s", (rid,))
+            for c in cur.fetchall():
+                cats[c["id"]] = _find_or_make(cur, "category", ["registry_id"], [dreg],
+                                              {"id": "cat" + hex5(), "name": c["name"], "registry_id": dreg})
+            cur.execute("select id, name, category_id from subcategory where registry_id = %s", (rid,))
+            for s in cur.fetchall():
+                if s["category_id"] in cats:
+                    subs[s["id"]] = _find_or_make(cur, "subcategory", ["registry_id", "category_id"],
+                                                  [dreg, cats[s["category_id"]]],
+                                                  {"id": "sub" + hex5(), "name": s["name"],
+                                                   "category_id": cats[s["category_id"]], "registry_id": dreg})
+            # модели — до записей, чтобы записи нашли их у получателя; одноимённая там уже есть — берём её
+            cur.execute("select id, name from model where registry_id = %s", (rid,))
+            for mo in cur.fetchall():
+                cur.execute("""select id from model where registry_id = %s and lower(btrim(name)) = lower(btrim(%s))""",
+                            (dreg, mo["name"]))
+                same = cur.fetchone()
+                if same:
+                    cur.execute("update supply set model_id = %s where model_id = %s", (same["id"], mo["id"]))
+                else:
+                    cur.execute("update model set registry_id = %s where id = %s", (dreg, mo["id"]))
+            # области моделей (любых), указывающие на удаляемый раздел, — на получателя
+            cur.execute("""update model_scope set registry_id = %s,
+                                  category_id = (%s::jsonb ->> category_id),
+                                  subcategory_id = (%s::jsonb ->> subcategory_id)
+                            where registry_id = %s""", (dreg, json.dumps(cats), json.dumps(subs), rid))
+            # характеристики подкатегорий — на подкатегорию получателя (иначе каждый тип получил бы свою копию)
+            cur.execute("select * from spec where subcategory_id = any(%s) order by sort, name", (list(subs) or [""],))
+            for sp in cur.fetchall():
+                to_sub = subs[sp["subcategory_id"]]
+                cur.execute("""select 1 from spec where subcategory_id = %s and lower(btrim(name)) = lower(btrim(%s))""",
+                            (to_sub, sp["name"]))
+                if cur.fetchone():
+                    continue
+                cur.execute("""insert into spec (id, name, kind, unit, options, req, uniq, opt,
+                                                 req_statuses, grp, multi, pool_id, subcategory_id, sort)
+                               values (%s,%s,%s,%s,%s,false,%s,%s,'[]'::jsonb,%s,%s,null,%s,
+                                       (select coalesce(max(sort), 0) + 1 from spec))""",
+                            ("spc" + hex5(), sp["name"], sp["kind"], sp["unit"], json.dumps(sp["options"]),
+                             sp["uniq"], sp["opt"], sp["grp"], sp["multi"], to_sub))
+            # типы со всеми характеристиками (и те, у которых записей нет)
+            cur.execute("select id, subcategory_id from item_type where registry_id = %s order by name", (rid,))
+            for t in cur.fetchall():
+                cur.execute("select id from spec where type_id = %s or subcategory_id = %s",
+                            (t["id"], t["subcategory_id"] or "-"))
+                fake = {"registry_id": rid, "type_id": t["id"], "notes": "", "model_id": None,
+                        "specs": {sp["id"]: "" for sp in cur.fetchall()}, "specs_none": {}, "spec_slots": {}}
+                res = _map_item_to_registry(cur, fake, dreg)
+                types[t["id"]] = res[1]
+                made += [n for n in res[7] if n not in made]
+            # записи — как «В другой раздел»: id, инв. номер, сотрудник, история, ремонты остаются
+            today = datetime.date.today().strftime("%d.%m.%Y")
+            who = (request.user["id"], request.user["name"])
+            text = "Перенесено из раздела «%s» в раздел «%s» (раздел «%s» удалён)" % (src["name"], dst["name"], src["name"])
+            for it in its:
+                (_r, type_id, specs, specs_none, slots, notes, model_id,
+                 mk) = _map_item_to_registry(cur, it, dreg, note_head="Характеристики при переносе из «%s»: " % src["name"])
+                made += [n for n in mk if n not in made]
+                cur.execute("""update item set registry_id = %s, type_id = %s, specs = %s, specs_none = %s,
+                                               spec_slots = %s, notes = %s, model_id = %s,
+                                               updated_by = %s, updated_by_name = %s, updated_at = now()
+                                where id = %s""",
+                            (dreg, type_id, json.dumps(specs), json.dumps(specs_none), json.dumps(slots), notes,
+                             model_id, request.user["id"], request.user["name"], it["id"]))
+                cur.execute("insert into item_history (item_id, d, t, staff_id, who) values (%s,%s,%s,%s,%s)",
+                            (it["id"], today, text) + who)
+                moved += 1
+            # остальное, что ссылается на раздел
+            cur.execute("update preset set registry_id = %s where registry_id = %s", (dreg, rid))
+            cur.execute("""update ip_pool set registry_id = %s, category_id = (%s::jsonb ->> category_id)
+                            where registry_id = %s""", (dreg, json.dumps(cats), rid))
+            cur.execute("""update sku_hint set registry_id = %s, type_id = (%s::jsonb ->> type_id)
+                            where registry_id = %s""", (dreg, json.dumps(types), rid))
+            for t in ("repair", "notice", "deletion"):
+                cur.execute("update %s set registry_id = %%s where registry_id = %%s" % t, (dreg, rid))
+        # права на удалённый раздел больше не нужны
+        cur.execute("select id, reg_access from role where reg_access ? %s", (rid,))
+        for ro in cur.fetchall():
+            acc = dict(ro["reg_access"] or {})
+            acc.pop(rid, None)
+            cur.execute("update role set reg_access = %s where id = %s", (json.dumps(acc), ro["id"]))
+        gone = deleted_regs(cur) | {rid}
+        cur.execute("""insert into setting (key, value) values (%s, %s)
+                       on conflict (key) do update set value = excluded.value""", (REG_DELETED, json.dumps(sorted(gone))))
+        cur.execute("delete from registry where id = %s", (rid,))
+        _REG_ORG.clear()
+        conn.commit()
+    print("Athena: раздел «%s» (%s) удалён — %s" % (
+        src["name"], rid, ("записей перенесено в «%s»: %d" % (dst["name"], moved)) if dst else "пустой"), flush=True)
+    return jsonify({"ok": True, "name": src["name"], "into": dst["name"] if dst else "", "moved": moved, "made": made})
 
 
 @app.post("/api/transfer")
@@ -3060,6 +3747,51 @@ def api_transfer_file(tid):
     return send_from_directory(cfg["path"], rel, as_attachment=False, download_name=t["orig_name"])
 
 
+@app.get("/api/files")
+@need_auth
+def api_files():
+    """Общий раздел портала «Файлы» (portal/views/files.py): приходные накладные (тем, кто их ведёт — docs.edit,
+    как и сам файл) и накладные по передаче текущего учреждения, новые сверху; q — по имени, номеру, поставщику,
+    инв. номеру. Ответ: items [{src, name, kind, size, at, who, ctx, ctx_url, open, dl}]."""
+    org_id = current_org(request.user)
+    q = " ".join((request.args.get("q") or "").split())[:100].lower()
+    like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    base, limit, items, more = request.script_root, 500, [], False
+    with db() as conn, conn.cursor() as cur:
+        if "docs.edit" in request.user["perms"]:
+            cur.execute("""select id, number, doc_date, supplier, orig_name, size_bytes, who, at from document
+                            where org_id = %s and path <> ''
+                              and (%s = '' or lower(orig_name) like %s or lower(number) like %s
+                                   or lower(supplier) like %s)
+                            order by at desc limit %s""", (org_id, q, like, like, like, limit + 1))
+            rows = cur.fetchall()
+            more = len(rows) > limit
+            for r in rows[:limit]:
+                ctx = "Накладная" + (" № " + r["number"] if r["number"] else "") + \
+                      (" — " + r["supplier"] if r["supplier"] else "")
+                url = "%s/api/docs/%s/file" % (base, r["id"])
+                items.append({"src": "adoc", "name": r["orig_name"] or ctx, "kind": "Приходная накладная",
+                              "size": r["size_bytes"], "at": r["at"].isoformat() if r["at"] else "",
+                              "who": r["who"] or "", "ctx": ctx,
+                              "ctx_note": "от " + r["doc_date"].strftime("%d.%m.%Y") if r["doc_date"] else "",
+                              "ctx_url": base + "/docs", "open": url, "dl": url})
+        cur.execute("""select id, inv, type_name, from_label, to_label, orig_name, who, at from transfer
+                        where (org_id = %s or to_org_id = %s) and path <> ''
+                          and (%s = '' or lower(orig_name) like %s or lower(inv) like %s
+                               or lower(type_name) like %s or lower(to_label) like %s)
+                        order by at desc limit %s""", (org_id, org_id, q, like, like, like, like, limit + 1))
+        rows = cur.fetchall()
+        more = more or len(rows) > limit
+        for r in rows[:limit]:
+            url = "%s/api/transfers/%s/file" % (base, r["id"])
+            items.append({"src": "axfer", "name": r["orig_name"] or "Накладная по передаче", "kind": "Накладная по передаче",
+                          "size": None, "at": r["at"].isoformat() if r["at"] else "", "who": r["who"] or "",
+                          "ctx": " ".join(x for x in (r["type_name"], r["inv"]) if x) or "Передача",
+                          "ctx_note": " → ".join(x for x in (r["from_label"], r["to_label"]) if x),
+                          "ctx_url": base + "/transfers", "open": url, "dl": url})
+    return jsonify({"items": items, "more": more})
+
+
 # ------------------------------------------------------------------ Active Directory
 
 def target_org(user, want):
@@ -3139,6 +3871,7 @@ def api_ldap_conn_get():
 
 @app.post("/api/ldap/conn")
 @need_perm("admin")
+@no_lead
 def api_ldap_conn_save():
     """Подключение LDAP — только администратор: от него зависит и вход."""
     d = request.get_json(silent=True) or {}
@@ -3167,6 +3900,7 @@ def api_ldap_conn_save():
 
 @app.post("/api/ldap/conn/test")
 @need_any("admin", "ad.sync")
+@no_lead
 def api_ldap_conn_test():
     """Проверка подключения: сервер, вход служебной учёткой, чтение Base DN."""
     with db() as conn, conn.cursor() as cur:
@@ -3207,7 +3941,7 @@ def api_ldap_users():
 @app.get("/api/persons/<pid>/requests")
 @need_auth
 def api_person_requests(pid):
-    """Заявки на сотрудника из программы «Заявки ИТ»: на что сделаны и исполнены ли."""
+    """Заявки на сотрудника из программы «Mercury»: на что сделаны и исполнены ли."""
     org_ids = [o["id"] for o in orgs_of(request.user)]
     with db() as conn, conn.cursor() as cur:
         cur.execute("select name, email, ad_guid from person where id = %s and org_id = any(%s)",
@@ -3221,6 +3955,71 @@ def api_person_requests(pid):
         return jsonify({"error": "zayavki", "message": str(e)}), 502
 
 
+def _persons_ad(pids):
+    """Учётная запись и компьютеры сотрудников в AD — для характеристик вида «из AD» (item-card.js adFill, bulkAdFill).
+
+    Логин — из общего списка сотрудников портала (core.employees: по связи person.employee_id, иначе по objectGUID).
+    Компьютеры — у которых в «Описании» AD Ф.И.О. сотрудника, и названные по схеме из логина: II.Ivanov →
+    IVANOV-II (portal/adm.py pcs_of) — так находятся и старые ПК без «Описания». Ответ — {person.id: {login, fio,
+    pcs, guess}} только по своим организациям и message, если AD недоступен: логин тогда всё равно приходит.
+    """
+    org_ids = [o["id"] for o in orgs_of(request.user)]
+    with db() as conn, conn.cursor() as cur:
+        cur.execute("select id, name, ad_guid, employee_id from person where id = any(%s) and org_id = any(%s)",
+                    (list(pids), org_ids or [""]))
+        people = cur.fetchall()
+    out = {p["id"]: {"login": "", "fio": p["name"], "pcs": [], "guess": []} for p in people}
+    if not people:
+        return out, ""
+    try:
+        from portal import adm
+    except ImportError:  # Athena без портала
+        return out, "AD доступен только внутри портала"
+    with sso._state["pool"].connection() as cdb:
+        for p in people:
+            e = None
+            if p["employee_id"]:
+                e = cdb.one("SELECT name, login FROM employees WHERE id = :i", i=p["employee_id"])
+            if not e and p["ad_guid"]:
+                e = cdb.one("SELECT name, login FROM employees WHERE lower(ad_guid) = lower(:g) "
+                            "ORDER BY active DESC, id DESC LIMIT 1", g=p["ad_guid"])
+            if e:
+                o = out[p["id"]]
+                o["login"] = e["login"] or ""
+                o["fio"] = e["name"] or o["fio"]
+                o["guess"] = adm.pc_names_of_login(o["login"])[:1]
+        cfg = adm.settings(cdb)
+    ids = list(out)
+    try:
+        found = adm.pcs_for(cfg, [(out[i]["fio"], out[i]["login"]) for i in ids])
+    except Exception as ex:  # noqa: BLE001 — AD недоступен или папки не заданы: логин всё равно отдаём
+        return out, "AD не ответил: %s" % ex
+    for i, pcs in zip(ids, found):
+        out[i]["pcs"] = [{"name": x["name"], "os": x["os"], "disabled": x["disabled"], "lastLogon": x["last_logon"],
+                          "by": x.get("by") or "fio"} for x in pcs]
+    return out, ""
+
+
+@app.get("/api/persons/<pid>/ad")
+@need_auth
+def api_person_ad(pid):
+    """Одного сотрудника — карточка техники: {login, fio, pcs, guess, message}."""
+    res, msg = _persons_ad([pid])
+    if pid not in res:
+        return jsonify({"error": "not_found"}), 404
+    return jsonify(dict(res[pid], message=msg))
+
+
+@app.post("/api/persons/ad")
+@need_auth
+def api_persons_ad():
+    """Многих разом — «Изменить… → Из AD» над выбранными записями: {ids: [...]} → {people: {id: {...}}, message}."""
+    ids = (request.get_json(silent=True) or {}).get("ids") or []
+    ids = list(dict.fromkeys(str(x) for x in ids if x))[:2000]
+    res, msg = _persons_ad(ids)
+    return jsonify({"people": res, "message": msg})
+
+
 def _staff_by_login(cur, login):
     cur.execute("""select id, full_name, auth, active from staff
                     where lower(login) = lower(%s)""", (login,))
@@ -3229,6 +4028,7 @@ def _staff_by_login(cur, login):
 
 @app.post("/api/ldap/login-test")
 @need_perm("admin")
+@no_lead
 def api_ldap_login_test():
     """Проверка входа: администратор вводит доменный логин и пароль."""
     d = request.get_json(silent=True) or {}
@@ -3313,20 +4113,9 @@ def api_ldap_test():
 @app.post("/api/ldap/sync")
 @need_perm("ad.sync")
 def api_ldap_sync():
-    org_id = target_org(request.user, (request.get_json(silent=True) or {}).get("orgId"))
-    if not org_id:
-        return jsonify({"error": "forbidden", "message": "Учреждение недоступно"}), 403
-    with db() as conn, conn.cursor() as cur:
-        cfg = _ldap_cfg(cur, org_id)
-        try:
-            stats, log = adsync.sync(cur, cfg, org_id)
-        except Exception as e:
-            conn.rollback()
-            return jsonify({"error": "ldap", "message": str(e)}), 400
-        stats["by"] = request.user["name"]
-        stats["org"] = org_id
-        org_setting_set(cur, org_id, "ldap_last", stats)
-    return jsonify({"ok": True, "stats": stats, "log": log, "orgId": org_id})
+    """Своей загрузки у «Учёта» больше нет: одна загрузка на портал по общим правилам (portal/ad.py run_sync)."""
+    return jsonify({"error": "moved", "message": "Сотрудники загружаются из AD одной загрузкой на весь портал: "
+                                                 "«Администрирование» → «Active Directory» → «Загрузить сотрудников»"}), 409
 
 
 @app.post("/api/staff")
@@ -3354,7 +4143,7 @@ def api_staff():
               is_master = excluded.is_master, active = excluded.active,
               org_id = excluded.org_id
         """, (sid, s["name"].strip(), s.get("position", ""), (s.get("login") or "").strip() or None,
-              s.get("role") or None, bool(s.get("isMaster")), bool(s.get("active", True)),
+              s.get("role") or None, s.get("role") == "role_master", bool(s.get("active", True)),  # мастер = роль «Мастер»
               s.get("orgId") or None))
         # откуда пароль: «ad» — проверяет домен, свой пароль стирается.
         # Не прислали — оставляем как было, а не сбрасываем на «local».
@@ -3715,10 +4504,13 @@ ORG_PICK = '<select id="orgPick" class="orgpick" title="Учреждение"></
 def _page():
     """Страница, собранная из web/. Кешировать не даём: после обновления
     сервера браузер должен сразу взять новую сборку."""
-    html = webpage.render(APP_BUILD, base=request.script_root)
+    html = webpage.render(APP_BUILD, base=request.script_root, version=version.LABEL)
     # общий каркас портала: его шапка (с выбором учреждения) и стили (portal/shell.py)
-    html = html.replace("</head>", '<link rel="stylesheet" href="/static/shell.css?v=2">\n</head>', 1)
+    html = html.replace("</head>", '<link rel="stylesheet" href="/static/shell.css?v=12">\n</head>', 1)
     html = html.replace("<!-- portal-header -->", shell.header(sso.identity(request), "asset", ORG_PICK), 1)
+    # сотрудники учреждений — общая карточка портала (техника, заявки, полномочия, учётка AD)
+    html = html.replace("</body>", '<link rel="stylesheet" href="/static/staff-card.css?v=10">'
+                                   '<script src="/static/people.js?v=12"></script></body>', 1)
     resp = make_response(html)
     resp.headers["Content-Type"] = "text/html; charset=utf-8"
     resp.headers["Cache-Control"] = "no-cache"

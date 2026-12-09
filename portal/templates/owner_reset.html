@@ -1,0 +1,20 @@
+{% extends 'base.html' %}{% block title %}Сброс пароля главного администратора{% endblock %}
+{% block body %}
+<div class="head"><div class="page-h"><a class="back-btn" href="/" title="Назад" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a><div><h1>Сброс пароля главного администратора</h1><div class="sub">На крайний случай — право выдал вам сам главный администратор</div></div></div></div>
+{% if done %}
+<div class="panel panel-b" style="max-width:560px">
+  Пароль <b>{{ done.name }}</b> ({{ done.login }}) сброшен. Передайте ему временный пароль лично — при входе портал
+  попросит придумать свой. Все его входы на других компьютерах закрыты. Сброс записан в журнал.
+</div>
+{% else %}
+<div class="alert warn" style="max-width:560px">Только если главный администратор сам не может войти. Его текущий пароль
+  перестанет работать{% if owner.source == 'ad' %}, а вход через AD переключится на пароль портала{% endif %}. Сброс
+  записывается в журнал.</div>
+<form method="post" class="panel panel-b form-stack" style="max-width:420px" autocomplete="off">
+  <div><span class="muted small">Главный администратор</span><div><b>{{ owner.name }}</b> · <span class="mono">{{ owner.login }}</span></div></div>
+  <label class="f"><span>Временный пароль</span><input type="password" name="new" autocomplete="new-password" minlength="8" required></label>
+  <label class="f"><span>Подтверждение: впишите логин главного администратора</span><input type="text" name="confirm" class="mono" required spellcheck="false"></label>
+  <div><button class="btn primary">Сбросить пароль</button></div>
+</form>
+{% endif %}
+{% endblock %}
