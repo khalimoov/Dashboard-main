@@ -154,16 +154,17 @@ def zayavki_cfg(cfg, org_cfg):
     return out
 
 
-def org_records(cfg, orgs, o):
+def org_records(cfg, orgs, o, guid=""):
     """Одно правило для всех разделов: учётки папки учреждения o без исключённых папок и логинов, а если у
     учреждения задан признак — только с ним; папка другого учреждения внутри этой — её люди достаются ему.
-    Внутри zs.shared_fetch() папка читается из AD один раз на весь портал. -> (записи, настройки zayavki_cfg)"""
+    Внутри zs.shared_fetch() папка читается из AD один раз на весь портал.
+    guid — только эта учётка. -> (записи, настройки zayavki_cfg)"""
     from zayavki.services import ad_sync as zs
     base = o["ad"]["ad_base"].strip()
     bases = [x["ad"]["ad_base"].strip() for x in orgs if x["ad"]["ad_base"].strip()]
     inner = [b for b in bases if b.lower() != base.lower() and zs.is_under(b, base)]
     zcfg = zayavki_cfg(cfg, o["ad"])
-    return [r for r in zs.fetch(zcfg) if not zs.excluded(zcfg, r["dn"], r["login"])
+    return [r for r in zs.fetch(zcfg, guid) if not zs.excluded(zcfg, r["dn"], r["login"])
             and not any(zs.is_under(r["dn"], b) for b in inner)], zcfg
 
 
@@ -221,6 +222,53 @@ def run_sync(db, user=None, force=False):
                u=user["id"] if user else None, ok=ok, s=summary,
                d=json.dumps(dict(parts=parts), ensure_ascii=False))
         return dict(ok=ok, summary=summary, parts=parts)
+    finally:
+        _lock.release()
+
+
+ONE_WAIT = 20  # секунд ждать, пока закончится общая загрузка, прежде чем загрузить одну учётку
+
+
+def sync_one(db, guid):
+    """Одна учётка — сразу во все разделы, не дожидаясь расписания: её только что завели или исправили в «AD»
+    (views/adm.py). Отбор тот же, что у общей загрузки (org_records), остальных сотрудников не трогает.
+    -> dict(ok, loaded, text); loaded = False — под правила загрузки учётка не подходит."""
+    if not guid:  # пустой — это уже «вся папка» (org_records)
+        return dict(ok=False, loaded=False, text="AD не вернул идентификатор учётки — в разделах появится по расписанию")
+    if not _lock.acquire(timeout=ONE_WAIT):
+        return dict(ok=False, loaded=False, text="сейчас идёт общая загрузка из AD — в разделах появится со следующей")
+    try:
+        cfg = get_settings(db)
+        orgs = [dict(o, ad=get_org(db, o["id"])) for o in db.all("SELECT * FROM orgs ORDER BY sort, name")]
+        from zayavki.services import ad_sync as zs
+        from . import employees
+        for o in orgs:
+            if not o["ad"]["ad_base"].strip():
+                continue
+            found, zcfg = org_records(cfg, orgs, o, guid)
+            if not found:
+                continue
+            rec = found[0]
+            rec["marked"] = zs.has_mark(zcfg, rec)
+            employees.sync(db, o["id"], [rec], disabled_left=cfg.get("ad_disabled_removed", "1") == "1", partial=True)
+            done, bad = [], []
+            for app in apps.all_apps():
+                fn = getattr(app, "ad_sync_one", None)
+                if not fn:
+                    continue
+                try:
+                    if fn(cfg, o, rec):
+                        done.append(app.title)
+                except Exception as e:  # noqa: BLE001 — сбой одного раздела не мешает остальным
+                    traceback.print_exc()
+                    bad.append(f"{app.title}: {e}")
+            employees.link_apps()
+            text = f"{o['name']}: загружено в " + ", ".join(["список сотрудников"] + done)
+            if bad:
+                text += "; не вышло — " + "; ".join(bad) + " (повторится по расписанию)"
+            return dict(ok=not bad, loaded=True, text=text)
+        return dict(ok=False, loaded=False, text="в Athena и Mercury не загружено: не выбрано учреждение "
+                                                 "или папка учётки не входит в загрузку")
     finally:
         _lock.release()
 

@@ -6,7 +6,8 @@
   * у каждого сотрудника ИТ — свой личный ключ API (GLPI → «Мои настройки» → «Ключи удалённого доступа»):
     заявка в GLPI создаётся от его имени, как если бы он завёл её сам. Ключ вводится один раз в окне создания
     заявки и хранится зашифрованным в users.glpi_token;
-  * заявитель в GLPI — сотрудник(и) из заявки, найденные в GLPI по логину AD (persons.login): письма GLPI идут им;
+  * инициатор запроса в GLPI — тот, кто создаёт заявку (как при ручном заведении), и сотрудник(и) из заявки,
+    найденные в GLPI по логину AD (persons.login): письма GLPI идут им. Сам GLPI инициатора заявке из API не ставит;
   * выбранные файлы заявки (скан, копии паспортов…) загружаются в GLPI документами, привязанными к заявке;
   * статус: фоновый поток раз в POLL_MINUTES минут спрашивает GLPI об открытых заявках (одна сессия на
     сотрудника, по запросу на заявку — нагрузка на GLPI ничтожная), карточка заявки — при открытии.
@@ -245,13 +246,18 @@ def check_app(c):
     return True
 
 
+def whoami(s):
+    """Чей ключ: {id, name} пользователя GLPI; id = None — GLPI его не сообщил."""
+    ses = (s.get("getFullSession") or {}).get("session") or {}
+    name = " ".join(x for x in (ses.get("glpirealname"), ses.get("glpifirstname")) if x) or ses.get("glpiname") or ""
+    uid = str(ses.get("glpiID") or "")
+    return dict(id=int(uid) if uid.isdigit() else None, name=name)
+
+
 def check(c, token):
     """Проверка связи и ключа: имя пользователя GLPI."""
     with Session(c, token) as s:
-        d = s.get("getFullSession") or {}
-        ses = d.get("session") or {}
-        name = " ".join(x for x in (ses.get("glpirealname"), ses.get("glpifirstname")) if x) or ses.get("glpiname") or ""
-        return name
+        return whoami(s)["name"]
 
 
 def _items(s, itemtype):
@@ -307,7 +313,7 @@ def find_users(s, logins):
             d = s.get("search/User", **{
                 "criteria[0][field]": 1, "criteria[0][searchtype]": "contains", "criteria[0][value]": f"^{login}$",
                 "forcedisplay[0]": 2, "forcedisplay[1]": 1, "forcedisplay[2]": 34, "forcedisplay[3]": 9}) or {}
-        except GlpiError as e:  # искать пользователей профилю не разрешено — заявителем будет сам создающий
+        except GlpiError as e:  # искать пользователей профилю не разрешено — инициатором будет только создающий
             print(f"[GLPI] поиск пользователя {login}: {e}")
             continue
         for row in d.get("data") or []:

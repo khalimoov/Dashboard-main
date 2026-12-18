@@ -31,6 +31,7 @@
       <label class="f"><span>Информация, связи</span><input type="text" id="r_info"></label>
       <label class="f"><span>Полномочия</span><input type="text" id="r_perm" list="permList"></label>
     </div>
+    <label class="check"><input type="checkbox" id="r_ip"> <span>Добавлять IP-адрес ПК сотрудника<br><span class="muted small">В заявке IP встанет автоматически, с новой строки после текста «Информация, связи». Берётся из Athena, если за сотрудником числится ПК с IP-адресом</span></span></label>
   </div>
   <div class="df"><button class="btn danger" id="r_del" style="margin-right:auto">Удалить</button><button class="btn" onclick="resDlg.close()">Отмена</button><button class="btn primary" id="r_save">Сохранить</button></div>
 </dialog>
@@ -96,10 +97,10 @@ function renderRes() {
     if (!m(r) && !shownKids.length) return;
     n++;
     h += `<tr${kids.length ? ' style="background:var(--panel-2)"' : ''}><td class="num">${n}.</td><td><b>${esc(r.name)}</b>${r.short ? ` <span class="tag">${esc(r.short)}</span>` : ''}</td>` +
-      `<td class="small">${kids.length ? `<span class="muted">${kids.length} подпункт(ов)</span>` : esc([r.default_info, r.default_perm].filter(Boolean).join(' · '))}</td>` +
+      `<td class="small">${kids.length ? `<span class="muted">${kids.length} подпункт(ов)</span>` : esc([r.default_info, r.with_ip && 'IP ПК', r.default_perm].filter(Boolean).join(' · '))}</td>` +
       `<td class="act">${EDIT ? `<button class="btn sm ghost" onclick="editRes(null, ${r.id})" title="Добавить подпункт">+ пункт</button><button class="btn sm ghost" onclick="editRes(${r.id})">Изм.</button>` : ''}</td></tr>`;
     shownKids.forEach((k, j) => {
-      h += `<tr><td class="num">${n}.${j + 1}</td><td style="padding-left:24px">${esc(k.name)}</td><td class="small">${esc([k.default_info, k.default_perm].filter(Boolean).join(' · '))}</td><td class="act">${EDIT ? `<button class="btn sm ghost" onclick="editRes(${k.id})">Изм.</button>` : ''}</td></tr>`;
+      h += `<tr><td class="num">${n}.${j + 1}</td><td style="padding-left:24px">${esc(k.name)}</td><td class="small">${esc([k.default_info, k.with_ip && 'IP ПК', k.default_perm].filter(Boolean).join(' · '))}</td><td class="act">${EDIT ? `<button class="btn sm ghost" onclick="editRes(${k.id})">Изм.</button>` : ''}</td></tr>`;
     });
   });
   if (!n) h += '<tr><td colspan="4" class="empty">Ресурсов нет</td></tr>';
@@ -110,13 +111,13 @@ $('rq').addEventListener('input', renderRes);
 let resEditing = null;
 function editRes(id, parentId) {
   resEditing = id ? byId[id] : null;
-  const r = resEditing || { parent_id: parentId || null, name: '', short: '', default_info: '', default_perm: '' };
+  const r = resEditing || { parent_id: parentId || null, name: '', short: '', default_info: '', default_perm: '', with_ip: false };
   $('resDlgT').textContent = id ? 'Ресурс' : (parentId ? 'Новый подпункт' : 'Новый ресурс');
   const hasKids = id && kidsOf(id).length;
   $('r_parent').innerHTML = '<option value="">— верхний уровень (отдельный ресурс или система)</option>' +
     (hasKids ? '' : RES.filter(x => !x.parent_id && x.id !== id).map(x => `<option value="${x.id}">${esc(x.name.slice(0, 90))}</option>`).join(''));
   $('r_parent').value = r.parent_id || '';
-  $('r_name').value = r.name; $('r_short').value = r.short; $('r_info').value = r.default_info; $('r_perm').value = r.default_perm;
+  $('r_name').value = r.name; $('r_short').value = r.short; $('r_info').value = r.default_info; $('r_perm').value = r.default_perm; $('r_ip').checked = !!r.with_ip;
   $('r_del').style.display = id ? '' : 'none';
   toggleShort();
   resDlg.showModal(); $('r_name').focus();
@@ -124,7 +125,7 @@ function editRes(id, parentId) {
 function toggleShort() { $('r_short_row').style.display = $('r_parent').value ? 'none' : ''; }
 $('r_parent').onchange = toggleShort;
 $('r_save').onclick = async () => {
-  const body = { parent_id: $('r_parent').value || null, name: $('r_name').value, short: $('r_short').value, default_info: $('r_info').value, default_perm: $('r_perm').value, sort: resEditing ? resEditing.sort : 0 };
+  const body = { parent_id: $('r_parent').value || null, name: $('r_name').value, short: $('r_short').value, default_info: $('r_info').value, default_perm: $('r_perm').value, with_ip: $('r_ip').checked, sort: resEditing ? resEditing.sort : 0 };
   if (resEditing) await api('PUT', '/api/resources/' + resEditing.id, body); else await api('POST', '/api/resources', body);
   resDlg.close(); toast('Сохранено'); load();
 };

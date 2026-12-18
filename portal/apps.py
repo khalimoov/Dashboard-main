@@ -205,6 +205,16 @@ class ZayavkiApp:
         bad = res.get("error") or any(o["res"].get("error") for o in res.get("orgs", []))
         return not bad and not res.get("blocked"), ad_sync.summary(res)
 
+    def ad_sync_one(self, cfg, o, rec):
+        """Одна учётка AD (только что заведена или исправлена) — в справочник учреждения o. -> взяли ли её."""
+        from zayavki.services import ad_sync
+        from . import ad
+        if not o["zayavki_org_id"]:
+            return False
+        with self.pool.connection() as db, db.tx():
+            res = ad_sync.apply(db, ad.zayavki_cfg(cfg, o["ad"]), [rec], o["zayavki_org_id"], partial=True)
+        return not res["skipped_disabled"] and not res["excluded"]
+
     def ensure_employee(self, e, zayavki_org_id):
         """Сотрудник без AD из общего списка портала -> карточка «Mercury» (связанная employee_id)."""
         from zayavki.services import persons as zp
@@ -461,6 +471,55 @@ class AssetApp:
                             ("u" + secrets.token_hex(7), e["name"], e["position"] or "", div, dep, place, e["phone"] or "",
                              asset_org_id, e["id"]))
 
+    def person_ips(self, employee_id, ad_guid):
+        """IP-адреса компьютеров, числящихся за сотрудником, — для заявок Mercury: [{ip, inv, type}].
+        Компьютер — запись раздела «ПК» или с характеристикой «Имя ПК в AD»; списанные не в счёт."""
+        if not employee_id and not ad_guid:
+            return []
+        with self._cur() as conn, conn.cursor() as cur:
+            cur.execute("""select i.inv, coalesce(t.name, '') as type, btrim(kv.value) as ip
+                             from item i
+                             join person p on p.id = i.owner_id
+                             join registry r on r.id = i.registry_id
+                             left join item_type t on t.id = i.type_id
+                            cross join lateral jsonb_each_text(i.specs) as kv(key, value)
+                             join spec s on s.id = split_part(kv.key, '#', 1) and s.kind = 'ip'
+                            where (p.employee_id = %(e)s or lower(p.ad_guid) = lower(%(g)s))
+                              and i.status not in ('Списано', 'На списание') and btrim(kv.value) <> ''
+                              and not coalesce(i.specs_none, '{}'::jsonb) ? kv.key
+                              and (r.id = 'equipment' or right(r.id, 10) = '_equipment'
+                                   or exists (select 1 from spec a where a.kind = 'adpc' and i.specs ? a.id))
+                            order by i.inv, s.sort, kv.key""", {"e": employee_id, "g": ad_guid or None})
+            out, seen = [], set()
+            for x in cur.fetchall():
+                if x["ip"] not in seen:
+                    seen.add(x["ip"])
+                    out.append(dict(ip=x["ip"], inv=x["inv"] or "", type=x["type"]))
+        return out
+
+    def person_pcs(self, employee_id, ad_guid):
+        """Компьютеры, числящиеся за сотрудником, — для строки «Рабочая станция» заявок Mercury. Какие записи считать
+        компьютером — как в person_ips. defs — характеристики этих записей: {id: {name, unit, kind}}."""
+        if not employee_id and not ad_guid:
+            return [], {}
+        with self._cur() as conn, conn.cursor() as cur:
+            cur.execute("""select i.id, i.inv, i.status, i.specs, i.specs_none, i.spec_slots,
+                                  coalesce(t.name, '') as type, coalesce(pl.name, '') as place
+                             from item i
+                             join person p on p.id = i.owner_id
+                             join registry r on r.id = i.registry_id
+                             left join item_type t on t.id = i.type_id
+                             left join place pl on pl.id = i.place_id
+                            where (p.employee_id = %(e)s or lower(p.ad_guid) = lower(%(g)s))
+                              and i.status not in ('Списано', 'На списание')
+                              and (r.id = 'equipment' or right(r.id, 10) = '_equipment'
+                                   or exists (select 1 from spec a where a.kind = 'adpc' and i.specs ? a.id))
+                            order by i.inv, i.id""", {"e": employee_id, "g": ad_guid or None})
+            items = cur.fetchall()
+            ids = sorted({k.split("#", 1)[0] for x in items for k in x["specs"] or {}})
+            cur.execute("select id, name, unit, kind from spec where id = any(%s)", (ids,))
+            return items, {s["id"]: s for s in cur.fetchall()}
+
     def place_names(self, asset_org_id):
         """Места учреждения для подсказки «Место работы»: название, а если такое есть в нескольких зданиях —
         «Здание, название» (так его однозначно найдёт ensure_employee)."""
@@ -500,11 +559,7 @@ class AssetApp:
                 continue
             try:
                 found, _zcfg = ad.org_records(cfg, orgs, o)
-                people = [dict(guid=r["guid"], login=r["login"], name=r["fio"], position=r["position"],
-                               department=r["ad_department"], company=r["company"], phone=r["phone"],
-                               email=r["email"], office=r["office"],
-                               division=r.get("ad_division") or "", emp_type=r.get("emp_type") or "")
-                          for r in found if not r["disabled"]]
+                people = [self._ad_person(r) for r in found if not r["disabled"]]
                 with self._cur() as conn, conn.cursor() as cur:
                     stats, _log = self.m.adsync.sync(cur, {}, o["asset_org_id"], people=people)
                     stats["by"] = user["name"] if user else "по расписанию"
@@ -518,6 +573,22 @@ class AssetApp:
                 ok = False
                 parts.append(f"{o['name']}: {e}")
         return ok, "; ".join(parts) or "ни у одного учреждения не указана папка AD"
+
+    @staticmethod
+    def _ad_person(r):
+        """Запись общей загрузки (ad.org_records) -> вид, в каком её ждёт adsync.sync."""
+        return dict(guid=r["guid"], login=r["login"], name=r["fio"], position=r["position"],
+                    department=r["ad_department"], company=r["company"], phone=r["phone"],
+                    email=r["email"], office=r["office"],
+                    division=r.get("ad_division") or "", emp_type=r.get("emp_type") or "")
+
+    def ad_sync_one(self, cfg, o, rec):
+        """Одна учётка AD (только что заведена или исправлена) — в справочник учреждения o. -> взяли ли её."""
+        if not o["asset_org_id"] or rec["disabled"]:
+            return False
+        with self._cur() as conn, conn.cursor() as cur:
+            stats, _log = self.m.adsync.sync(cur, {}, o["asset_org_id"], people=[self._ad_person(rec)])
+        return bool(stats["added"] or stats["updated"])
 
     # ---------- дашборд ----------
     def stats(self, core_user_id):

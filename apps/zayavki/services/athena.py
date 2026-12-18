@@ -2,8 +2,10 @@
 
 Обе программы в одной базе: «Учёт» — схема asset, читаем её напрямую, только чтение. Из характеристик записи
 берутся лишь нужные для бланка — SPEC_NAMES, в этом порядке; как они названы в «Учёте», не важно до регистра,
-точек, дефисов и пробелов («M.2» = «M2», «ram» = «RAM»). Характеристика, которой несколько (второй диск, вторая
-планка памяти), идёт через «+»; снятые запчасти («снято …» в карточке) не берутся.
+точек, дефисов и пробелов («M.2» = «M2», «ram» = «RAM»). В бланк идут одни значения, без названий. Характеристика,
+которой несколько (второй диск, вторая планка памяти), идёт через «+»; снятые запчасти («снято …») не берутся.
+
+Инвентарный номер (10 цифр) идёт в бланк целиком, у номенклатурного (7 цифр) порядковый номер после «/» отбрасывается.
 """
 import re
 
@@ -16,6 +18,13 @@ def _key(name):
 
 
 WANTED = {_key(n): i for i, n in enumerate(SPEC_NAMES)}
+
+
+def form_inv(inv):
+    """Номер для бланка: «3613500/12» (номенклатурный) -> «3613500», инвентарный из 10 цифр — как есть."""
+    inv = (inv or "").strip()
+    m = re.fullmatch(r"(\d{7})\s*/.*", inv)
+    return m.group(1) if m else inv
 
 
 def _like(q):
@@ -53,32 +62,33 @@ def _org_filter(db, zayavki_org, params):
     return ""
 
 
-def specs_text(db, item):
-    """«CPU i5-10400, RAM 8 ГБ + 8 ГБ, SSD 512 ГБ» — только SPEC_NAMES, в их порядке."""
+def _spec_values(item, defs):
+    """Заполненные характеристики записи: [(характеристика, значение)] — без «нет» и снятых, по номеру строки."""
     vals, none, slots = item["specs"] or {}, item["specs_none"] or {}, item["spec_slots"] or {}
-    ids = sorted({k.split("#", 1)[0] for k in vals})
-    if not ids:
-        return ""
-    specs = {s["id"]: s for s in db.all("SELECT id, name, unit FROM asset.spec WHERE id = ANY(:ids)", ids=ids)}
-    found = {}  # порядковый номер в SPEC_NAMES -> [название, [значения]]
+    out = []
     # «s1», «s1#2», «s1#3» — по номеру строки
     for k in sorted(vals, key=lambda k: (k.split("#", 1)[0], int(k.split("#", 1)[1]) if "#" in k else 1)):
-        sid = k.split("#", 1)[0]
-        sp = specs.get(sid)
-        if not sp or _key(sp["name"]) not in WANTED or none.get(k) or (slots.get(k) or {}).get("off"):
-            continue
-        v = str(vals[k] or "").strip()
-        if not v:
+        sp, v = defs.get(k.split("#", 1)[0]), str(vals[k] or "").strip()
+        if sp and v and not none.get(k) and not (slots.get(k) or {}).get("off"):
+            out.append((sp, v))
+    return out
+
+
+def specs_text(item, defs):
+    """«8 ГБ + 8 ГБ, 512 ГБ, i5-10400» — только SPEC_NAMES, в их порядке, без названий."""
+    found = {}  # порядковый номер в SPEC_NAMES -> [значения]
+    for sp, v in _spec_values(item, defs):
+        if _key(sp["name"]) not in WANTED:
             continue
         unit = (sp["unit"] or "").strip()
         if unit and not v.lower().endswith(unit.lower()):
             v = f"{v} {unit}"
-        found.setdefault(WANTED[_key(sp["name"])], [sp["name"].strip(), []])[1].append(v)
-    return ", ".join(f"{name} {' + '.join(vs)}" for _, (name, vs) in sorted(found.items()))
+        found.setdefault(WANTED[_key(sp["name"])], []).append(v)
+    return ", ".join(" + ".join(vs) for _, vs in sorted(found.items()))
 
 
 def pc(db, inv, zayavki_org):
-    """Запись «Учёта» с этим инвентарным номером: {inv, type, owner, place, status, specs} — или None."""
+    """Запись «Учёта» с этим инвентарным номером: {inv (для бланка), type, owner, place, status, specs} — или None."""
     inv = (inv or "").strip()
     if not inv or not _available(db):
         return None
@@ -87,8 +97,40 @@ def pc(db, inv, zayavki_org):
     row = db.one(BASE_SQL.format(where=where) + " LIMIT 1", **params)
     if not row:
         return None
-    return dict(inv=row["inv"], type=row["type"] or "", owner=row["owner"] or "", place=row["place"] or "",
-                status=row["status"] or "", specs=specs_text(db, row))
+    ids = sorted({k.split("#", 1)[0] for k in row["specs"] or {}})
+    defs = {s["id"]: s for s in db.all("SELECT id, name, unit FROM asset.spec WHERE id = ANY(:ids)", ids=ids)} if ids else {}
+    return dict(inv=form_inv(row["inv"]), type=row["type"] or "", owner=row["owner"] or "", place=row["place"] or "",
+                status=row["status"] or "", specs=specs_text(row, defs))
+
+
+def person_pcs(db, pid):
+    """ПК сотрудника из «Athena» для строки «Рабочая станция»: [{inv (для бланка), full_inv, type, place, status, specs,
+    ip, ad, main}]. main — указаны и IP-адрес, и данные AD (имя ПК или логин): рабочий ПК сотрудника, такие первыми."""
+    from portal import apps
+    a = apps.get("asset")
+    p = db.one("SELECT employee_id, ad_guid::text AS guid FROM persons WHERE id = :id", id=pid)
+    if not a or not p:
+        return []
+    items, defs = a.person_pcs(p["employee_id"], p["guid"])
+    out = []
+    for it in items:
+        by_kind = {}
+        for sp, v in _spec_values(it, defs):
+            by_kind.setdefault(sp["kind"], v)
+        ip, ad = by_kind.get("ip", ""), by_kind.get("adpc") or by_kind.get("adlogin") or ""
+        out.append(dict(inv=form_inv(it["inv"]), full_inv=it["inv"] or "", type=it["type"], place=it["place"],
+                        status=it["status"] or "", specs=specs_text(it, defs), ip=ip, ad=ad, main=bool(ip and ad)))
+    # сначала рабочий ПК, затем — где указано хоть что-то из двух; при равенстве — по номеру, как пришли
+    return sorted(out, key=lambda x: -(bool(x["ip"]) + bool(x["ad"])))
+
+
+def person_ips(db, pid):
+    """IP-адреса ПК, числящихся в «Athena» за сотрудником: [{ip, inv, type}]. Спрашиваем «Athena» через портал —
+    под её пользователем базы (у «Mercury» своего доступа к схеме asset может и не быть)."""
+    from portal import apps
+    a = apps.get("asset")
+    p = db.one("SELECT employee_id, ad_guid::text AS guid FROM persons WHERE id = :id", id=pid)
+    return a.person_ips(p["employee_id"], p["guid"]) if a and p else []
 
 
 def suggest(db, q, zayavki_org):

@@ -34,7 +34,8 @@ def save_resource(db, org, d, res_id=None):
     parent = int(d["parent_id"]) if str(d.get("parent_id") or "").isdigit() else None
     f = dict(parent_id=parent, name=str(d.get("name") or "").strip(), short=str(d.get("short") or "").strip(),
              default_info=str(d.get("default_info") or "").strip(),
-             default_perm=str(d.get("default_perm") or "").strip(), sort=int(d.get("sort") or 0))
+             default_perm=str(d.get("default_perm") or "").strip(), sort=int(d.get("sort") or 0),
+             with_ip=bool(d.get("with_ip")))
     if not f["name"]:
         raise CatalogError("Укажите наименование ресурса")
     if res_id and parent == res_id:
@@ -48,12 +49,13 @@ def save_resource(db, org, d, res_id=None):
         if parent and db.value("SELECT 1 FROM resources WHERE parent_id = :id LIMIT 1", id=res_id):
             raise CatalogError("У ресурса есть подпункты — его нельзя сделать подпунктом")
         db.run("UPDATE resources SET parent_id = :parent_id, name = :name, short = :short, "
-               "default_info = :default_info, default_perm = :default_perm, sort = :sort WHERE id = :id",
+               "default_info = :default_info, default_perm = :default_perm, sort = :sort, "
+               "with_ip = :with_ip WHERE id = :id",
                id=res_id, **f)
         return res_id
     f["sort"] = f["sort"] or _next_sort(db, org, parent)
-    return db.insert("INSERT INTO resources(org_id, parent_id, name, short, default_info, default_perm, sort) "
-                     "VALUES(:org, :parent_id, :name, :short, :default_info, :default_perm, :sort) RETURNING id",
+    return db.insert("INSERT INTO resources(org_id, parent_id, name, short, default_info, default_perm, sort, with_ip) "
+                     "VALUES(:org, :parent_id, :name, :short, :default_info, :default_perm, :sort, :with_ip) RETURNING id",
                      org=org, **f)
 
 

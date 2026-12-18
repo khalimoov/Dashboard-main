@@ -490,7 +490,7 @@
         <label class="f"><span>Отдел</span><input type="text" id="mDep" maxlength="128" value="${esc(u.department)}"></label>
         <label class="f"><span>Должность</span><input type="text" id="mTitle" maxlength="128" value="${esc(u.title)}"></label>
         <label class="f"><span>Подразделение</span><input type="text" id="mDiv" maxlength="256" value="${esc(u.division)}"></label>
-        ${(S.marks || []).length ? `<label class="f" style="grid-column:1/-1"><span>Athena (учреждение)</span>${markSelect('mMark', u.mark)}<small>Слово в «${esc(S.mark_attr)}» — по нему «Athena» загружает сотрудника в своё учреждение</small></label>` : ''}
+        ${(S.marks || []).length ? `<label class="f" style="grid-column:1/-1"><span>Athena и Mercury (учреждение)</span>${markSelect('mMark', u.mark)}<small>Слово в «${esc(S.mark_attr)}» — по нему «Athena» и «Mercury» загружают сотрудника в своё учреждение</small></label>` : ''}
       </div>`, foot('Перевести'), async () => {
       const ou = pick();
       if (!ou) throw new Error('Выберите папку, куда перевести');
@@ -656,7 +656,7 @@
         ${inp('ePhone', 'Телефон', u.phone, 64)}${inp('eOffice', 'Кабинет', u.office, 128)}${inp('eMail', 'Почта', u.mail, 256)}
       </div>
       ${mgrPicker('eMgr', u.manager_info)}
-      ${(S.marks || []).length ? `<label class="f"><span>Athena (учреждение)</span>${markSelect('eMark', u.mark)}</label>` : ''}`,
+      ${(S.marks || []).length ? `<label class="f"><span>Athena и Mercury (учреждение)</span>${markSelect('eMark', u.mark)}</label>` : ''}`,
     foot('Сохранить'), async () => {
       const v = id => $(id).value;
       const body = { given: v('eGiven'), sn: v('eSn'), initials: v('eIni'), title: v('eTitle'), department: v('eDep'),
@@ -711,7 +711,7 @@
       ${chk('nPcOn', 'Сразу завести его компьютер', false)}
       <label class="f" id="nPcBox" hidden><span>Имя компьютера</span><input type="text" id="nPc" class="mono" maxlength="15" spellcheck="false"><small id="nPcBusy" class="ad-busy"></small></label>
       ${mgrPicker('nMgr')}
-      ${(S.marks || []).length ? `<label class="f"><span>Athena (учреждение)</span>${markSelect('nMark')}<small>Запишется в «${esc(S.mark_attr)}» — сотрудник загрузится в «Athena» этого учреждения</small></label>` : ''}`,
+      ${(S.marks || []).length ? `<label class="f"><span>Athena и Mercury (учреждение)</span>${markSelect('nMark')}<small>Сотрудник сразу появится в «Athena» и «Mercury» этого учреждения. Не выбрано — не появится. Запишется в «${esc(S.mark_attr)}»</small></label>` : ''}`,
     foot('Завести'), async () => {
       const ou = pick(); if (!ou) throw new Error('Выберите папку (отдел)');
       const v = id => $(id).value;

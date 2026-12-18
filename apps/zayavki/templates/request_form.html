@@ -104,6 +104,12 @@
   </div>
 </div>
 
+<dialog id="pcDlg" aria-labelledby="pcDlgT">
+  <div class="dh"><h2 id="pcDlgT">Какой ПК поставить в заявку?</h2></div>
+  <div class="db"><div class="muted" id="pcDlgWho"></div><div class="pc-list" id="pcList"></div></div>
+  <div class="df"><button type="button" class="btn" id="pcNone">Не подставлять</button></div>
+</dialog>
+
 <datalist id="subList">{% for s in subdivisions %}<option value="{{ s.name }}">{% endfor %}</datalist>
 <datalist id="permList">{% for v in perms %}<option value="{{ v }}">{% endfor %}</datalist>
 {% endblock %}
@@ -139,7 +145,7 @@ function setKind(k) {
   if (ks) ks.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.k === k));
   $('accessOnly').style.display = k === 'access' ? '' : 'none';
   $('empTitle').textContent = k === 'exat' ? 'Лица для ключа ЭЦП' : 'Сотрудники';
-  renderEmp(); renderHave(); preview();
+  renderEmp(); renderHave(); preview(); fillPcs();
 }
 if (ks) ks.addEventListener('click', e => { if (e.target.dataset.k) setKind(e.target.dataset.k); });
 
@@ -168,7 +174,7 @@ $('empTable').addEventListener('input', e => {
   const emp = S.employees[+t.dataset.i];
   const prevAuto = shortFio(emp.fio);
   emp[t.dataset.k] = t.value;
-  if (t.dataset.k === 'fio' && !t.value.trim() && emp.person_id) { delete emp.person_id; renderEmp(); rightsChanged(); return; }
+  if (t.dataset.k === 'fio' && !t.value.trim() && emp.person_id) { ipAuto = true; delete emp.person_id; renderEmp(); dropStaleWs(); rightsChanged(); return; }
   if (t.dataset.k === 'fio') {
     if (!emp.short_fio || emp.short_fio === prevAuto) {
       emp.short_fio = shortFio(t.value);
@@ -181,9 +187,10 @@ $('empTable').addEventListener('input', e => {
 });
 $('empTable').addEventListener('click', e => {
   const u = e.target.dataset.unlink;
-  if (u !== undefined) { delete S.employees[+u].person_id; renderEmp(); rightsChanged(); toast('Сотрудник отвязан от карточки'); return; }
+  if (u !== undefined || e.target.dataset.del !== undefined) ipAuto = true;  // состав сменился — адреса заново
+  if (u !== undefined) { S.workstations.forEach(w => { if ((wsAuto.get(w) || {}).pid === S.employees[+u].person_id) wsAuto.delete(w); }); delete S.employees[+u].person_id; renderEmp(); rightsChanged(); toast('Сотрудник отвязан от карточки'); return; }
   const d = e.target.dataset.del; if (d === undefined) return;
-  S.employees.splice(+d, 1); renderEmp(); rightsChanged(); autoAppr(); preview();
+  S.employees.splice(+d, 1); renderEmp(); dropStaleWs(); rightsChanged(); autoAppr(); preview();
 });
 $('addEmp').onclick = () => {
   S.employees.push(blankEmp()); openGate(); renderEmp();
@@ -203,8 +210,9 @@ function pickPerson(p, i) {
   const e = S.employees[i];
   Object.assign(e, { person_id: p.id, ad_state: p.ad_state, fio: p.fio, short_fio: p.short_fio, subdivision: p.subdivision || '',
     department: p.department || '', position: p.position || '', phone: p.phone || e.phone, passport: p.passport || e.passport });
-  closeAc(); openGate(); renderEmp(); applyManager(p); applySubdivision(p.subdivision); autoAppr(); fillWsFromEmp(); preview();
-  loadRights(p.id);
+  ipAuto = true;
+  closeAc(); openGate(); renderEmp(); dropStaleWs(); applyManager(p); applySubdivision(p.subdivision); autoAppr(); fillWsFromEmp(); preview();
+  loadRights(p.id); pcWait.add(p.id); fillPcs();
 }
 
 // ---------- шаг 1: сначала сотрудник ----------
@@ -219,11 +227,47 @@ const nrm = s => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+
 async function loadRights(pid) {
   if (!pid || pid in RIGHTS) { rightsChanged(); return; }
   RIGHTS[pid] = null;
+  const ips = loadIps(pid);
   try { RIGHTS[pid] = await api('GET', `/api/persons/${pid}/rights` + (S.id ? `?skip=${S.id}` : '')); }
   catch (e) { delete RIGHTS[pid]; }
+  await ips;
   rightsChanged();
 }
-function rightsChanged() { renderHave(); renderRes(); renderPicker(); }
+function rightsChanged() { syncIps(); renderHave(); renderRes(); renderPicker(); }
+
+// ---------- IP-адреса ПК сотрудников («Athena») в «Информация, связи» ----------
+// Строка ресурса: ip_on — добавлять ли IP, ip — сами адреса (по одному в строке): идут с новой строки после текста,
+// в заявке сохраняются отдельно от него. Новой заявке адреса следуют за сотрудниками; у сохранённой остаются
+// прежними, пока не поменяют сотрудников или не добавят IP заново.
+const IPS = {};  // person_id -> [{ip, inv, type}]
+let ipAuto = !S.id;
+async function loadIps(pid) {
+  if (S.action === 'revoke' || S.kind !== 'access' && S.id) return;
+  try { IPS[pid] = (await api('GET', `/api/persons/${pid}/ips`)).items; } catch (e) { IPS[pid] = []; }
+}
+function resLeaves() { return S.resources.flatMap(n => n.children && n.children.length ? n.children : [n]); }
+resLeaves().forEach(n => { n.ip_on = !!n.ip || (!S.id && !!(byId[n.resource_id] || {}).with_ip); });
+function ipLines() {
+  const many = S.employees.filter(e => (e.fio || '').trim()).length > 1, out = [];  // сотрудников несколько — чей адрес
+  S.employees.forEach(e => (IPS[e.person_id] || []).forEach(x => {
+    if (!out.some(o => o.ip === x.ip)) out.push({ ip: x.ip, text: many ? `${x.ip} — ${e.short_fio || e.fio}` : x.ip });
+  }));
+  return out;
+}
+function fillIp(n) { n.ip = n.ip_on ? ipLines().filter(x => !(n.ip_off || []).includes(x.ip)).map(x => x.text).join('\n') : ''; }
+function syncIps() {
+  if (S.action === 'revoke' || S.employees.some(e => e.person_id && !IPS[e.person_id])) return;  // адреса ещё загружаются
+  resLeaves().forEach(n => { if (ipAuto || !n.ip) fillIp(n); });
+}
+function ipBox(n, at) {
+  if (S.action === 'revoke') return '';
+  const add = `<button type="button" class="ip-add" data-ipadd ${at} title="IP-адрес ПК сотрудника из Athena — с новой строки после текста">+ IP ПК</button>`;
+  if (!n.ip_on) return ipLines().length ? `<div class="ip-line">${add}</div>` : '';
+  const list = (n.ip || '').split('\n').filter(Boolean);
+  return `<div class="ip-line">` + (list.length ? list.map((t, k) =>
+    `<span class="tag" title="Встанет с новой строки после текста">${esc(t)}<button type="button" data-ipdel="${k}" ${at} title="Убрать IP" aria-label="Убрать IP ${esc(t)}">✕</button></span>`).join('')
+    : `<span class="muted small">IP не добавлен: за сотрудником нет ПК с IP-адресом в Athena</span>`) + '</div>';
+}
 function linkedEmps() { return S.action === 'revoke' ? [] : S.employees.filter(e => e.person_id && RIGHTS[e.person_id]); }
 function reqRef(r) { return `заявка${r.number ? ' № ' + r.number : ''} от ${r.doc_date}`; }
 // Кто из сотрудников заявки уже имеет этот ресурс: [{e, it}]
@@ -271,7 +315,7 @@ function rightsTable(items) {
       : it.req.status === 'done' ? '<span class="tag st-done">Действует</span>'
       : `<span class="tag st-${it.req.status}" title="${it.req.status === 'ready' ? 'Скан приложен, заявка ещё не исполнена' : 'Скан заявки ещё не приложен'}">${esc(STATUS_NAMES[it.req.status] || it.req.status)}</span>`;
     h += `<tr class="${it.group ? 'child' : ''}${it.revoke ? ' gone' : ''}"><td class="num">${n}.${it.group ? k : ''}</td>` +
-      `<td>${esc(it.name)}</td><td class="small">${esc(it.info)}</td><td>${esc(it.perm)}</td>` +
+      `<td>${esc(it.name)}</td><td class="small lines">${esc(it.info)}</td><td>${esc(it.perm)}</td>` +
       `<td class="nowrap small"><a href="{{ B }}/requests/${it.req.id}" target="_blank">${esc(it.req.doc_date)}${it.req.number ? ' № ' + esc(it.req.number) : ''}</a></td>` +
       `<td>${st}</td></tr>`;
   });
@@ -343,14 +387,14 @@ function addResource(id, info, perm) {
     if (!g) { g = { resource_id: p.id, name: p.name, short: p.short, info: '', perm: '', children: [] }; S.resources.push(g); }
     g.children = g.children || [];
     let c = g.children.find(x => (x.resource_id && x.resource_id === r.id) || x.name === r.name);
-    if (!c) { c = { resource_id: r.id, name: r.name, info: '', perm: '' }; g.children.push(c); }
+    if (!c) { c = { resource_id: r.id, name: r.name, info: '', perm: '', ip_on: !!r.with_ip }; g.children.push(c); fillIp(c); }
     c.info = info ?? c.info ?? r.default_info; if (info == null && !c.info) c.info = r.default_info;
     c.perm = perm ?? (c.perm || r.default_perm);
   } else {
     const kids = kidsOf(r.id);
     if (kids.length) { kids.forEach(k => addResource(k.id)); return; }
     let n = nodeFor(r);
-    if (!n) { n = { resource_id: r.id, name: r.name, short: r.short, info: '', perm: '', children: [] }; S.resources.push(n); }
+    if (!n) { n = { resource_id: r.id, name: r.name, short: r.short, info: '', perm: '', ip_on: !!r.with_ip, children: [] }; S.resources.push(n); fillIp(n); }
     n.info = info ?? (n.info || r.default_info);
     n.perm = perm ?? (n.perm || r.default_perm);
   }
@@ -388,14 +432,14 @@ function renderRes() {
       n.children.forEach((c, k) => {
         const hs = holders(c, n.name);
         h += `<tr class="child${hs.length ? ' dup' : ''}"><td class="num">${i + 1}.${k + 1}</td><td><input type="text" data-p="${i}" data-c="${k}" data-k="name" value="${esc(c.name)}">${haveNote(hs)}</td>` +
-          `<td><input type="text" data-p="${i}" data-c="${k}" data-k="info" value="${esc(c.info)}"></td>` +
+          `<td><input type="text" data-p="${i}" data-c="${k}" data-k="info" value="${esc(c.info)}">${ipBox(c, `data-p="${i}" data-c="${k}"`)}</td>` +
           `<td><input type="text" data-p="${i}" data-c="${k}" data-k="perm" value="${esc(c.perm)}" list="permList"></td>` +
           `<td class="act"><button type="button" class="btn sm ghost icon danger" data-del="${i}" data-delc="${k}">✕</button></td></tr>`;
       });
     } else {
       const hs = holders(n, '');
       h += `<tr${hs.length ? ' class="dup"' : ''}><td class="num">${i + 1}.</td><td><input type="text" data-p="${i}" data-k="name" value="${esc(n.name)}">${haveNote(hs)}</td>` +
-        `<td><input type="text" data-p="${i}" data-k="info" value="${esc(n.info)}"></td>` +
+        `<td><input type="text" data-p="${i}" data-k="info" value="${esc(n.info)}">${ipBox(n, `data-p="${i}"`)}</td>` +
         `<td><input type="text" data-p="${i}" data-k="perm" value="${esc(n.perm)}" list="permList"></td>` +
         `<td class="act">${mv}<button type="button" class="btn sm ghost icon danger" data-del="${i}">✕</button></td></tr>`;
     }
@@ -414,7 +458,15 @@ $('resTable').addEventListener('input', e => {
 $('resTable').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset;
-  if (d.up !== undefined && +d.up > 0) { const i = +d.up; [S.resources[i - 1], S.resources[i]] = [S.resources[i], S.resources[i - 1]]; }
+  if (d.ipadd !== undefined || d.ipdel !== undefined) {
+    const n = d.c !== undefined ? S.resources[+d.p].children[+d.c] : S.resources[+d.p];
+    if (d.ipadd !== undefined) { n.ip_on = true; n.ip_off = []; fillIp(n); }
+    else {
+      const list = n.ip.split('\n'), gone = list.splice(+d.ipdel, 1)[0];
+      n.ip_off = [...(n.ip_off || []), gone.split(' ')[0]]; n.ip = list.join('\n');
+      if (!list.length) { n.ip_on = false; n.ip_off = []; }
+    }
+  } else if (d.up !== undefined && +d.up > 0) { const i = +d.up; [S.resources[i - 1], S.resources[i]] = [S.resources[i], S.resources[i - 1]]; }
   else if (d.down !== undefined && +d.down < S.resources.length - 1) { const i = +d.down; [S.resources[i + 1], S.resources[i]] = [S.resources[i], S.resources[i + 1]]; }
   else if (d.delc !== undefined) { const n = S.resources[+d.del]; n.children.splice(+d.delc, 1); if (!n.children.length) S.resources.splice(+d.del, 1); }
   else if (d.del !== undefined) S.resources.splice(+d.del, 1);
@@ -480,7 +532,72 @@ function renderWs() {
 }
 function fillWsFromEmp() {
   const e = S.employees[0]; const w = S.workstations[0];
-  if (S.kind === 'access' && e && w && !w.responsible) { w.responsible = e.short_fio; renderWs(); }
+  if (S.kind === 'access' && e && w && !w.responsible) { w.responsible = e.short_fio; if (e.person_id) wsAuto.set(w, { pid: e.person_id, responsible: e.short_fio }); renderWs(); }
+}
+
+// Сотрудник выбран → его ПК из «Athena»: инв. № и характеристики. ПК несколько — спросить, какой ставить (первым — с IP
+// и данными AD). Вписанное руками не трогаем; убрали сотрудника из заявки — убирается и то, что подставили за него.
+const wsAuto = new WeakMap();  // строка → что в неё подставили: {pid, responsible, specs, inv, location}
+const pcWait = new Set();      // сотрудники, за которых ПК ещё не подставляли
+let pcBusy = false;
+async function fillPcs() {
+  if (pcBusy || S.kind !== 'access' || S.action === 'revoke') return;
+  pcBusy = true;
+  try {
+    while (pcWait.size && S.kind === 'access') {
+      const pid = pcWait.values().next().value; pcWait.delete(pid);
+      let items;
+      try { items = (await api('GET', `/api/persons/${pid}/pcs`)).items; } catch (err) { continue; }
+      const here = () => S.employees.find(e => e.person_id === pid);  // пока ждали, сотрудника могли убрать
+      if (!items.length || !here() || !wsRowFor(here())) continue;
+      const x = items.length === 1 ? items[0] : await askPc(here(), items);
+      if (x && here()) putPc(here(), x);
+    }
+  } finally { pcBusy = false; }
+}
+// Строка для ПК сотрудника: его собственная без ПК, иначе пустая, иначе новая; null — ПК у него уже вписан
+function wsRowFor(e) {
+  const own = S.workstations.filter(w => w.responsible.trim() && [nrm(e.short_fio), nrm(e.fio)].includes(nrm(w.responsible)));
+  if (own.length) return own.find(w => !w.inv.trim() && !w.specs.trim()) || null;
+  return S.workstations.find(w => !w.responsible.trim() && !w.inv.trim() && !w.specs.trim()) || {};
+}
+function putPc(e, x) {
+  let w = wsRowFor(e); if (!w) return;
+  if (!S.workstations.includes(w)) {
+    const s = SUBS.find(v => v.name.toLowerCase() === String(e.subdivision).toLowerCase());
+    w = { responsible: '', specs: '', inv: '', location: s ? s.name : '' }; S.workstations.push(w);
+  }
+  w.responsible = w.responsible.trim() ? w.responsible : e.short_fio; w.inv = x.inv; w.specs = x.specs;
+  athenaAuto.set(w, x.specs);
+  wsAuto.set(w, { pid: e.person_id, responsible: w.responsible, specs: w.specs, inv: w.inv });
+  renderWs(); preview();
+  toast(x.specs ? `ПК из «Athena»: ${x.inv || x.type}` : `ПК ${x.inv || x.type}: в «Athena» не заполнены RAM, HDD, SSD, M2, CPU, GPU`);
+}
+function dropStaleWs() {
+  S.workstations = S.workstations.filter(w => {
+    const a = wsAuto.get(w);
+    if (!a || S.employees.some(e => e.person_id === a.pid)) return true;
+    wsAuto.delete(w);
+    if (w.responsible !== a.responsible || w.specs !== (a.specs || '') || w.inv !== (a.inv || '')) return true;  // правили руками
+    return false;
+  });
+  renderWs();
+}
+function askPc(e, items) {
+  return new Promise(done => {
+    const dlg = $('pcDlg');
+    $('pcDlgWho').textContent = `За сотрудником ${e.short_fio || e.fio} в «Athena» числится несколько ПК: ${items.length}`;
+    $('pcList').innerHTML = items.map((x, i) => `<button type="button" class="pc-opt${x.main ? ' main' : ''}" data-i="${i}">` +
+      `<span class="pc-h"><b class="mono">${esc(x.full_inv || 'без номера')}</b>${x.main ? '<span class="tag">IP и AD указаны</span>' : ''}</span>` +
+      `<span>${esc(x.specs || 'характеристики не заполнены')}</span>` +
+      `<span class="muted small">${esc([x.ip ? 'IP ' + x.ip : 'IP не указан', x.ad ? 'AD ' + x.ad : 'нет данных AD', x.place, x.status, x.type].filter(Boolean).join(' · '))}</span></button>`).join('');
+    const end = x => { dlg.removeEventListener('close', onClose); if (dlg.open) dlg.close(); done(x); };
+    const onClose = () => { if (!dlg.open) end(null); };  // Esc — тоже «Не подставлять»
+    $('pcList').onclick = ev => { const b = ev.target.closest('[data-i]'); if (b) end(items[+b.dataset.i]); };
+    $('pcNone').onclick = () => end(null);
+    dlg.addEventListener('close', onClose);
+    closeAc(); dlg.showModal(); $('pcList').querySelector('button').focus();
+  });
 }
 $('wsTable').addEventListener('input', e => { const t = e.target; if (t.dataset.k) S.workstations[+t.dataset.i][t.dataset.k] = t.value; });
 $('wsTable').addEventListener('click', e => { const d = e.target.dataset.del; if (d !== undefined) { S.workstations.splice(+d, 1); renderWs(); } });
@@ -513,6 +630,7 @@ $('wsTable').addEventListener('change', async e => {
   try { d = await api('GET', '/api/athena/pc?inv=' + encodeURIComponent(inv)); } catch (err) { return; }
   if (w.inv.trim() !== inv) return;  // пока ждали ответа, номер уже поменяли
   if (!d.found) { toast(`Инв. № ${inv} нет в «Athena»`); return; }
+  w.inv = d.inv; t.value = d.inv;  // номенклатурный — без порядкового номера после «/»
   if (!d.specs) { toast(`У ${inv} в «Athena» не заполнены RAM, HDD, SSD, M2, CPU, GPU`); return; }
   if (w.specs === d.specs) return;
   const mine = w.specs.trim() && w.specs !== athenaAuto.get(w);
@@ -620,5 +738,6 @@ renderTpl(); renderPicker(); renderRes(); renderWs(); renderAppr(); autoAppr(); 
 if (S.id || S.action === 'revoke' || S.employees.some(e => e.fio)) openGate(); else { closeGate(); $('empSearch').focus(); }
 if (S.action === 'revoke') document.querySelector('.emp-find').hidden = true;
 S.employees.forEach(e => loadRights(e.person_id));
+if (!S.id && S.action !== 'revoke') { fillWsFromEmp(); S.employees.forEach(e => { if (e.person_id) pcWait.add(e.person_id); }); fillPcs(); }
 </script>
 {% endblock %}

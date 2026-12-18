@@ -25,7 +25,7 @@
         {% for a in apps_all %}{% set r = access[(u.id, a.key)] %}{% if r %}<span class="tag st-done">{{ a.title }}: {{ r }}</span> {% endif %}{% endfor %}
         {% if u.can_tasks and not (u.is_admin or u.is_lead) %}<span class="tag st-done">TO DO</span> {% endif %}
         {% if (u.adm_view or u.adm_password or u.adm_enable or u.adm_move or u.adm_create) and not (u.is_admin or u.is_lead) %}<span class="tag st-done" title="AD">AD{% if u.adm_password %}: пароли{% endif %}{% if u.adm_enable %}, отключение{% endif %}{% if u.adm_move %}, перевод{% endif %}{% if u.adm_create %}, новые{% endif %}</span> {% endif %}
-        {% if u.links_access and not (u.is_admin or u.is_lead) %}<span class="tag">Ссылки{% if u.links_acc_view %} + пароли{% endif %}</span> {% endif %}
+        {% if u.links_access and not (u.is_admin or u.is_lead) %}<span class="tag">Ссылки{% if u.links_edit %} + правка{% endif %}{% if u.links_acc_view %} + пароли{% endif %}</span> {% endif %}
         {% if u.can_news %}<span class="tag">новости</span> {% endif %}{% if u.can_kb %}<span class="tag">база знаний</span> {% endif %}
         {% if u.can_health and not u.is_owner %}<span class="tag">обслуживание</span> {% endif %}
       </td>

@@ -16,13 +16,13 @@ import os
 import uuid
 
 from flask import Flask, g, render_template, request
-from portal import shell
+from portal import notfound, shell
 
 from . import constants, db as dbm, security, seed as seed_mod
 from .auth import can, categories, current_category, current_org, current_user, default_category, identity
 from .config import URL_PREFIX, Config
 from .services import ad_sync, categories as cats_service, files, glpi, orgs, pdf, persons
-from .text import fmt_date, fmt_dt
+from .text import fmt_date, fmt_dt, info_full
 
 
 def _secret_key(cfg):
@@ -114,6 +114,7 @@ def create_app(cfg=None, scheduler=False):
 
     app.add_template_filter(fmt_dt, "dt")
     app.add_template_filter(fmt_date, "date")
+    app.add_template_filter(info_full, "info_full")
 
     @app.errorhandler(dbm.InterfaceError)
     def db_down(e):
@@ -121,6 +122,10 @@ def create_app(cfg=None, scheduler=False):
         return render_template("error.html", title="Нет связи с базой данных",
                                text=f"Не удаётся подключиться к PostgreSQL ({cfg.describe_db()}). "
                                     f"Проверьте, что сервер базы запущен."), 503
+
+    @app.errorhandler(404)
+    def not_found(e):
+        return notfound.page() or e
 
     if scheduler:  # загрузку из AD по расписанию ведёт портал
         app.extensions["pdf"].warm()  # Word запускается долго — заранее

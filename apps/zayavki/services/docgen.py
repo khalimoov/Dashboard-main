@@ -16,7 +16,7 @@ from docx import Document
 from docx.oxml.ns import qn
 
 from ..config import PKG_DIR
-from ..text import fmt_date, short_fio
+from ..text import fmt_date, info_full, short_fio
 
 TPL_DIR = os.path.join(PKG_DIR, "docx_templates")
 
@@ -61,16 +61,20 @@ def _set_tc(tc, text, bold=None):
 
     if not text:
         return
-    r = p.makeelement(qn("w:r"), {})
-    r.append(rpr)
+    # каждая строка — своим абзацем: перенос внутри абзаца (w:br) при выравнивании по ширине растягивает строку
+    empty = copy.deepcopy(p)
     for i, line in enumerate(text.split("\n")):
         if i:
-            r.append(r.makeelement(qn("w:br"), {}))
+            new = copy.deepcopy(empty)
+            p.addnext(new)
+            p = new
+        r = p.makeelement(qn("w:r"), {})
+        r.append(copy.deepcopy(rpr))
         t = r.makeelement(qn("w:t"), {})
         t.text = line
         t.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
         r.append(t)
-    p.append(r)
+        p.append(r)
 
 
 def _fill_row(tr, values, bold=None):
@@ -159,7 +163,7 @@ def build_access(req):
     _expand(t[1], 1, [[_unit(e), e.get("position", ""), e.get("phone", ""), e.get("fio", "")]
                       for e in req.get("employees", [])])
     # 3 образца строк ресурсов: обычная (1), система-заголовок (2), подпункт (3)
-    _resources(t[2], req, (1, 2, 3), lambda x: [x.get("info", ""), x.get("perm", "")])
+    _resources(t[2], req, (1, 2, 3), lambda x: [info_full(x), x.get("perm", "")])
     _expand(t[3], 1, [[w.get("responsible", ""), w.get("specs", ""), w.get("inv", ""), w.get("location", "")]
                       for w in req.get("workstations", [])])
     _signers(t[4], req)
@@ -188,7 +192,7 @@ def build_revoke(req):
     _expand(t[1], 1, [[_unit(e), e.get("position", ""), e.get("phone", ""), e.get("fio", ""),
                        e.get("note", "")] for e in req.get("employees", [])])
     # в бланке один образец строки — он же для системы и её подпунктов
-    _resources(t[2], req, (1, 1, 1), lambda x: [x.get("info", ""), x.get("perm", "")])
+    _resources(t[2], req, (1, 1, 1), lambda x: [info_full(x), x.get("perm", "")])
     _drop_after(t[3], 1)
     _expand(t[3], 1, [[w.get("responsible", ""), w.get("specs", ""), w.get("inv", "")]
                       for w in req.get("workstations", [])])

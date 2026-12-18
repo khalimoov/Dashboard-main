@@ -1,6 +1,6 @@
 """Полномочия сотрудника: что выдано по его заявкам и что уже снято заявками на удаление."""
 from ..constants import EXAT_RIGHT
-from ..text import fmt_date, norm, norm_loose
+from ..text import fmt_date, info_full, norm, norm_loose
 from . import orgs, persons, requests
 
 REVOKE_REASON_FIRED = "Увольнение"
@@ -29,7 +29,7 @@ def request_items(r):
             if c.get("outcome"):
                 continue
             out.append(dict(key=_key(c, g), group=g["name"] if g else "", group_id=g["resource_id"] if g else None,
-                            short=n["short"], name=c["name"], resource_id=c["resource_id"], info=c["info"],
+                            short=n["short"], name=c["name"], resource_id=c["resource_id"], info=info_full(c),
                             perm=c["perm"]))
     return out
 

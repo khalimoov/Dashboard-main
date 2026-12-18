@@ -22,6 +22,11 @@ def short_fio(fio):
     return f"{parts[0]} {initials}".strip()
 
 
+def info_full(item):
+    """«Информация, связи» целиком: текст и с новой строки — IP-адреса ПК сотрудников, если они добавлены."""
+    return "\n".join(x for x in (item.get("info"), item.get("ip")) if x)
+
+
 def _local(v):
     if isinstance(v, datetime) and v.tzinfo:
         return v.astimezone()

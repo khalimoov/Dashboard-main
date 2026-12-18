@@ -74,6 +74,23 @@
   </div>
 </dialog>
 
+<!-- типовые значения характеристик наименования (type-defaults.js) -->
+<dialog id="dlgTypeDefs" class="wide">
+  <div class="dlg-head" id="tdTitle">Типовые значения</div>
+  <div class="dlg-body">
+    <div class="note" style="margin-bottom:12px">Подставятся сами в новую запись с этим наименованием, в карточке их можно изменить.
+      Пустое поле не подставляется. Уже заведённые записи не меняются.</div>
+    <div class="grid2" id="tdFields"></div>
+    <div class="note" id="tdOwn" hidden style="margin-top:12px"></div>
+    <div class="err" id="tdErr"></div>
+  </div>
+  <div class="dlg-foot">
+    <button id="btnTdClear" class="btn-danger">Убрать все</button>
+    <button id="btnTdCancel">Отмена</button>
+    <button id="btnTdSave" class="btn-primary">Сохранить</button>
+  </div>
+</dialog>
+
 <dialog id="dlgReq">
   <div class="dlg-head" id="reqTitle">Правила заполнения</div>
   <div class="dlg-body">

@@ -56,12 +56,13 @@ MAX_PASSWORD = 500
 MAX_NOTE = 300
 
 
-def state(db, admin, acc=None):
+def state(db, admin, acc=None, edit=None):
     """Всё для страницы: разделы и ссылки. icon — адрес сохранённого значка или пусто.
     x — есть скрытая заметка: только администратору; сама заметка сюда не попадает никогда
     (её отдельно запрашивает администратор — views/links.py, link_secret).
     acc — права на учётные записи ({v, a, e, d}); кто их видит, тому у ссылки: a — сколько учётных записей,
-    al — их логины (для поиска). Пароли сюда не попадают никогда — только по одному, по запросу (account_password)."""
+    al — их логины (для поиска). Пароли сюда не попадают никогда — только по одному, по запросу (account_password).
+    admin — видит скрытые заметки; edit — меняет ссылки и разделы (по умолчанию — как admin)."""
     sections = [dict(id=s["id"], n=s["name"], c=s["color"], p=s["parent_id"]) for s in
                 db.all("SELECT id, name, color, parent_id FROM sections ORDER BY sort, id")]
     links = [dict(id=r["id"], s=r["section_id"], t=r["title"], u=r["url"], d=r["descr"], m=r["icon_mode"],
@@ -78,7 +79,8 @@ def state(db, admin, acc=None):
         for x in links:
             x["a"] = len(logins.get(x["id"], []))
             x["al"] = " ".join(logins.get(x["id"], []))
-    return dict(admin=bool(admin), acc=acc, sections=sections, links=links)
+    # admin на странице — «можно менять ссылки и разделы», secret — «видит скрытые заметки»
+    return dict(admin=bool(admin if edit is None else edit), secret=bool(admin), acc=acc, sections=sections, links=links)
 
 
 def accounts(db, link_id):

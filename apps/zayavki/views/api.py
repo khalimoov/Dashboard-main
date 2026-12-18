@@ -13,6 +13,7 @@ from flask import Blueprint, g, jsonify, request, url_for
 from ..constants import ACTIONS, AD_STATES, KINDS, OUTCOMES, PERSON_FILE_KINDS, REFUSALS, STORE_ACTIONS
 from ..db import get_db
 from ..services import api_tokens, blank as blanks, cameras, categories as cats, orgs, persons, requests, rights
+from ..text import info_full
 
 bp = Blueprint("api", __name__, url_prefix="/api/v1")
 
@@ -90,7 +91,7 @@ def _right(it):
 
 
 def _resource(n):
-    out = dict(resource_id=n["resource_id"], name=n["name"], info=n["info"], permission=n["perm"],
+    out = dict(resource_id=n["resource_id"], name=n["name"], info=info_full(n), permission=n["perm"],
                outcome=n.get("outcome") or None, outcome_name=OUTCOMES.get(n.get("outcome")))
     if n.get("children"):
         out["children"] = [_resource(c) for c in n["children"]]

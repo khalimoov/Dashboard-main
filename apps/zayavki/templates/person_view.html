@@ -49,7 +49,7 @@
           {% if it.group %}{% set ns.k = ns.k + 1 %}{% endif %}
           <tr class="{{ 'child' if it.group }}">
             <td class="num">{{ ns.n }}.{{ ns.k if it.group }}</td>
-            <td>{{ it.name }}</td><td class="small">{{ it.info }}</td><td>{{ it.perm }}</td>
+            <td>{{ it.name }}</td><td class="small lines">{{ it.info }}</td><td>{{ it.perm }}</td>
             <td class="nowrap small"><a href="{{ B }}/requests/{{ it.req.id }}">{{ fmt_date(it.req.doc_date) }}{% if it.req.number %} № {{ it.req.number }}{% endif %}</a></td>
             <td>{% if it.revoke %}<a class="tag st-sent" href="{{ B }}/requests/{{ it.revoke.id }}">На удалении · {{ STATUSES[it.revoke.status] }}</a>
               {% elif it.req.status == 'done' %}<span class="tag st-done">Действует</span>

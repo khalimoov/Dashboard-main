@@ -1,5 +1,6 @@
 """«Ссылки» — /links/: разделы (с подразделами) и ссылки на разработки. Смотрят те, кому открыт раздел (галочка на карточке
-пользователя) и администратор портала; добавляет и меняет — администратор. Логика и значки — portal/links.py.
+пользователя) и администратор портала; добавляет и меняет — администратор, руководитель и те, кому дана галочка
+«меняет ссылки и разделы»; скрытые заметки — только администратор и руководитель. Логика и значки — portal/links.py.
 
 Данные — в своей схеме links (своё подключение lk.get_db()); журнал действий — портала (core.audit_log, get_db()),
 записи в него — после того, как изменение сохранено."""
@@ -20,6 +21,16 @@ PAGE_CSP = (CSP.replace("img-src 'self' data: blob:", "img-src 'self' data: blob
 
 def can_view(u):
     return bool(u and (u["is_admin"] or u.get("is_lead") or u.get("links_access")))
+
+
+def full_rights(u):
+    """Администратор портала или руководитель: всё, включая скрытые заметки."""
+    return bool(u and (u["is_admin"] or u.get("is_lead")))
+
+
+def can_edit(u):
+    """Добавлять, менять, удалять и переставлять ссылки и разделы."""
+    return full_rights(u) or bool(can_view(u) and u.get("links_edit"))
 
 
 def acc_rights(u):
@@ -47,18 +58,20 @@ def _log(*entries):
         audit.log(core_db(), "links", action, target, details[0] if details else "")
 
 
-def _guard(edit=False):
+def _guard(edit=False, secret=False):
     """None — можно; иначе готовый ответ «нет прав»."""
     u = current_user()
     if not can_view(u):
         return jsonify(error="Раздел «Ссылки» вам не открыт — доступ выдаёт администратор портала"), 403
-    if edit and not (u["is_admin"] or u.get("is_lead")):
-        return jsonify(error="Добавлять и менять ссылки может администратор портала или руководитель"), 403
+    if secret and not full_rights(u):
+        return jsonify(error="Скрытые заметки видит только администратор портала или руководитель"), 403
+    if edit and not can_edit(u):
+        return jsonify(error="Добавлять и менять ссылки вам не разрешено — право выдаёт администратор портала"), 403
     return None
 
 
 def _page_state(u):
-    return lk.state(lk.get_db(), bool(u["is_admin"] or u.get("is_lead")), acc_rights(u))
+    return lk.state(lk.get_db(), full_rights(u), acc_rights(u), edit=can_edit(u))
 
 
 def _state(**extra):
@@ -243,7 +256,7 @@ def link_save(lid=None):
         letters = "".join(f.get("letters", "").split())[:3].upper()
         sec = f.get("section", "")
         secret_new = None  # None — заметку не трогаем
-        if "secret" in f:
+        if "secret" in f and full_rights(current_user()):  # скрытая заметка — только администратору и руководителю
             text = f.get("secret", "").strip()
             if len(text) > 4000:
                 raise lk.LinkError("Скрытая заметка — не длиннее 4000 знаков")
@@ -310,8 +323,8 @@ def _secret_text(row):
 @bp.route("/api/links/<int:lid>/secret")
 @login_required
 def link_secret(lid):
-    """Скрытая заметка ссылки — только администратору портала. Каждое открытие — в журнал."""
-    if (bad := _guard(edit=True)):
+    """Скрытая заметка ссылки — только администратору портала и руководителю. Каждое открытие — в журнал."""
+    if (bad := _guard(secret=True)):
         return bad
     row = lk.get_db().one("SELECT title, secret FROM links WHERE id = :id", id=lid)
     if not row:

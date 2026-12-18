@@ -8,4 +8,3 @@ config.ini
 **/__pycache__/
 **/*.pyc
 .git/
-.claude/

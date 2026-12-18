@@ -241,7 +241,7 @@ if (S.admin) {
     $('delBtn').hidden = !id; $('refreshBtn').hidden = !id; $('confirm').hidden = true;
     showErr($('err'));
     const fs = $('fSecret');
-    fs.value = ''; fs.disabled = !!(id && l.x); fs.placeholder = fs.disabled ? 'Загружаю…' : 'Логин, пароль, порт, где лежит код…';
+    fs.value = ''; fs.disabled = !S.secret || !!(id && l.x);   // скрытая заметка — только администратору и руководителю fs.placeholder = fs.disabled ? 'Загружаю…' : 'Логин, пароль, порт, где лежит код…';
     if (id && l.x) {
       getSecret(id).then(text => { if (editing === id) { fs.value = text; fs.disabled = false; fs.placeholder = 'Логин, пароль, порт, где лежит код…'; } })
         .catch(err => { if (editing === id) { fs.placeholder = 'Заметку не удалось загрузить — она не изменится'; showErr($('err'), err.message); } });

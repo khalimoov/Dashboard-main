@@ -25,7 +25,7 @@
         <input type="text" id="fNewSec" class="mt8" maxlength="40" placeholder="Название нового раздела, например «Энергетики»" aria-label="Название нового раздела" hidden>
       </div>
       <label class="f"><span>Описание</span><input type="text" id="fDescr" maxlength="300" placeholder="Необязательно"><small>Видят все, кому открыт раздел</small></label>
-      <label class="f lk-secret"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Только для администратора</span>
+      <label class="f lk-secret"{{ ' hidden' if not state.secret }}><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Только для администратора</span>
         <textarea id="fSecret" rows="3" maxlength="4000" spellcheck="false" autocomplete="off" placeholder="Логин, пароль, порт, где лежит код…"></textarea>
         <small>Другие пользователи этого не видят. В базе хранится зашифрованным.</small></label>
       <div class="f"><span>Значок</span>

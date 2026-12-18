@@ -3,9 +3,9 @@
 
 Права — галочки у пользователя портала (views/admin.py ADM_RIGHTS), администратору портала — всё; настройки раздела —
 только администратору. Каждое изменение — в «Журналы» (core.audit_log, раздел adm). Пароли не пишутся никуда."""
-from flask import Blueprint, jsonify, render_template, request
+from flask import Blueprint, current_app, jsonify, render_template, request
 
-from .. import adm, audit, shell
+from .. import ad, adm, audit, shell
 from ..auth import current_user, login_required
 from ..db import get_db
 from ..ldap import ADError
@@ -66,6 +66,19 @@ def _ok(**kw):
 
 def _steps_text(steps):
     return "; ".join(s["text"] if s["ok"] else "НЕ ВЫШЛО: " + s["text"] for s in steps)
+
+
+def _load_one(steps, guid, new=False):
+    """Заведённую или исправленную учётку — сразу в «Athena» и «Mercury» (только её, portal/ad.py sync_one).
+    Изменение в AD уже сделано: сбой загрузки — строка в отчёте, а не ошибка. Не подошла под правила загрузки —
+    говорим только о новой: правят и служебные учётки, которым в разделах делать нечего."""
+    try:
+        r = ad.sync_one(get_db(), guid)
+    except Exception as e:  # noqa: BLE001
+        current_app.logger.exception("учётка не загружена в разделы")
+        r = dict(ok=False, loaded=True, text=f"в Athena и Mercury сразу не загружено ({e}) — появится по расписанию")
+    if new or r["loaded"]:
+        steps.append(dict(ok=r["ok"], text=r["text"]))
 
 
 def _body():
@@ -159,6 +172,7 @@ def api_edit(guid):
     u, steps = adm.update_user(_cfg(), guid, allowed, [str(p) for p in f.get("pcs") or []])
     if not (len(steps) == 1 and steps[0]["text"] == "ничего не изменилось"):
         _log("Изменены данные учётки", _who(u), _steps_text(steps))
+        _load_one(steps, guid)
     return _ok(steps=steps)
 
 
@@ -227,6 +241,7 @@ def api_move(guid):
     attrs = {k: f.get(k, "") for k in (*adm.ATTR_FIELDS, "mark") if k in f} if f.get("attrs") else None
     u, steps, where = adm.transfer(_cfg(), guid, f.get("ou", ""), [str(p) for p in f.get("pcs") or []], attrs)
     _log("Переведён сотрудник", _who(u), f"в «{where}» (было «{u['path']}»); " + _steps_text(steps))
+    _load_one(steps, guid)
     return _ok(steps=steps)
 
 
@@ -341,13 +356,13 @@ def api_create_user():
     guid, login, steps = adm.create_user(adm.settings(db), f, [str(g) for g in f.get("groups") or []])
     fio = " ".join(str(f.get("fio") or "").split())
     _log("Заведена учётка", f"{login} ({fio})", _steps_text(steps))
+    _load_one(steps, guid, new=True)
     if str(f.get("onboard") or "").isdigit():  # завели по шагу заявки «Приём на работу» (portal/onboard.py)
         steps.append(_onboard_attach(int(f["onboard"]), guid, login))
     return _ok(guid=guid, steps=steps)
 
 
 def _onboard_attach(issue_id, guid, login):
-    from flask import current_app
     from .. import onboard
     pool = current_app.extensions.get("tasks_pool")
     if not pool:

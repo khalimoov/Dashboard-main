@@ -22,7 +22,7 @@ it-portal_pgdata"
 VOLS=$(echo "$VOLS" | grep . | sort -u | tr '\n' ' ')
 PROJ=$(for c in $CONT; do docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$c"; done | grep . | sort -u | tr '\n' ' ')
 NETS=$(for p in $PROJ; do docker network ls --filter "label=com.docker.compose.project=$p" --format '{{.Name}}'; done | sort -u | tr '\n' ' ')
-IMGS=$(docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^(it-portal|asset-it):' | tr '\n' ' ')
+IMGS=$(docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^(it-portal|it-portal-base|asset-it):' | tr '\n' ' ')
 DIRS=""
 for d in /opt/it-portal /opt/asset-it /opt/athena; do [ -e "$d" ] && DIRS="$DIRS $d"; done
 CRON=$(grep -lE 'it-portal|asset-it|asset_it' /etc/cron.d/* 2>/dev/null | tr '\n' ' ')

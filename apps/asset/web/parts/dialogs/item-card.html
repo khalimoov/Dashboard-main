@@ -65,7 +65,11 @@
       </div>
     </div>
     <div class="field" style="margin-top:12px"><label for="f_notes">Примечание</label><textarea id="f_notes" rows="2"></textarea></div>
-    <div class="sec" id="specBox"><b>Характеристики</b><div id="specFields"></div></div>
+    <div class="sec" id="specBox">
+      <div class="spec-head"><b>Характеристики</b>
+        <button type="button" class="spec-add" id="btnTypeDef" hidden title="Сохранить эти значения у наименования: в следующих новых записях они подставятся сами">★ Запомнить для наименования</button></div>
+      <div class="note" id="typeDefNote" hidden></div>
+      <div id="specFields"></div></div>
     <div class="sec" id="repBox" hidden><b>Ремонты</b><div id="repList"></div></div>
     <details class="sec hist" id="histBox" hidden>
       <summary><b>История</b> <span class="note" id="lastEdit" style="margin:0"></span></summary>

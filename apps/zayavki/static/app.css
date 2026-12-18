@@ -345,6 +345,13 @@ dialog .dh { padding: 14px 18px; border-bottom: 1px solid var(--line-2); display
 dialog .db { padding: 18px; display: flex; flex-direction: column; gap: 12px; max-height: 70vh; overflow: auto; }
 dialog .df { padding: 12px 18px; border-top: 1px solid var(--line-2); display: flex; justify-content: flex-end; gap: 8px; }
 
+/* ---- выбор ПК сотрудника для заявки ---- */
+.pc-list { display: flex; flex-direction: column; gap: 8px; }
+.pc-opt { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; text-align: left; font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.pc-opt:hover, .pc-opt:focus-visible { border-color: var(--accent); background: var(--accent-soft); }
+.pc-opt.main { border-color: var(--accent); }
+.pc-opt .pc-h { display: flex; gap: 10px; align-items: center; }
+
 .login { min-height: 100vh; display: grid; place-items: center; background: radial-gradient(circle at 20% 10%, #18406f 0, var(--brand) 55%); }
 .login form { width: 340px; background: var(--panel); padding: 28px; border-radius: 12px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 30px 80px rgba(0,0,0,.35); }
 .toast { position: fixed; right: 20px; bottom: 20px; background: var(--brand); color: #fff; padding: 10px 16px; border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.25); z-index: 100; }
@@ -388,6 +395,14 @@ th.chk, td.chk { width: 30px; text-align: center; }
 .tag.have { background: var(--warn-soft); color: var(--warn); font-size: 11px; padding: 0 6px; margin-left: 4px; }
 tr.dup td { background: var(--warn-soft); }
 .have-note { font-size: 12px; color: var(--warn); margin-top: 2px; }
+/* «Информация, связи»: текст и IP-адреса ПК — каждый с новой строки */
+table.t td.lines { white-space: pre-line; }
+.ip-line { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 5px 0; }
+.ip-line .tag { font-family: var(--mono); padding-right: 2px; }
+.ip-line .tag button { border: 0; background: none; color: inherit; cursor: pointer; padding: 0 5px; font-size: 11px; line-height: 20px; }
+.ip-line .tag button:hover { color: var(--danger); }
+.ip-line .ip-add { border: 0; background: none; padding: 0; color: var(--primary); cursor: pointer; font-size: 12px; }
+.ip-line .ip-add:hover { text-decoration: underline; }
 .sticky-bar[hidden] { display: none; }
 
 /* предпросмотр заявки (PDF) поверх формы */

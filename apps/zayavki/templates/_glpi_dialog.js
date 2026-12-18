@@ -46,10 +46,13 @@
     f.elements.category.value = d.category ? String(d.category) : '';
     f.elements.place.value = d.place ? String(d.place) : '';
     if (!cats.length || !places.length) toast('GLPI не отдал список ' + (!cats.length ? 'категорий' : 'местоположений') + ' — у профиля GLPI нет права его читать. Номер можно указать в Mercury → Настройки → GLPI', true);
-    dlg.querySelector('[data-people]').innerHTML = d.people.length ? d.people.map(p => p.glpi
+    // первым — тот, кто создаёт заявку: так же GLPI ставит инициатора, когда заводят вручную
+    const me = d.me && d.me.id ? `<label><input type="checkbox" name="requesters" value="${d.me.id}" checked> <b>${esc(d.me.name)}</b> <span class="muted small">это вы</span></label>` : '';
+    const people = d.people.filter(p => !(p.glpi && me && p.glpi.id === d.me.id));
+    dlg.querySelector('[data-people]').innerHTML = me + (people.length ? people.map(p => p.glpi
       ? `<label><input type="checkbox" name="requesters" value="${p.glpi.id}" checked> <b>${esc(p.glpi.name)}</b> <span class="muted small">${esc(p.login)}</span></label>`
       : `<div class="off"><span>${esc(p.fio)}</span> <span class="small">${p.login ? 'логин ' + esc(p.login) + ' в GLPI не найден' : 'нет логина AD в карточке сотрудника'}</span></div>`).join('')
-      : '<div class="off">В заявке нет сотрудников</div>';
+      : d.people.length ? '' : '<div class="off">В заявке нет сотрудников</div>');
     dlg.querySelector('[data-files]').innerHTML = d.files.length ? d.files.map(x =>
       `<label><input type="checkbox" name="files" value="${x.id}" ${x.on ? 'checked' : ''}> ${esc(x.name)} <span class="muted small">${esc(x.kind)} · ${kb(x.size)}</span></label>`).join('')
       : '<div class="off">Файлов нет — заявка уйдёт без вложений</div>';

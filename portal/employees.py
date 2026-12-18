@@ -29,11 +29,12 @@ def _clean(v):
     return " ".join(str(v or "").split())
 
 
-def sync(db, org_id, accounts, force=False, disabled_left=True):
+def sync(db, org_id, accounts, force=False, disabled_left=True, partial=False):
     """Загрузка из AD в учреждение org_id. accounts — записи zayavki.services.ad_sync.fetch (уже без исключённых).
     -> dict(found, added, updated, off, blocked): blocked — пропавших слишком много, их не трогали (нужно force).
     Увольнение (portal/offboard.py): пропал из папки — left_at; отключён (disabled_left — «Отключённая = уволен») — тоже;
-    снова включён и в папке — left_at снимается."""
+    снова включён и в папке — left_at снимается.
+    partial — accounts не вся папка, а отдельные учётки (portal/ad.py sync_one): пропавших не ищем."""
     res = dict(found=len(accounts), added=0, updated=0, off=0, blocked=0, moved=0)
     seen, moves = [], []
     with db.tx():
@@ -85,6 +86,8 @@ def sync(db, org_id, accounts, force=False, disabled_left=True):
             for mv in moves:
                 _add_move(db, **mv)
             res["moved"] = len(moves)
+        if partial:
+            return res
         gone = f"FROM {T} WHERE org_id = :o AND in_ad AND ad_guid IS NOT NULL AND NOT (id = ANY(:seen))"
         n = db.value(f"SELECT count(*) {gone}", o=org_id, seen=seen or [0]) or 0
         total = db.value(f"SELECT count(*) FROM {T} WHERE org_id = :o AND in_ad", o=org_id) or 0

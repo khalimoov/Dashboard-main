@@ -3,6 +3,27 @@
       <!-- путь, этажи, техника, поиск, масштаб и «Редактировать план» — всё в строке заголовка (index.html):
            над схемой нет ни одной строки, вся высота окна — ей -->
       <div class="plan-editbar" id="planEditBar" hidden></div>
+      <!-- размер сразу многих: plan-size.js -->
+      <div class="plan-editbar plan-selbar" id="planSelBar" hidden>
+        <b id="psCount" title="Ctrl + клик — добавить или убрать; рамка мышью по пустому месту — всё, что в неё попало; Esc — снять выделение"></b>
+        <button class="btn-sm" id="psAllBld" title="Выделить все здания на этой схеме"></button>
+        <button class="btn-sm" id="psAllRoom" title="Выделить все помещения на этой схеме"></button>
+        <button class="btn-sm" id="psNone" title="Снять выделение (Esc)">Снять</button>
+        <span class="sep"></span>
+        <label class="lbl" for="psW">Размер</label>
+        <input id="psW" type="number" min="20" max="6000" step="10" title="Ширина, точек. Пусто — у каждого останется своя">
+        <label class="lbl" for="psH">×</label>
+        <input id="psH" type="number" min="20" max="4000" step="10" title="Высота, точек. Пусто — у каждого останется своя">
+        <button class="btn-sm" id="psApply" title="Поставить этот размер всем выделенным">Применить</button>
+        <button class="btn-sm" id="psFirst">Как у первого</button>
+        <span class="sep"></span>
+        <label class="lbl" for="psPct">%</label>
+        <input id="psPct" type="number" min="10" max="500" step="10" placeholder="120" title="120 — увеличить каждый в 1,2 раза, 80 — уменьшить; пропорции сохраняются">
+        <button class="btn-sm" id="psPctApply">Изменить</button>
+        <span class="sep"></span>
+        <button class="btn-sm" id="psLaps" hidden title="Здания и помещения, которые заходят друг на друга, раздвинуть вправо и вниз — ровно настолько, чтобы не заходили"></button>
+        <button class="btn-sm" id="psUndo" title="Вернуть размеры и места, как было до последнего изменения на этой схеме">↶ Отменить</button>
+      </div>
       <div class="plan-wrap">
         <div class="card">
           <!-- название и подсказка — в пути наверху (подсказка — при наведении) -->

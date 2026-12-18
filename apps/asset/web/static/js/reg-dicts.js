@@ -131,12 +131,13 @@ function renderTypes(){
   });
   $("typesBody").innerHTML = sorted.map(function(t, i){
     var used = regItems().filter(function(i){return i.type===t.id;}).length, cid = catOfType(t.id);
-    var std = t.subcategoryId ? subSpecs(t.subcategoryId).length : 0, own = ownSpecs(t.id).length;
+    var std = t.subcategoryId ? subSpecs(t.subcategoryId).length : 0, own = ownSpecs(t.id).length, defs = typeDefs(t.id).count;
     return '<tr data-t="'+esc(t.id)+'"><td class="num">'+(i+1)+'</td>'+cellText(t.name)+
       '<td><select class="js-cat">'+catOptions(cid, "— без категории —")+'</select></td>'+
       '<td><select class="js-sub">'+subOptions(cid, t.subcategoryId||"", "— без подкатегории —")+'</select></td>'+
       '<td>'+(std+own)+(std?' <span class="chip">станд. '+std+'</span>':'')+'</td><td>'+used+'</td>'+
-      acts(['<button class="ic js-ren" title="Переименовать">✎</button>',
+      acts(['<button class="ic js-defs" title="Типовые значения характеристик: '+(defs ? 'задано '+defs+', подставляются в новую запись" style="color:var(--accent)">★' : 'не заданы">☆')+'</button>',
+            '<button class="ic js-ren" title="Переименовать">✎</button>',
             '<button class="ic js-spec" title="Характеристики типа">≡</button>',
             '<button class="ic btn-danger js-del" title="Удалить">✕</button>'])+'</tr>';
   }).join("");
@@ -427,6 +428,7 @@ $("typesBody").addEventListener("click", function(e){
   var tr = e.target.closest("tr"); if(!tr) return;
   var t = byId("types", tr.dataset.t); if(!t) return;
   if(e.target.classList.contains("js-ren")){ var n=prompt("Новое название типа:", t.name); if(!n) return; t.name=n.trim(); saveCfg(); }
+  if(e.target.classList.contains("js-defs")) openTypeDefs(t.id);
   if(e.target.classList.contains("js-spec")){ curSpecScope="type:"+t.id; goTab("specs"); renderSpecs(); }
   if(e.target.classList.contains("js-del")){
     var used = regItems().filter(function(i){ return i.type===t.id; }).length;
@@ -562,6 +564,7 @@ $("btnOpSave").onclick = function(){
   }
   saveCfg();
   if(touched.length) saveItems(touched);
+  if(!optsTarget.preset) renameTypeDefs(sp.id, renames);
   $("dlgOpts").close();
   toast("Варианты сохранены" + (touched.length ? " · исправлено записей: " + touched.length : ""));
 };

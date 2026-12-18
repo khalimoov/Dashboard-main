@@ -8,7 +8,7 @@ from ..auth import access, can, current_user, need, org_id, same_org
 from ..constants import PERSON_FILE_EXT
 from ..db import get_db
 from ..security import app_path
-from ..services import ad_sync, cameras, categories as cats, files as file_store, persons, rights
+from ..services import ad_sync, athena, cameras, categories as cats, files as file_store, persons, rights
 from ..text import fmt_date
 
 bp = Blueprint("persons", __name__)
@@ -215,6 +215,22 @@ def api_rights(pid):
                          info=it["info"], exat=it["key"] == ("exat",),
                          req=dict(it["req"], doc_date=fmt_date(it["req"]["doc_date"])), revoke=bool(it["revoke"]))
                     for it in items])
+
+
+@bp.route("/api/persons/<int:pid>/ips")
+@access("cats")
+def api_ips(pid):
+    """IP-адреса ПК сотрудника из «Athena» — для «Информация, связи» в форме заявки."""
+    _person(pid)
+    return jsonify(items=athena.person_ips(get_db(), pid))
+
+
+@bp.route("/api/persons/<int:pid>/pcs")
+@access("cats")
+def api_pcs(pid):
+    """ПК сотрудника из «Athena» — для строки «Рабочая станция» в форме заявки; первым — с IP и данными AD."""
+    _person(pid)
+    return jsonify(items=athena.person_pcs(get_db(), pid))
 
 
 @bp.route("/api/persons")

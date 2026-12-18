@@ -770,6 +770,7 @@ function openDlg(it){
       if(Object.prototype.hasOwnProperty.call(it.specSlots, sk))
         curSlots[sk] = {src: it.specSlots[sk].src || "", off: it.specSlots[sk].off || ""};
   }
+  resetTypeDefs();
   renderSpecFields($("f_type").value, it ? it.specs : null, it ? it.specsNone : null);
   var reps = editingId ? cfg.repairs.filter(function(r){ return r.itemId===editingId; })
     .sort(function(a,b){ return (b.from||"").localeCompare(a.from||""); }) : [];
@@ -807,6 +808,7 @@ function openDlg(it){
   lockAttached();
   /* пустые поля «из AD» у записи с сотрудником — сразу из AD (сохранится вместе с карточкой) */
   if(editable) adFill("open");
+  typeDefsUi(0);
   $("btnSave").hidden = !editable;
   $("btnDel").hidden = !editingId || !editable;
   $("btnRegMove").hidden = !editingId || !editable || !regMoveTargets(it).length;
@@ -820,17 +822,20 @@ function openDlg(it){
 $("f_cat").onchange = function(){
   refreshSubSelect(this.value, "");
   refreshTypeSelect(this.value, $("f_sub").value, "");
+  resetTypeDefs();
   renderSpecFields($("f_type").value, null, null);
   adFill("open");
 };
 $("f_sub").onchange = function(){
   refreshTypeSelect($("f_cat").value, this.value, "");
+  resetTypeDefs();
   renderSpecFields($("f_type").value, null, null);
   adFill("open");
 };
 $("f_type").onchange = function(){
   var cur = {}, none = currentNone();
   document.querySelectorAll("#specFields [data-spec]").forEach(function(el){ cur[el.dataset.spec]=fieldValue(el); });
+  applyTypeDefs(this.value, cur, none);   /* новая запись: типовые значения наименования (type-defaults.js) */
   renderSpecFields(this.value, cur, none);
   adFill("open");
 };

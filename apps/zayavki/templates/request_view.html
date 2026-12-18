@@ -49,9 +49,9 @@
         {% for n in r.resources %}{% set i = loop.index %}
           {% if n.children %}
             <tr class="grp{{ ' out' if n.outcome }}"><td class="num">{{ i }}.</td><td colspan="3"><span class="rn">{{ n.name }}</span>{{ outcome_tag(n.outcome) }}</td></tr>
-            {% for c in n.children %}<tr class="child{{ ' out' if c.outcome }}"><td class="num">{{ i }}.{{ loop.index }}</td><td><span class="rn">{{ c.name }}</span>{{ outcome_tag(c.outcome) if not n.outcome }}</td><td>{{ c.info }}</td><td>{{ c.perm }}</td></tr>{% endfor %}
+            {% for c in n.children %}<tr class="child{{ ' out' if c.outcome }}"><td class="num">{{ i }}.{{ loop.index }}</td><td><span class="rn">{{ c.name }}</span>{{ outcome_tag(c.outcome) if not n.outcome }}</td><td class="lines">{{ c|info_full }}</td><td>{{ c.perm }}</td></tr>{% endfor %}
           {% else %}
-            <tr class="{{ 'out' if n.outcome }}"><td class="num">{{ i }}.</td><td><span class="rn">{{ n.name }}</span>{{ outcome_tag(n.outcome) }}</td><td>{{ n.info }}</td><td>{{ n.perm }}</td></tr>
+            <tr class="{{ 'out' if n.outcome }}"><td class="num">{{ i }}.</td><td><span class="rn">{{ n.name }}</span>{{ outcome_tag(n.outcome) }}</td><td class="lines">{{ n|info_full }}</td><td>{{ n.perm }}</td></tr>
           {% endif %}
         {% else %}<tr><td colspan="4" class="muted">Ресурсы не указаны</td></tr>{% endfor %}
         </tbody>

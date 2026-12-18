@@ -15,7 +15,7 @@ import uuid
 
 from flask import Flask, jsonify, redirect, render_template, request
 
-from . import apps, auth, db as dbm, security, shell, sso
+from . import apps, auth, db as dbm, notfound, security, shell, sso
 from .config import Config
 
 
@@ -110,8 +110,8 @@ def create_app(cfg, pool):
 
     @app.errorhandler(404)
     def not_found(e):
-        return render_template("error.html", title="Страница не найдена",
-                               text="Такой страницы нет. Вернитесь на главную."), 404
+        return notfound.page() or (render_template("error.html", title="Страница не найдена",
+                               text="Такой страницы нет. Вернитесь на главную."), 404)
     return app
 
 

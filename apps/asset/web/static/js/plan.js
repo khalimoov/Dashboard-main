@@ -332,7 +332,7 @@ function renderPlan(){
   if(!b){
     $("planTitle").textContent = "";
     $("planHint").textContent = planEdit
-      ? "тяните здание или помещение мышкой, за уголок — меняйте размер; двойной клик — название"
+      ? "тяните здание или помещение мышкой, за уголок — меняйте размер; двойной клик — название; Ctrl + клик или рамка — выделить несколько"
       : "нажмите на здание — откроется то, что внутри; на помещение — справа покажется, что в нём";
     html = marksHtml(cfg.terrMarks || [], d) + bldBoxes(kidsOf(""), siteRooms(""), d, st, hits);
     if(!kidsOf("").length && !siteRooms("").length && !(cfg.terrMarks || []).length)
@@ -343,7 +343,7 @@ function renderPlan(){
   } else if(!f){
     $("planTitle").textContent = b.name;
     $("planHint").textContent = planEdit
-      ? "тяните здание или помещение мышкой, за уголок — меняйте размер; двойной клик — переименовать"
+      ? "тяните здание или помещение мышкой, за уголок — меняйте размер; двойной клик — переименовать; Ctrl + клик или рамка — выделить несколько"
       : "нажмите на здание — откроется то, что внутри; на помещение — справа покажется, что в нём";
     html = marksHtml(b.marks || [], d) + bldBoxes(kids, siteRooms(b.id), d, st, hits);
     if(!kids.length && !siteRooms(b.id).length && !(b.marks || []).length)
@@ -353,7 +353,7 @@ function renderPlan(){
   } else {
     $("planTitle").textContent = f.name + " · " + b.name;
     $("planHint").textContent = planEdit
-      ? "тяните помещение мышкой, за уголок — меняйте размер; двойной клик — переименовать"
+      ? "тяните помещение мышкой, за уголок — меняйте размер; двойной клик — переименовать; Ctrl + клик или рамка — выделить несколько"
       : "нажмите на помещение — справа покажется, что в нём; плотность цвета — сколько там техники";
     var rooms = roomsOf(f.id), mx = 1, ppl = pplByPlace();
     rooms.forEach(function(p){ var s = st.by[p.id]; if(s) mx = Math.max(mx, s.list.length); });
@@ -374,6 +374,7 @@ function renderPlan(){
       'нарисованное пропало бы при обновлении страницы.</div>';
   }
   grid.innerHTML = html;
+  planSelRender();   /* plan-size.js: выделенные и строка «Размер» — до planFit, она выше схемы */
   planFit();
   fitMarks(grid);
   renderPlanSide(st, b, f, hits);
@@ -1197,6 +1198,7 @@ function planClick(e){
   if(ur){ var u = byId("users", ur.dataset.user); if(u) openUserInfo(u); return; }
   var pb = e.target.closest(".pb");
   if(!pb || Date.now() < planClickOff) return;
+  if(planEdit && (e.ctrlKey || e.metaKey)){ if(pb.dataset.kind !== "mark") planSelToggle(pb.dataset.id); return; }
   if(e.target.closest(".pb-x")){ delPlanBox(pb.dataset.kind, pb.dataset.id); return; }
   var fl = e.target.closest(".pb-fl");
   if(fl){ planGo(pb.dataset.id, fl.dataset.fl); return; }
@@ -1208,7 +1210,7 @@ $("v-plan").addEventListener("click", planClick);
 $("planPath").addEventListener("click", planClick);
 $("planGrid").addEventListener("dblclick", function(e){
   var pb = e.target.closest(".pb");
-  if(planEdit && pb && !e.target.closest(".pb-x")) renamePlanBox(pb.dataset.kind, pb.dataset.id);
+  if(planEdit && pb && !e.ctrlKey && !e.metaKey && !e.target.closest(".pb-x")) renamePlanBox(pb.dataset.kind, pb.dataset.id);
 });
 document.addEventListener("keydown", function(e){
   if(e.key === "Escape" && nav === "plan" && planRoom && !document.querySelector("dialog[open]")){ planRoom = ""; renderPlan(); }
@@ -1231,11 +1233,13 @@ $("v-plan").addEventListener("change", function(e){
    с «По сетке», по шагу SNAP (Shift на время меняет одно на другое).
    Пишем в базу один раз, когда кнопку отпустили. */
 $("planGrid").addEventListener("pointerdown", function(e){
-  if(!planEdit || e.button !== 0) return;
+  if(!planEdit || e.button !== 0 || e.ctrlKey || e.metaKey) return;   /* с Ctrl — выделение, planClick */
   var pb = e.target.closest(".pb"); if(!pb || e.target.closest(".pb-x, .pb-fl")) return;
   var o = planObj(pb.dataset.kind, pb.dataset.id); if(!o) return;
   var g = $("planGrid").getBoundingClientRect(), d = gridDims();
-  planDrag = {el:pb.parentNode, pb:pb, o:o, d:d, resize:!!e.target.closest(".pb-rs"),
+  var solid = pb.dataset.kind !== "mark";   /* надпись (дорога) может лежать где угодно */
+  planDrag = {el:pb.parentNode, pb:pb, o:o, d:d, solid:solid,
+              busy:solid ? planBoxes().filter(function(x){ return x !== o; }) : [], resize:!!e.target.closest(".pb-rs"),
               sx:e.clientX, sy:e.clientY, cw:g.width / d.cols, ch:g.height / d.rows,
               x:o.x, y:o.y, w:o.w, h:o.h, moved:false};
   pb.setPointerCapture(e.pointerId);
@@ -1254,11 +1258,14 @@ $("planGrid").addEventListener("pointermove", function(e){
   } else {
     n.x = Math.max(0, Math.min(g.d.cols - n.w, snap(g.o.x + dx)));
     n.y = Math.max(0, Math.min(g.d.rows - n.h, snap(g.o.y + dy)));
+    /* на другое здание или помещение не заходим — встаём рядом с ним */
+    n = planFreeNear(n, g.busy, g.d); if(!n) return;
   }
   if(n.x === g.x && n.y === g.y && n.w === g.w && n.h === g.h) return;
   g.x = n.x; g.y = n.y; g.w = n.w; g.h = n.h; g.moved = true;
   g.el.setAttribute("style", cellStyle(n, g.d));
   if(g.resize) fitMarks(g.el);
+  if(g.resize && g.solid) planSizingShow(g);
 });
 function planDragEnd(){
   var g = planDrag; if(!g) return;
@@ -1266,6 +1273,8 @@ function planDragEnd(){
   g.pb.classList.remove("drag");
   if(!g.moved || (g.x === g.o.x && g.y === g.o.y && g.w === g.o.w && g.h === g.o.h)) return;
   planClickOff = Date.now() + 300;     /* отпустили после перетаскивания — это не клик */
+  if(g.resize && g.solid){ var s = planSizing(g); planResize(s.list, s.size); return; }   /* упёрлись — соседи сдвинутся */
+  planRemember();
   g.o.x = g.x; g.o.y = g.y; g.o.w = g.w; g.o.h = g.h;
   saveCfg();
 }

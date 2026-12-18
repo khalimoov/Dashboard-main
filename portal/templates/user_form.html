@@ -106,7 +106,9 @@
             <label class="check" title="{{ h }}"><input type="checkbox" name="{{ k }}" {{ on(k) }}> <span>{{ t }}</span></label>{% endfor %}</div></td></tr>
         <tr data-app="links"><td><img src="{{ url_for('static', filename='links.svg') }}" width="18" height="18" alt=""> <b>Ссылки</b></td>
           <td><select name="links_access" data-acc aria-label="Ссылки: доступ"><option value="">Нет доступа</option><option value="1" {{ 'selected' if (u and u.links_access) or f.get('links_access') }}>Смотрит</option></select></td>
-          <td class="acc-more"><div class="acc-cap">логины и пароли в ссылках</div><div class="acc-checks">
+          <td class="acc-more"><div class="acc-checks">
+            <label class="check" title="Добавляет, меняет, удаляет и переставляет ссылки и разделы (без скрытых заметок)"><input type="checkbox" name="links_edit" {{ on('links_edit') }}> <span>меняет ссылки и разделы</span></label></div>
+            <div class="acc-cap">логины и пароли в ссылках</div><div class="acc-checks">
             {% for k, t in [('links_acc_view', 'смотрит'), ('links_acc_add', 'добавляет'), ('links_acc_edit', 'изменяет'), ('links_acc_delete', 'удаляет')] %}
             <label class="check"><input type="checkbox" name="{{ k }}" {{ on(k) }}> <span>{{ t }}</span></label>{% endfor %}</div></td></tr>
         <tr data-app="other" class="acc-other"><td><b>Прочее</b></td><td></td>
@@ -248,9 +250,10 @@ if (table) {
   };
   // отметили действие — значит, раздел видит
   [['adm_view', ['adm_password', 'adm_enable', 'adm_move', 'adm_create']],
-   ['links_access', ['links_acc_view', 'links_acc_add', 'links_acc_edit', 'links_acc_delete']]].forEach(([v, more]) => {
+   ['links_access', ['links_edit', 'links_acc_view', 'links_acc_add', 'links_acc_edit', 'links_acc_delete']]].forEach(([v, more]) => {
     more.forEach(n => uf.querySelector(`input[name=${n}]`).addEventListener('change', e => {
-      if (e.target.checked) { sel(v).value = '1'; if (v === 'links_access' && n !== 'links_acc_view') uf.querySelector('input[name=links_acc_view]').checked = true; }
+      // учётные записи: добавляет, меняет, удаляет — значит и смотрит; правка ссылок учётные записи не открывает
+      if (e.target.checked) { sel(v).value = '1'; if (v === 'links_access' && n.startsWith('links_acc_') && n !== 'links_acc_view') uf.querySelector('input[name=links_acc_view]').checked = true; }
       draw();
     }));
   });

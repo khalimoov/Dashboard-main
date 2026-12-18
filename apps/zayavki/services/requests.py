@@ -44,7 +44,7 @@ def load_many(db, ids):
     nodes = {}
     for n in db.all("SELECT * FROM request_resources WHERE request_id = ANY(:ids) "
                     "ORDER BY parent_id NULLS FIRST, sort, id", ids=ids):
-        node = dict(resource_id=n["resource_id"], name=n["name"], short=n["short"], info=n["info"], perm=n["perm"],
+        node = dict(resource_id=n["resource_id"], name=n["name"], short=n["short"], info=n["info"], ip=n["ip"], perm=n["perm"],
                     row=n["id"], outcome=n["outcome"])
         if n["parent_id"] is None:
             node["children"] = []
@@ -157,13 +157,17 @@ def clean(data):
     def rid(v):
         return int(v) if str(v or "").isdigit() else None
 
+    def ips(v):
+        """IP-адреса под текстом «Информация, связи» — по одному в строке; в заявке на удаление там «Причина»."""
+        return "\n".join([x.strip()[:200] for x in s(v).splitlines() if x.strip()][:50]) if action == "grant" else ""
+
     res = []
     if kind == "access":
         for n in data.get("resources") or []:
             node = dict(resource_id=rid(n.get("resource_id")), name=s(n.get("name")), short=s(n.get("short")),
-                        info=s(n.get("info")), perm=s(n.get("perm")))
+                        info=s(n.get("info")), ip=ips(n.get("ip")), perm=s(n.get("perm")))
             node["children"] = [dict(resource_id=rid(c.get("resource_id")), name=s(c.get("name")),
-                                     info=s(c.get("info")), perm=s(c.get("perm")))
+                                     info=s(c.get("info")), ip=ips(c.get("ip")), perm=s(c.get("perm")))
                                 for c in (n.get("children") or []) if s(c.get("name"))]
             if node["name"]:
                 res.append(node)
@@ -204,14 +208,14 @@ def insert_parts(db, rid, r):
         db.run(f"INSERT INTO request_employees(request_id, sort, person_id, {', '.join(EMP_FIELDS)}) "
                f"VALUES(:rid, :i, :person_id, {', '.join(':' + k for k in EMP_FIELDS)})", rid=rid, i=i, **e)
     for i, n in enumerate(r["resources"]):
-        nid = db.insert("INSERT INTO request_resources(request_id, sort, resource_id, name, short, info, perm, "
-                        "outcome) VALUES(:rid, :i, :resource_id, :name, :short, :info, :perm, :o) RETURNING id",
+        nid = db.insert("INSERT INTO request_resources(request_id, sort, resource_id, name, short, info, ip, perm, "
+                        "outcome) VALUES(:rid, :i, :resource_id, :name, :short, :info, :ip, :perm, :o) RETURNING id",
                         rid=rid, i=i, o="" if n["children"] else n.get("outcome", ""),
-                        **{k: n[k] for k in ("resource_id", "name", "short", "info", "perm")})
+                        **{k: n[k] for k in ("resource_id", "name", "short", "info", "ip", "perm")})
         for k, c in enumerate(n["children"]):
-            db.run("INSERT INTO request_resources(request_id, parent_id, sort, resource_id, name, info, perm, outcome) "
-                   "VALUES(:rid, :p, :i, :resource_id, :name, :info, :perm, :o)", rid=rid, p=nid, i=k,
-                   o=c.get("outcome", ""), **{x: c[x] for x in ("resource_id", "name", "info", "perm")})
+            db.run("INSERT INTO request_resources(request_id, parent_id, sort, resource_id, name, info, ip, perm, outcome) "
+                   "VALUES(:rid, :p, :i, :resource_id, :name, :info, :ip, :perm, :o)", rid=rid, p=nid, i=k,
+                   o=c.get("outcome", ""), **{x: c[x] for x in ("resource_id", "name", "info", "ip", "perm")})
     for i, w in enumerate(r["workstations"]):
         db.run("INSERT INTO request_workstations(request_id, sort, responsible, specs, inv, location) "
                "VALUES(:rid, :i, :responsible, :specs, :inv, :location)", rid=rid, i=i, **w)

@@ -72,6 +72,7 @@ def form(rid):
         return jsonify(need_token=True, glpi=c["url"])
     try:
         with glpi.Session(c, tok) as s:
+            mine = glpi.whoami(s)
             categories, places = glpi.form_lists(s)
             pairs = _logins(db, r)
             found = glpi.find_users(s, [lg for _, lg in pairs])
@@ -83,7 +84,7 @@ def form(rid):
     files = [dict(id=a["id"], name=a["filename"], kind=FILE_KINDS.get(a["kind"], a["kind"]), size=a["size"],
                   on=a["kind"] == "scan")
              for a in db.all("SELECT id, filename, kind, size FROM attachments WHERE request_id = :id ORDER BY id", id=rid)]
-    return jsonify(title=_title(db, r), content=_content(r), categories=categories, places=places, people=people,
+    return jsonify(title=_title(db, r), content=_content(r), categories=categories, places=places, people=people, me=mine,
                    files=files, glpi=c["url"],
                    category=glpi.pick(categories, glpi.DEFAULT_CATEGORY) or (int(c["cat_id"]) if c["cat_id"] else None),
                    place=glpi.pick(places, glpi.DEFAULT_LOCATION) or (int(c["loc_id"]) if c["loc_id"] else None),
@@ -145,8 +146,11 @@ def create(rid):
                 tid = int(link_id)
                 st = glpi.ticket_status(s, tid)
             else:
+                who = [int(x) for x in d.get("requesters") or [] if str(x).isdigit()]
+                if not who:  # без инициатора заявка не уходит: никто не отмечен — сам создающий
+                    who = [x for x in (glpi.whoami(s)["id"],) if x]
                 tid = glpi.create_ticket(s, title, glpi.content_html(content), d.get("category"), d.get("place"),
-                                         [x for x in d.get("requesters") or [] if str(x).isdigit()])
+                                         list(dict.fromkeys(who)))
                 st = 1
                 want = {int(x) for x in d.get("files") or [] if str(x).isdigit()}
                 for a in db.all("SELECT id, filename FROM attachments WHERE request_id = :id AND id = ANY(:ids) "

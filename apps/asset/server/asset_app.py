@@ -961,7 +961,7 @@ def load_state(user, org_id):
                           "registryId": r["registry_id"]} for r in in_regs("subcategory")]
         types = [{"id": r["id"], "name": r["name"], "categoryId": r["category_id"] or "",
                   "subcategoryId": r["subcategory_id"] or "", "registryId": r["registry_id"],
-                  "hiddenSpecs": r["hidden_specs"] or []}
+                  "hiddenSpecs": r["hidden_specs"] or [], "specDefaults": r.get("spec_defaults") or {}}
                  for r in in_regs("item_type")]
         # фото не тащим в состояние — оно отдаётся отдельным запросом по надобности
         models = [{"id": r["id"], "name": r["name"], "note": r["note"],
@@ -3367,6 +3367,38 @@ def api_item_registry_move():
                     (item_id, today, text) + who)
         conn.commit()
     return jsonify({"ok": True, "registryId": dst["id"], "made": made})
+
+
+@app.post("/api/types/<type_id>/defaults")
+@need_auth
+def api_type_defaults(type_id):
+    """Типовые значения характеристик наименования: {specs: {id или «id#2»: значение}, none: {id: true}} — подставляются
+    в карточку новой записи. Отдельно от /api/cfg, чтобы давно открытая вкладка не затирала их своими.
+    Своё у каждой единицы (IP, MAC, из AD, «не повторяется») не храним."""
+    d = request.get_json(silent=True) or {}
+    specs, none = d.get("specs") or {}, d.get("none") or {}
+    if not isinstance(specs, dict) or not isinstance(none, dict):
+        return jsonify({"error": "bad_request", "message": "Неверные данные"}), 400
+    with db() as conn, conn.cursor() as cur:
+        cur.execute("""select t.subcategory_id, t.registry_id, r.org_id from item_type t
+                         join registry r on r.id = t.registry_id where t.id = %s""", (type_id,))
+        t = cur.fetchone()
+        if not t or t["org_id"] != current_org(request.user):
+            return jsonify({"error": "not_found", "message": "Наименование не найдено — обновите страницу"}), 404
+        if reg_level(request.user, t["registry_id"]) != "edit":
+            return jsonify({"error": "forbidden", "message": "Раздел открыт вам только на просмотр"}), 403
+        cur.execute("""select id from spec where (type_id = %s or subcategory_id = %s) and not uniq
+                          and kind not in ('ip', 'mac', 'adlogin', 'adpc')""", (type_id, t["subcategory_id"]))
+        mine = {r["id"] for r in cur.fetchall()}
+        out = {"specs": {k: str(v).strip()[:500] for k, v in specs.items()
+                         if k.split("#", 1)[0] in mine and str(v or "").strip()},
+               "none": {k: True for k, v in none.items() if k in mine and v}}
+        if not out["specs"] and not out["none"]:
+            out = {}
+        cur.execute("update item_type set spec_defaults = %s where id = %s",
+                    (json.dumps(out, ensure_ascii=False), type_id))
+        conn.commit()
+    return jsonify({"ok": True, "defaults": out})
 
 
 @app.post("/api/registries/delete")

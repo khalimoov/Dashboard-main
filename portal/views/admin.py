@@ -127,6 +127,8 @@ def _save_user(db, u, me, f):
     # учётные записи в «Ссылках»: добавлять, менять, удалять — только видя их; без раздела «Ссылки» — ничего
     acc = {k: links_access and bool(f.get(k)) for k in ACC_RIGHTS}
     acc["links_acc_view"] = acc["links_acc_view"] or any(acc.values())
+    # сами ссылки и разделы — менять, только видя раздел; учётные записи от этого не открываются
+    acc["links_edit"] = links_access and bool(f.get("links_edit"))
     # «AD»: менять что-то — только видя раздел
     adm = {k: bool(f.get(k)) for k in ADM_RIGHTS}
     adm["adm_view"] = adm["adm_view"] or any(adm.values())
@@ -170,7 +172,7 @@ def _save_user(db, u, me, f):
         if u:
             db.run("UPDATE users SET login = :l, name = :n, source = :s, is_admin = :a, org_id = :o, active = :act, "
                    "links_access = :la, can_news = :cn, can_kb = :ck, can_tasks = :ct, position = :pos, "
-                   "links_acc_view = :links_acc_view, links_acc_add = :links_acc_add, "
+                   "links_edit = :links_edit, links_acc_view = :links_acc_view, links_acc_add = :links_acc_add, "
                    "links_acc_edit = :links_acc_edit, links_acc_delete = :links_acc_delete, "
                    "adm_view = :adm_view, adm_password = :adm_password, adm_enable = :adm_enable, adm_move = :adm_move, "
                    "adm_create = :adm_create "
@@ -178,9 +180,9 @@ def _save_user(db, u, me, f):
             uid = u["id"]
         else:
             uid = db.insert("INSERT INTO users(login, name, source, is_admin, org_id, active, must_change_password, "
-                            "links_access, can_news, can_kb, can_tasks, position, links_acc_view, links_acc_add, links_acc_edit, links_acc_delete, "
+                            "links_access, links_edit, can_news, can_kb, can_tasks, position, links_acc_view, links_acc_add, links_acc_edit, links_acc_delete, "
                             "adm_view, adm_password, adm_enable, adm_move, adm_create) "
-                            "VALUES(:l, :n, :s, :a, :o, :act, :m, :la, :cn, :ck, :ct, :pos, :links_acc_view, :links_acc_add, "
+                            "VALUES(:l, :n, :s, :a, :o, :act, :m, :la, :links_edit, :cn, :ck, :ct, :pos, :links_acc_view, :links_acc_add, "
                             ":links_acc_edit, :links_acc_delete, :adm_view, :adm_password, :adm_enable, :adm_move, :adm_create) RETURNING id",
                             m=source == "local", **vals)
         db.run("UPDATE users SET is_lead = :ld WHERE id = :id", ld=is_lead, id=uid)
@@ -231,6 +233,9 @@ def _save_user(db, u, me, f):
     return "; ".join(errors) or None
 
 
+# «Ссылки»: менять сами ссылки и разделы (portal/views/links.py can_edit)
+LINK_EDIT = {"links_edit": "Ссылки: меняет ссылки и разделы"}
+
 # учётные записи в «Ссылках» (portal/views/links.py acc_rights) — галочки в карточке пользователя
 ACC_RIGHTS = {"links_acc_view": "Учётные записи: смотрит", "links_acc_add": "Учётные записи: добавляет",
               "links_acc_edit": "Учётные записи: изменяет", "links_acc_delete": "Учётные записи: удаляет"}
@@ -241,7 +246,7 @@ ADM_RIGHTS = {"adm_view": "AD: смотрит", "adm_password": "AD: сбрас�
               "adm_create": "AD: заводит новые"}
 
 USER_FIELDS = {"login": "Логин", "name": "Имя", "position": "Должность", "source": "Вход", "org": "Учреждение", "is_admin": "Админ портала", "is_lead": "Руководитель",
-               "links_access": "Раздел «Ссылки»", **ACC_RIGHTS, **ADM_RIGHTS, "can_news": "Публикует новости", "can_kb": "Пишет в базу знаний", "can_tasks": "Раздел «TO DO»",
+               "links_access": "Раздел «Ссылки»", **LINK_EDIT, **ACC_RIGHTS, **ADM_RIGHTS, "can_news": "Публикует новости", "can_kb": "Пишет в базу знаний", "can_tasks": "Раздел «TO DO»",
                "can_health": "Обслуживание", "can_reset_owner": "Сброс пароля главного администратора", "active": "Активен"}
 
 
@@ -267,7 +272,7 @@ def _user_view(db, u):
                 org=org["name"] if org else "", is_admin=u["is_admin"], is_lead=bool(u.get("is_lead")), links_access=u["links_access"],
                 can_news=u["can_news"], can_kb=u.get("can_kb", False), can_tasks=u.get("can_tasks", False), can_health=u.get("can_health", False),
                 can_reset_owner=u.get("can_reset_owner", False), active=u["active"],
-                **{k: u.get(k, False) for k in {**ACC_RIGHTS, **ADM_RIGHTS}})
+                **{k: u.get(k, False) for k in {**LINK_EDIT, **ACC_RIGHTS, **ADM_RIGHTS}})
 
 
 def _log_user(db, old, new, before, after, password):

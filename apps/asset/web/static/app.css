@@ -764,6 +764,13 @@ header.top .plan-tools + .scopepick{margin-left:0}
 .pb:hover{border-color:var(--accent)}
 .pb.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
 .pb.hit{border-color:var(--warn);box-shadow:0 0 0 2px var(--warn)}
+.plan-selbar{margin-top:-6px}
+.plan-selbar b{font-size:12.5px;min-width:88px}
+.plan-editbar.plan-selbar input[type=number]{width:58px}
+.plan-grid .pb.sel{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent)}
+/* выделенный первым — образец для «Как у первого» */
+.plan-grid .pb.sel1{outline:2px dashed var(--accent);outline-offset:4px}
+.plan-band{position:absolute;z-index:3;border:1px dashed var(--accent);background:var(--accent-soft);opacity:.6;pointer-events:none}
 .pb.over{border-style:dashed;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 /* здание — «коробка с крышей»: прямые углы, толстая тёмная рамка, тёмная шапка со значком
    и тень-стопка (внутри этажи); помещение — светлая скруглённая карточка */

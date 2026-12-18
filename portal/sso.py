@@ -19,7 +19,7 @@ ENV_KEY = "itportal.identity"
 _state = {"pool": None, "https": False}
 
 USER_COLS = ("u.id, u.login, u.name, u.source, u.is_admin, u.org_id, u.must_change_password, u.active, "
-             "u.links_access, u.links_acc_view, u.links_acc_add, u.links_acc_edit, u.links_acc_delete, "
+             "u.links_access, u.links_edit, u.links_acc_view, u.links_acc_add, u.links_acc_edit, u.links_acc_delete, "
              "u.adm_view, u.adm_password, u.adm_enable, u.adm_move, u.adm_create, "
              "u.can_news, u.can_kb, u.can_tasks, u.is_lead, u.is_owner, u.can_health, u.can_reset_owner, u.position, u.avatar_v, u.status_emoji, u.status_text, u.status_until")
 

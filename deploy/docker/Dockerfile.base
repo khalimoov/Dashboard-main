@@ -1,0 +1,41 @@
+# IT-Portal — базовый образ: системные программы + Python-библиотеки. Всё, что нужно скачивать из интернета.
+# Собирается редко (новая библиотека, новая системная программа) и там, где есть интернет:
+#     sh deploy/docker/build-base.sh                 (PROXY=http://... — если интернет через прокси)
+# Номер образа (it-portal-base:N) берётся из строки FROM в deploy/docker/Dockerfile.
+# Образ портала (Dockerfile) строится поверх него без интернета — за секунды, в том числе на сервере.
+FROM python:3.13-slim
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    LANG=C.UTF-8 \
+    TZ=Asia/Tashkent
+
+# postgresql-client-18 (из репозитория PostgreSQL) — pg_dump/pg_restore той же версии, что и база: ночные копии
+#   (manage.py backup) и перенос данных (manage.py import);
+# libreoffice-writer-nogui + шрифты — PDF бланков «Заявок» (Liberation — метрики Times New Roman / Arial);
+# tesseract-ocr — распознавание накладных «Учёта» (словари rus/eng лежат в apps/asset/server/tessdata);
+# iputils-ping, iproute2 (ip neigh — MAC), samba-common-bin (nmblookup — имя ПК) — опрос сети в «IP-адресах».
+# ключ репозитория PostgreSQL (pgdg.asc, https://www.postgresql.org/media/keys/ACCC4CF8.asc) — в пакете, без скачивания
+COPY deploy/docker/pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+RUN echo 'Acquire::Retries "8";' > /etc/apt/apt.conf.d/80-retries \
+ && . /etc/os-release \
+ && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] http://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" \
+      > /etc/apt/sources.list.d/pgdg.list \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends \
+      postgresql-client-18 \
+      libreoffice-writer-nogui fonts-liberation fonts-dejavu-core fonts-crosextra-carlito fonts-crosextra-caladea \
+      tesseract-ocr iputils-ping iproute2 samba-common-bin tzdata curl \
+ && rm -rf /var/lib/apt/lists/*
+
+# точные версии библиотек; список (без комментариев и \r) остаётся в образе — по нему Dockerfile портала
+# проверяет, что базовый образ собран из того же requirements.lock
+# deploy/docker/wheels/*.whl (если папка есть) — библиотеки скачаны заранее, pip в интернет не ходит (build-base.sh)
+COPY requirements.lock deploy/docker/wheels* /tmp/req/
+RUN mkdir -p /opt/it-portal-base \
+ && tr -d '\r' < /tmp/req/requirements.lock | grep -v -e '^#' -e '^[[:space:]]*$' > /opt/it-portal-base/requirements.lock \
+ && if ls /tmp/req/*.whl >/dev/null 2>&1; then SRC="--no-index --find-links /tmp/req"; else SRC="--timeout 60 --retries 10"; fi \
+ && pip install $SRC -r /opt/it-portal-base/requirements.lock \
+ && rm -r /tmp/req

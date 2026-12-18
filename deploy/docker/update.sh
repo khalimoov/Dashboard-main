@@ -62,7 +62,8 @@ fi
 
 echo "== 2. Файлы нового пакета (кроме .env)"
 if [ "$SRC" != "$DEST" ]; then
-  for f in images.tar docker-compose.yml .env.example install.sh update.sh migrate.sh reset.sh installation.md VERSION; do
+  for f in images.tar docker-compose.yml .env.example install.sh update.sh migrate.sh reset.sh \
+           deploy.sh rollback.sh healthcheck.sh find-dest.sh installation.md VERSION; do
     [ -e "$SRC/$f" ] && cp -f "$SRC/$f" "$DEST/$f"
   done
   chmod +x "$DEST"/*.sh

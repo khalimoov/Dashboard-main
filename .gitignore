@@ -1,8 +1,29 @@
+# Настройки и секреты — только на машине, где работает портал
 config.ini
+.env
+*.env
+!.env.example
+*.key
+
+# Данные, бэкапы, собранные пакеты
 data/
+backup/
+dist/
+*.log
+
+# Python
 __pycache__/
 *.pyc
+*.pyo
 .venv/
 venv/
 lib/
-backup/
+.pytest_cache/
+
+# Редакторы и инструменты
+.idea/
+.vscode/
+Thumbs.db
+
+# Библиотеки для сборки базового образа без интернета (build-base.sh)
+deploy/docker/wheels/

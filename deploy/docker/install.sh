@@ -12,6 +12,10 @@ command -v docker >/dev/null 2>&1 || { echo "Docker не найден. Он уж
 docker compose version >/dev/null 2>&1 || { echo "Нет плагина docker compose (docker compose version)"; exit 1; }
 
 echo "== 1. Образы (images.tar — пара минут)"
+# работающий сейчас образ — в it-portal:previous: если новая версия не поднимется, sh rollback.sh вернёт его
+if docker image inspect it-portal:latest >/dev/null 2>&1; then
+  docker tag it-portal:latest it-portal:previous && echo "   прежний образ сохранён как it-portal:previous"
+fi
 docker load -i images.tar
 
 echo "== 2. Настройки (.env)"

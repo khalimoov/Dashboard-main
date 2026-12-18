@@ -24,6 +24,7 @@
 
 ```sh
 git clone <адрес репозитория> it-portal && cd it-portal
+sh deploy/docker/build-base.sh                      # базовый образ: системные программы и библиотеки Python
 docker build -f deploy/docker/Dockerfile -t it-portal:latest .
 docker pull postgres:18
 
@@ -38,6 +39,11 @@ cp .env.example .env
 docker compose up -d
 docker compose logs -f app      # дождитесь строки «адрес: http://…:8100»
 ```
+
+Базовый образ (`it-portal-base:N`, номер — в строке `FROM` файла `deploy/docker/Dockerfile`) нужен интернет и
+собирается редко: когда меняется `requirements.lock` или список системных программ в `Dockerfile.base`.
+Образ самого портала собирается поверх него за секунды и интернета не требует. Через прокси:
+`PROXY=http://прокси:3128 sh deploy/docker/build-base.sh`.
 
 Где что лежит:
 
@@ -92,6 +98,9 @@ sudo sh install.sh
 | | |
 |---|---|
 | `update.sh` | обновление: резервная копия, новые образы, перезапуск; `.env` и данные не трогает |
+| `deploy.sh` | выкатить уже загруженный образ: `sh deploy.sh it-portal:<тег>` — копия, смена образа, проверка, при неудаче откат |
+| `rollback.sh` | вернуть предыдущий образ портала (`it-portal:previous`); база и данные не трогаются |
+| `healthcheck.sh` | проверить, что портал поднялся (код выхода 0 — работает) |
 | `reset.sh` | полная очистка сервера для установки с нуля — **удаляет и данные**, спрашивает подтверждение |
 
 Брандмауэр, если включён: `sudo ufw allow 8100,8101/tcp`.
@@ -129,7 +138,7 @@ systemctl restart it-portal         # перезапуск
 
 | Способ установки | Обновление |
 |---|---|
-| Docker из исходников | `git pull`, `docker build -f deploy/docker/Dockerfile -t it-portal:latest .`, `docker compose up -d` |
+| Docker из исходников | `git pull`, `sh deploy/docker/build-base.sh` (если сменился номер базового образа), `docker build -f deploy/docker/Dockerfile -t it-portal:latest .`, `docker compose up -d` |
 | Офлайн-пакет | распаковать новый пакет во временную папку и запустить из неё `sh update.sh` |
 | Linux без Docker | заменить файлы в `/opt/it-portal` (кроме `config.ini`, `data/`, `backup/`), `systemctl restart it-portal` |
 

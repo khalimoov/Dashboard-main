@@ -395,19 +395,26 @@ def shared_fetch():
         _SHARED.update(owner=None, cache={})
 
 
-def fetch(cfg):
+def fetch(cfg, guid=""):
     """Все учётки пользователей из папки учреждения (со всеми вложенными) + «Кого ещё загрузить» учреждения:
     его дополнительные папки (по тем же правилам, с признаком) и отдельные логины вне папки (как есть — их
-    выбрали поимённо, признак у них не проверяется). Одна учётка — один раз."""
+    выбрали поимённо, признак у них не проверяется). Одна учётка — один раз.
+    guid — прочитать только эту учётку (её только что завели или поправили), по тем же правилам."""
     base = cfg["ad_base"].strip()
     if not base:
         raise ADError("Не указана папка (OU) с сотрудниками")
-    out = marked_only(cfg, _fetch_cached(cfg, base))
+    if guid:
+        one = "".join(f"\\{b:02x}" for b in uuid.UUID(guid).bytes_le)
+        flt = f"(&(objectCategory=person)(objectClass=user)(objectGUID={one}))"
+        read = lambda ou: _fetch(cfg, ou.strip(), flt)  # noqa: E731
+    else:
+        read = lambda ou: _fetch_cached(cfg, ou)  # noqa: E731
+    out = marked_only(cfg, read(base))
     for ou in lines(cfg.get("ad_extra_ous")):
-        out += marked_only(cfg, _fetch_cached(cfg, ou))
+        out += marked_only(cfg, read(ou))
     logins = lines(cfg.get("ad_extra_logins"))
-    if logins:
-        out += _fetch_logins(cfg, logins)
+    if logins and not (guid and out):
+        out += [r for r in _fetch_logins(cfg, logins) if not guid or r["guid"] == guid.lower()]
     seen, uniq = set(), []
     for r in out:
         if r["guid"] not in seen:
@@ -516,9 +523,10 @@ def resolve_managers(conn, ldap3, cfg, records):
 
 # ---------------- синхронизация ----------------
 
-def apply(db, cfg, records, org, elsewhere=frozenset(), force=False):
+def apply(db, cfg, records, org, elsewhere=frozenset(), force=False, partial=False):
     """Записать учётки папки учреждения org в его справочник (внутри транзакции). Возвращает сводку.
-    elsewhere — учётки, найденные в папках других учреждений: их карточки не «увольняются», а переезжают."""
+    elsewhere — учётки, найденные в папках других учреждений: их карточки не «увольняются», а переезжают.
+    partial — records не вся папка, а отдельные учётки: остальных сотрудников не трогаем."""
     res = dict(found=len(records), added=0, updated=0, removed=0, returned=0, skipped_disabled=0,
                blocked=0, excluded=0, detached=0, added_names=[], removed_names=[], returned_names=[],
                detached_names=[])
@@ -573,6 +581,11 @@ def apply(db, cfg, records, org, elsewhere=frozenset(), force=False):
                "manager_dn = :manager_dn, manager_position = :manager_position, manager_name = :manager_name, "
                "org_id = :org_id, phone = :phone, ad_guid = CAST(:g AS uuid), ad_state = 'active', removed_at = NULL, ad_seen_at = now(), "
                "updated_at = now() WHERE id = :id", id=old["id"], phone=phone, g=r["guid"], **vals)
+
+    if partial:
+        persons.refresh_search(db, touched)
+        persons.relink(db)
+        return res
 
     # переехавшие в папку другого учреждения — их заберёт синхронизация того учреждения
     present |= set(by_guid) & set(elsewhere)
